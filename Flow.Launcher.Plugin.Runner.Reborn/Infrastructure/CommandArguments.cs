@@ -89,9 +89,15 @@ internal static class CommandArguments
             marker="\uE000"+Guid.NewGuid().ToString("N");
         const char endMarker='\uE001';
         var values=new List<string>();
+        long substitutedLength=0;
         var marked=Expand(template,terms?.ToArray() ?? Array.Empty<string>(),(value,_) =>
         {
             var token=marker+values.Count.ToString(CultureInfo.InvariantCulture)+endMarker;
+            // The marker is shorter than many aligned/repeated substitutions.
+            // Limit the actual retained values before building the marker string.
+            substitutedLength+=value.Length;
+            if (substitutedLength>MaximumCommandLineLength)
+                throw new FormatException("Expanded command line exceeds the Windows length limit.");
             values.Add(value);
             return token;
         }).Text;

@@ -119,4 +119,6 @@ public class CommandArgumentsTests
     {
         Assert.Equal(new[]{"\uE0000\uE001"},CommandArguments.Parse(CommandArguments.Format("{0}",new[]{"\uE0000\uE001"})));
     }
+    [Fact] public void RepeatedLargeValuesAreRejectedDuringSubstitution()
+        => Assert.Throws<FormatException>(()=>CommandArguments.Format("{0}{0}{0}",new[]{new string('x',16000)}));
 }

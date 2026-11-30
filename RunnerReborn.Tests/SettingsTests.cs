@@ -84,7 +84,7 @@ public class SettingsTests
         {
             var expected=new[]{new Command { Shortcut="t", Path="wt.exe", WindowPlacement=PlacementMode.FlowLauncher }};
             Assert.False(SettingsMigration.VerifySaved(path,expected));
-            System.IO.File.WriteAllText(path,JsonSerializer.Serialize(expected));
+            System.IO.File.WriteAllText(path,JsonSerializer.Serialize(new Settings{Commands=new System.Collections.ObjectModel.ObservableCollection<Command>(expected)}));
             Assert.True(SettingsMigration.VerifySaved(path,expected));
             expected[0].WindowPlacement=PlacementMode.PrimaryMonitor;
             Assert.False(SettingsMigration.VerifySaved(path,expected));
@@ -114,7 +114,7 @@ public class SettingsTests
         try
         {
             var expected=new[]{new Command {Shortcut="t",Path="wt.exe"}};
-            System.IO.File.WriteAllText(path,"["+JsonSerializer.Serialize(expected[0])+",null]");
+            System.IO.File.WriteAllText(path,"{\"Commands\":["+JsonSerializer.Serialize(expected[0])+",null]}");
             Assert.False(SettingsMigration.VerifySaved(path,expected));
         }
         finally { System.IO.File.Delete(path); }
@@ -155,5 +155,51 @@ public class SettingsTests
         var settings=new Settings();
         settings.Commands.Add(new Command{Shortcut="t",Path="wt.exe",Description=new string('x',SettingsMigration.MaxSettingsBytes)});
         Assert.Throws<System.IO.InvalidDataException>(()=>SettingsMigration.ValidateSaveSize(settings));
+    }
+    [Fact] public void VerifySavedRejectsImporterOnlyShapesAndCase()
+    {
+        string path=System.IO.Path.Combine(System.IO.Path.GetTempPath(),Guid.NewGuid()+".json");
+        try
+        {
+            var expected=new[]{new Command{Shortcut="t",Path="wt.exe"}};
+            var array=JsonSerializer.Serialize(expected);
+            System.IO.File.WriteAllText(path,array);
+            Assert.False(SettingsMigration.VerifySaved(path,expected));
+            System.IO.File.WriteAllText(path,"{\"commands\":"+array+"}");
+            Assert.False(SettingsMigration.VerifySaved(path,expected));
+            System.IO.File.WriteAllText(path,"{\"Commands\":[{\"shortcut\":\"t\",\"path\":\"wt.exe\"}]}");
+            Assert.False(SettingsMigration.VerifySaved(path,expected));
+            System.IO.File.WriteAllText(path,"{\"Commands\":"+array+"}");
+            Assert.True(SettingsMigration.VerifySaved(path,expected));
+        }
+        finally { System.IO.File.Delete(path); }
+    }
+
+    [Fact] public void DuplicateFieldsAreRejectedRatherThanLastValueWins()
+    {
+        var result=SettingsMigration.ParseForImport("""[{"Shortcut":"t","Path":"wt.exe","RunAsAdministrator":true,"runasadministrator":false},{"Shortcut":"d","Path":"taskmgr.exe"}]""");
+        Assert.Single(result.Commands);
+        Assert.Equal("d",result.Commands[0].Shortcut);
+        Assert.Equal(1,result.SkippedInvalid);
+    }
+
+    [Fact] public void SavedDuplicateFieldsAreRejected()
+    {
+        string path=System.IO.Path.Combine(System.IO.Path.GetTempPath(),Guid.NewGuid()+".json");
+        try
+        {
+            var expected=new[]{new Command{Shortcut="t",Path="wt.exe"}};
+            System.IO.File.WriteAllText(path,"{\"Commands\":[{\"Shortcut\":\"t\",\"Path\":\"other.exe\",\"Path\":\"wt.exe\"}]}");
+            Assert.False(SettingsMigration.VerifySaved(path,expected));
+        }
+        finally { System.IO.File.Delete(path); }
+    }
+
+    [Fact] public void EmbeddedNullInLaunchFieldsIsRejected()
+    {
+        Assert.False(SettingsMigration.IsValidCommand(new Command{Shortcut="t",Path="wt.exe",WorkingDirectory="C:\\a\0b"}));
+        Assert.False(SettingsMigration.IsValidCommand(new Command{Shortcut="t",Path="wt.exe",ArgumentsFormat="a\0b"}));
+        Assert.False(SettingsMigration.IsValidCommand(new Command{Shortcut="t",Path="wt.exe",MonitorDevice="a\0b"}));
+        Assert.True(SettingsMigration.IsValidCommand(new Command{Shortcut="t",Path="wt.exe"}));
     }
 }

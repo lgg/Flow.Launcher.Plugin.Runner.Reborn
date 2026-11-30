@@ -228,7 +228,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         {
             SearchText="";
             SelectedCommand=invalid;
-            _context!.API.ShowMsg("Invalid command", "Each command needs a single-word shortcut and a non-empty path or URL.");
+            _context!.API.ShowMsg("Invalid command", "Each command needs a single-word shortcut, a non-empty path or URL, and valid launch fields (no embedded NUL characters).");
             return;
         }
         foreach (var cmd in Commands)

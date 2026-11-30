@@ -37,6 +37,8 @@ internal static class SettingsMigration
         int skipped=0;
         foreach (var element in entries.EnumerateArray())
         {
+            if (element.ValueKind!=JsonValueKind.Object || HasDuplicateProperties(element))
+            { skipped++;continue; }
             Command? command;
             try { command=element.Deserialize<Command>(Options); }
             catch (JsonException) { skipped++;continue; }
@@ -59,16 +61,38 @@ internal static class SettingsMigration
         throw new InvalidDataException("This file must contain one Runner command array.");
     }
 
-    private static List<Command?> Deserialize(string json)
+    private static bool HasDuplicateProperties(JsonElement element)
     {
+        if (element.ValueKind!=JsonValueKind.Object) return false;
+        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return element.EnumerateObject().Any(p=>!seen.Add(p.Name));
+    }
+
+    private static List<Command?> DeserializeSaved(string json)
+    {
+        // Match Flow's JsonStorage<Settings> loader, not the permissive importer.
+        // An array or a lower-case "commands" key is not a valid host payload.
         using var document=JsonDocument.Parse(json);
-        return CommandArray(document.RootElement).Deserialize<List<Command?>>(Options)
-            ?? throw new InvalidDataException("No commands found.");
+        var root=document.RootElement;
+        if (root.ValueKind!=JsonValueKind.Object || HasDuplicateProperties(root) ||
+            !root.TryGetProperty("Commands",out var entries) || entries.ValueKind!=JsonValueKind.Array)
+            throw new InvalidDataException("Invalid host settings object.");
+        foreach (var entry in entries.EnumerateArray())
+            if (entry.ValueKind!=JsonValueKind.Object || HasDuplicateProperties(entry))
+                throw new InvalidDataException("Invalid or ambiguous saved command.");
+        var loaded=root.Deserialize<Settings>()
+            ?? throw new InvalidDataException("No host settings found.");
+        return loaded.Commands?.Cast<Command?>().ToList()
+            ?? throw new InvalidDataException("No saved commands found.");
     }
 
     internal static bool IsValidCommand(Command command) =>
         CommandSearch.IsValidShortcut(command.Shortcut) && !string.IsNullOrWhiteSpace(command.Path) &&
-        command.Path.IndexOf('\0')<0;
+        command.Path.IndexOf('\0')<0 &&
+        (command.WorkingDirectory?.IndexOf('\0')??-1)<0 &&
+        (command.ArgumentsFormat?.IndexOf('\0')??-1)<0 &&
+        (command.MonitorDevice?.IndexOf('\0')??-1)<0 &&
+        (command.CustomIconPath?.IndexOf('\0')??-1)<0;
 
     // Reject oversized settings before publishing them to the host storage.
     internal static void ValidateSaveSize(Settings settings)
@@ -130,7 +154,7 @@ internal static class SettingsMigration
         {
             // Do not filter or normalize the persisted payload: otherwise an extra
             // invalid entry or incorrect enum could be mistaken for a successful save.
-            var actual = Deserialize(ReadText(path));
+            var actual = DeserializeSaved(ReadText(path));
             return actual.Count == expected.Count && actual.Zip(expected, SameCommand).All(equal => equal);
         }
         catch (InvalidDataException) { return false; }
