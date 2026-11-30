@@ -158,7 +158,14 @@ public class Runner : IPlugin, ISettingProvider
             var launched = Process.Start(startInfo);
             if (snapshot != null)
                 _ = WindowPlacementService.PlaceAsync(snapshot, launched, args.FileName,
-                    moveExisting, message => Context.API.LogWarn(nameof(Runner), message));
+                    moveExisting, message =>
+                    {
+                        Context.API.LogWarn(nameof(Runner),message);
+                        if (!command.RunAsAdministrator &&
+                            !ExecutablePathResolver.IsUrl(args.FileName) &&
+                            Path.GetFileName(args.FileName).Equals("taskmgr.exe",StringComparison.OrdinalIgnoreCase))
+                            Context.API.ShowMsg("Task Manager placement", "If Task Manager is already running, enable Move existing window. If Windows self-elevated it, use an explicitly configured administrator command.");
+                    });
             else launched?.Dispose();
         }
         catch (Win32Exception w32Ex)

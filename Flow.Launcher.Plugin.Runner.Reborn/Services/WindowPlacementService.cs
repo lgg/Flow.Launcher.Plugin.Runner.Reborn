@@ -56,14 +56,9 @@ internal static class WindowPlacementService
     {
         if (!Enum.IsDefined(command.WindowPlacement) || command.WindowPlacement == PlacementMode.SystemDefault) return null;
         var flow = GetFlowWindow();
-        var handle = command.WindowPlacement switch
-        {
-            PlacementMode.FlowLauncher when flow != IntPtr.Zero => MonitorFromWindow(flow, Nearest),
-            PlacementMode.MouseCursor => MonitorFromPoint(CursorPoint(), Nearest),
-            PlacementMode.SpecificMonitor => FindMonitor(command.MonitorDevice),
-            _ => MonitorFromPoint(default, Primary)
-        };
-        if (handle == IntPtr.Zero) handle = MonitorFromPoint(default, Primary);
+        var handle = MonitorSelection.Choose(command.WindowPlacement,flow,command.MonitorDevice,
+            hwnd=>MonitorFromWindow(hwnd,Nearest),()=>MonitorFromPoint(CursorPoint(),Nearest),
+            FindMonitor,()=>MonitorFromPoint(default,Primary));
         return TryInfo(handle, out var info) ? new Target(DisplayId(info.Device), flow) : null;
     }
 

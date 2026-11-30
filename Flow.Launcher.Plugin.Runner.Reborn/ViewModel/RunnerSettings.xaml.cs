@@ -23,6 +23,7 @@ public partial class RunnerSettings
 {
     private readonly RunnerSettingsViewModel _viewModel;
     private Point? _dragStartPoint;
+    private CommandViewModel? _dragCommand;
 
     public RunnerSettings(RunnerSettingsViewModel viewModel)
     {
@@ -127,32 +128,34 @@ public partial class RunnerSettings
 
     private void LbxCommands_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        _dragStartPoint = e.GetPosition(null);
+        var item = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
+        _dragCommand = item?.DataContext as CommandViewModel;
+        _dragStartPoint = _dragCommand == null ? null : e.GetPosition(null);
     }
 
     private void LbxCommands_MouseMove(object sender, MouseEventArgs e)
     {
-        if (e.LeftButton != MouseButtonState.Pressed || !_dragStartPoint.HasValue) return;
-        var mousePos = e.GetPosition(null);
-        var diff = _dragStartPoint.Value - mousePos;
-
-        if (!(Math.Abs(diff.X) > SystemParameters.MinimumHorizontalDragDistance) &&
-            !(Math.Abs(diff.Y) > SystemParameters.MinimumVerticalDragDistance)) return;
-        var listBox = sender as ListBox;
-        var listBoxItem = FindAncestor<ListBoxItem>((DependencyObject)e.OriginalSource);
-
-        if (listBoxItem == null || listBox == null) return;
-        var command = listBox.ItemContainerGenerator.ItemFromContainer(listBoxItem) as CommandViewModel;
-        if (command == null) return;
+        if (e.LeftButton != MouseButtonState.Pressed)
+        {
+            _dragStartPoint = null;
+            _dragCommand = null;
+            return;
+        }
+        if (!_dragStartPoint.HasValue || _dragCommand == null) return;
+        var diff = _dragStartPoint.Value - e.GetPosition(null);
+        if (Math.Abs(diff.X) <= SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(diff.Y) <= SystemParameters.MinimumVerticalDragDistance) return;
+        var command = _dragCommand;
         _dragStartPoint = null;
-        DragDrop.DoDragDrop(listBoxItem, command, DragDropEffects.Move);
+        _dragCommand = null;
+        DragDrop.DoDragDrop(LbxCommands,command,DragDropEffects.Move);
     }
 
     private void LbxCommands_Drop(object sender, DragEventArgs e)
     {
         if (!e.Data.GetDataPresent(typeof(CommandViewModel))) return;
         var droppedData = e.Data.GetData(typeof(CommandViewModel)) as CommandViewModel;
-        var target = FindAncestor<ListBoxItem>((DependencyObject)e.OriginalSource);
+        var target = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
 
         if (droppedData == null || target == null || _viewModel.Commands == null) return;
         var targetData = LbxCommands.ItemContainerGenerator.ItemFromContainer(target) as CommandViewModel;
@@ -169,7 +172,13 @@ public partial class RunnerSettings
         {
             if (current is T t) return t;
             if (current == null) return null;
-            current = VisualTreeHelper.GetParent(current);
+            current = current switch
+            {
+                Visual or System.Windows.Media.Media3D.Visual3D => VisualTreeHelper.GetParent(current),
+                FrameworkContentElement element => element.Parent,
+                ContentElement content => ContentOperations.GetParent(content),
+                _ => LogicalTreeHelper.GetParent(current)
+            };
         } while (current != null);
 
         return null;

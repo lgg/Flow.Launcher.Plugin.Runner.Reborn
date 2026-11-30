@@ -35,6 +35,7 @@ $summary = [ordered]@{
     methodsWithHits = $coveredMethods
     methodsReported = $methods.Count
 }
+if ($summary.linesValid -le 0) { throw 'Coverage report contains no production lines.' }
 $summary | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ResultsDirectory 'coverage-summary.json')
 $markdown = @"
 ## Reborn validation
