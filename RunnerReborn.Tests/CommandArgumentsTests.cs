@@ -61,4 +61,21 @@ public class CommandArgumentsTests
         Assert.True(CommandArguments.Rank("{0}", 1) > CommandArguments.Rank("{0} {1}", 1));
         Assert.True(CommandArguments.Rank("{*}", 25) > CommandArguments.Rank("{0}", 25));
     }
+    [Fact] public void UnquotedPlaceholderAfterLiteralBackslash()
+    {
+        var formatted=CommandArguments.Format(@"C:\{0}",new[]{"two words"});
+        Assert.Equal(new[]{@"C:\two words"},CommandArguments.Parse(formatted));
+    }
+
+    [Fact] public void QuotedValueBeforeLiteralEscapedBackslash()
+    {
+        var formatted=CommandArguments.Format("\"{0}\\\\\"",new[]{@"C:\folder\"});
+        Assert.Equal(new[]{@"C:\folder\\"},CommandArguments.Parse(formatted));
+    }
+
+    [Fact] public void WildcardFirstArgumentAfterLiteralBackslash()
+    {
+        var formatted=CommandArguments.Format(@"C:\{*}",new[]{"two words","other"});
+        Assert.Equal(new[]{@"C:\two words","other"},CommandArguments.Parse(formatted));
+    }
 }

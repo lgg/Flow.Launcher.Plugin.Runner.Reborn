@@ -15,11 +15,15 @@ internal static class ExecutablePathResolver
     {
         var text = (value ?? "").Trim();
         if (text.Length >= 2 && text[0] == '"' && text[^1] == '"') text = text[1..^1];
-        return Environment.ExpandEnvironmentVariables(text);
+        // Percent-encoded URL text is not an environment-variable path.
+        // Leave an already absolute non-file URI untouched.
+        return IsUrl(text) ? text : Environment.ExpandEnvironmentVariables(text);
     }
 
     public static bool IsUrl(string path) =>
-        !Path.IsPathRooted(path) && Uri.TryCreate(path, UriKind.Absolute, out var uri) && !uri.IsFile;
+        !string.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path) &&
+        !(path.Length >= 2 && char.IsAsciiLetter(path[0]) && path[1] == ':') &&
+        Uri.TryCreate(path, UriKind.Absolute, out var uri) && !uri.IsFile;
 
     public static bool CanResolve(string? path, string? workingDirectory = null) =>
         Resolve(path, workingDirectory) != null;

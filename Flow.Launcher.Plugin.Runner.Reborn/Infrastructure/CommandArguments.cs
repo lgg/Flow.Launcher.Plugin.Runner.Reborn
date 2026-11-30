@@ -65,6 +65,26 @@ internal static class CommandArguments
         value.Length == 0 || value.Any(char.IsWhiteSpace) || value.Contains('"')
             ? "\"" + EscapeQuoted(value, true) + "\"" : value;
 
+    // Adjacent literal backslashes must not escape the opening quote of a
+    // generated argument (for example C:\{0} where {0} contains a space).
+    private static void AppendArgument(StringBuilder output, string value)
+    {
+        var encoded = Quote(value);
+        if (encoded.StartsWith('"'))
+        {
+            int trailing = 0;
+            for (int i = output.Length - 1; i >= 0 && output[i] == '\\'; i--) trailing++;
+            output.Append('\\',trailing);
+        }
+        output.Append(encoded);
+    }
+
+    private static bool FollowedByQuote(string template, int index)
+    {
+        while (index < template.Length && template[index] == '\\') index++;
+        return index < template.Length && template[index] == '"';
+    }
+
     public static string Format(string? template, IEnumerable<string>? terms)
     {
         if (string.IsNullOrEmpty(template)) return "";
@@ -114,13 +134,19 @@ internal static class CommandArguments
                 int end = template.IndexOf('}', i + 1);
                 if (end < 0) throw new FormatException("Unclosed placeholder.");
                 string token = template.Substring(i + 1, end - i - 1);
-                bool closes = end + 1 < template.Length && template[end + 1] == '"';
+                bool closes = FollowedByQuote(template,end + 1);
                 if (token == "*")
                 {
                     wildcard = true;
-                    output.Append(quoted
-                        ? EscapeQuoted(string.Join(" ", terms), closes)
-                        : string.Join(" ", terms.Select(Quote)));
+                    if (quoted) output.Append(EscapeQuoted(string.Join(" ",terms),closes));
+                    else
+                    {
+                        for (int j = 0; j < terms.Length; j++)
+                        {
+                            if (j != 0) output.Append(' ');
+                            AppendArgument(output,terms[j]);
+                        }
+                    }
                 }
                 else
                 {
@@ -138,13 +164,16 @@ internal static class CommandArguments
                         if (suffix.StartsWith(","))
                         {
                             var alignmentText = suffix.Substring(1).Split(':')[0].Trim();
-                            if (!int.TryParse(alignmentText, out int alignment) || alignment < -4096 || alignment > 4096)
+                            if (!int.TryParse(alignmentText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int alignment) || alignment < -4096 || alignment > 4096)
                                 throw new FormatException("Invalid alignment.");
                         }
                         value = string.Format(CultureInfo.InvariantCulture, "{0" + suffix + "}", value);
                     }
                     if (index < terms.Length || value.Length > 0)
-                        output.Append(quoted ? EscapeQuoted(value, closes) : Quote(value));
+                    {
+                        if (quoted) output.Append(EscapeQuoted(value,closes));
+                        else AppendArgument(output,value);
+                    }
                 }
                 i = end;
             }

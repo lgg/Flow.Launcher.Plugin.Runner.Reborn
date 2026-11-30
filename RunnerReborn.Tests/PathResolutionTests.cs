@@ -82,4 +82,23 @@ public class PathResolutionTests
         Assert.Equal(new[]{".EXE",".cmd"},ExecutablePathResolver.Extensions(" EXE ; .cmd; .CMD; ..\\bad"));
         Assert.Contains(".exe",ExecutablePathResolver.Extensions("  ; "));
     }
+    [Fact] public void UrlTextIsNotExpandedAsEnvironmentVariables()
+    {
+        const string key="REBORN_URL_TEST";
+        var old=Environment.GetEnvironmentVariable(key);
+        try
+        {
+            Environment.SetEnvironmentVariable(key,"different");
+            const string url="https://example.com/%REBORN_URL_TEST%20";
+            Assert.Equal(url,ExecutablePathResolver.Resolve(url));
+            Assert.Equal(url,ExecutablePathResolver.Normalize("\""+url+"\""));
+        }
+        finally { Environment.SetEnvironmentVariable(key,old); }
+    }
+
+    [Fact] public void DriveRelativePathIsNotUri()
+    {
+        Assert.False(ExecutablePathResolver.IsUrl("C:relative.exe"));
+        Assert.Null(ExecutablePathResolver.Resolve("C:relative.exe"));
+    }
 }
