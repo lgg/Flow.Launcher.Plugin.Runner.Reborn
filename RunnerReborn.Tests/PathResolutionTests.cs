@@ -72,7 +72,7 @@ public class PathResolutionTests
             System.IO.File.WriteAllText(script,"@echo off");
             Assert.Equal(script,ExecutablePathResolver.Resolve(@".\task.cmd",folder.FullName),ignoreCase:true);
             Assert.Null(ExecutablePathResolver.Resolve(@".\task.cmd"));
-            Assert.Equal(folder.FullName,ExecutablePathResolver.WorkingDirectory(".",script,()=>null),ignoreCase:true);
+            Assert.Equal(Path.TrimEndingDirectorySeparator(folder.FullName),Path.TrimEndingDirectorySeparator(ExecutablePathResolver.WorkingDirectory(".",script,()=>null)!),ignoreCase:true);
         }
         finally { folder.Delete(true); }
     }
