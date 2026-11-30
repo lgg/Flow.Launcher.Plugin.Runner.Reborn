@@ -51,4 +51,18 @@ public class LaunchOptionsTests
         Assert.False(info.CreateNoWindow);
         Assert.Equal(@"C:\folder %test%\start.cmd",info.Environment["RUNNER_REBORN_BATCH_FILE"]);
     }
+    [Fact] public void ElevatedBatchLengthIsValidatedBeforeConsent()
+    {
+        var expansion=CommandArguments.FormatBatch("{0}",new[]{new string('x',8191)});
+        Assert.Throws<FormatException>(()=>LaunchOptions.BuildHelper(@"C:\helper.exe","display",@"C:\tool.cmd",
+            expansion.Arguments,null,false,false,expansion.Environment));
+    }
+
+    [Fact] public void WrapperLengthIncludesActualCmdExecutablePath()
+    {
+        var prefix=CommandArguments.Quote(Path.Combine(Environment.SystemDirectory,"cmd.exe")).Length+1+
+            LaunchOptions.BatchWrapperArguments("x").Length-1;
+        string arguments=new string('x',BatchEnvironment.MaximumCmdLength-prefix+1);
+        Assert.Throws<FormatException>(()=>LaunchOptions.Build(@"C:\t.cmd",arguments,null,false,false));
+    }
 }

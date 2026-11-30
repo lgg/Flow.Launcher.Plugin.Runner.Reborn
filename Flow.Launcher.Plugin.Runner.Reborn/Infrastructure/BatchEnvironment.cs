@@ -64,7 +64,7 @@ internal static class BatchEnvironment
                 }
             }
         }
-        if (expanded>MaximumCmdLength || arguments.Length+64L>MaximumCmdLength)
+        if (expanded>MaximumCmdLength)
             throw new FormatException("Batch command exceeds the cmd.exe command-line limit.");
     }
 }

@@ -78,16 +78,24 @@ internal static class ExplorerPathsService
         catch (COMException) { }
         catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
         finally { Release(collection); Release(shell); }
-        var ordered = new List<string>();
-        if (paths.Count == 0) return ordered;
-        EnumWindows((hwnd, _) =>
+        if (paths.Count == 0) return new();
+        var ordered=new List<(string Path,bool Minimized)>();
+        bool complete=EnumWindows((hwnd,_) =>
         {
-            if (IsEligibleExplorerWindow(hwnd) && !IsIconic(hwnd) && paths.Remove(hwnd,out var path)) ordered.Add(path);
-            return paths.Count > 0;
-        }, IntPtr.Zero);
-        // Fall back to a visible minimized Explorer window, not hidden/unrelated Shell entries.
-        foreach (var pair in paths) if (IsEligibleExplorerWindow(pair.Key)) ordered.Add(pair.Value);
-        return ordered.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (paths.TryGetValue(hwnd,out var path) && IsEligibleExplorerWindow(hwnd))
+                ordered.Add((path,IsIconic(hwnd)));
+            return true;
+        },IntPtr.Zero);
+        // An incomplete enumeration cannot establish Z order. Do not select
+        // arbitrary COM entries that Windows did not enumerate.
+        return complete ? RankPaths(ordered) : new();
+    }
+
+    internal static List<string> RankPaths(IEnumerable<(string Path,bool Minimized)> windows)
+    {
+        // OrderBy is stable: preserve native Z order within each state.
+        return windows.OrderBy(window=>window.Minimized).Select(window=>window.Path)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     // Do not probe every open folder with Directory.Exists. An unrelated offline

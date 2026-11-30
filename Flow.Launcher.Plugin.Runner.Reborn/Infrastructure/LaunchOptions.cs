@@ -16,27 +16,43 @@ internal static class LaunchOptions
                extension.Equals(".bat", StringComparison.OrdinalIgnoreCase);
     }
 
-    public static ProcessStartInfo Build(string executable, string arguments, string? workingDirectory,
-        bool elevate, bool hideConsole,IReadOnlyDictionary<string,string>? batchEnvironment=null)
+    internal static void Validate(string executable,string arguments,string? workingDirectory,
+        bool elevate,IReadOnlyDictionary<string,string>? batchEnvironment)
     {
         if (executable.IndexOf('\0')>=0 || arguments.IndexOf('\0')>=0 || workingDirectory?.IndexOf('\0')>=0)
             throw new FormatException("Launch parameters cannot contain a NUL character.");
         if ((long)CommandArguments.Quote(executable).Length+arguments.Length+2>CommandArguments.MaximumCommandLineLength)
             throw new FormatException("Command line, including the executable path, is too long.");
-        ProcessStartInfo info;
         bool batch=IsBatch(executable);
         bool hasValues=batchEnvironment is {Count:>0};
         BatchEnvironment.Validate(batchEnvironment);
         if (hasValues && (!batch || elevate))
             throw new InvalidOperationException("Batch argument environment requires a direct cmd wrapper or the elevated helper.");
-        if (batch) BatchEnvironment.ValidateCommandLength(executable,arguments,batchEnvironment);
-        if (batch && !elevate)
+        if (batch)
+        {
+            BatchEnvironment.ValidateCommandLength(executable,arguments,batchEnvironment);
+            if (!elevate && (long)CommandArguments.Quote(CmdExecutable).Length+1+BatchWrapperArguments(arguments).Length>
+                BatchEnvironment.MaximumCmdLength)
+                throw new FormatException("Batch wrapper exceeds the cmd.exe command-line limit.");
+        }
+    }
+
+    private static string CmdExecutable => Path.Combine(Environment.SystemDirectory,"cmd.exe");
+
+    internal static string BatchWrapperArguments(string arguments) =>
+        "/d /v:off /s /c \"\"%RUNNER_REBORN_BATCH_FILE%\"" +
+        (string.IsNullOrEmpty(arguments) ? "" : " " + arguments) + "\"";
+
+    public static ProcessStartInfo Build(string executable, string arguments, string? workingDirectory,
+        bool elevate, bool hideConsole,IReadOnlyDictionary<string,string>? batchEnvironment=null)
+    {
+        Validate(executable,arguments,workingDirectory,elevate,batchEnvironment);
+        ProcessStartInfo info;
+        if (IsBatch(executable) && !elevate)
         {
             // CREATE_NO_WINDOW applies to the intermediate console process, not the GUI child.
             // A variable avoids interpreting percent signs in the already-resolved batch file path.
-            info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
-                "/d /v:off /s /c \"\"%RUNNER_REBORN_BATCH_FILE%\"" +
-                (string.IsNullOrEmpty(arguments) ? "" : " " + arguments) + "\"")
+            info = new ProcessStartInfo(CmdExecutable,BatchWrapperArguments(arguments))
             {
                 UseShellExecute = false,
                 CreateNoWindow = hideConsole
@@ -62,6 +78,8 @@ internal static class LaunchOptions
     public static ProcessStartInfo BuildHelper(string helper, string? monitor, string executable,
         string arguments, string? workingDirectory, bool moveExisting, bool hideConsole,IReadOnlyDictionary<string,string>? batchEnvironment=null)
     {
+        // Validate the actual child launch before requesting administrator consent.
+        Validate(executable,arguments,workingDirectory,false,batchEnvironment);
         var info = new ProcessStartInfo(helper) { UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(helper) ?? "" };
         var request = new HelperLaunchRequest(monitor ?? "",executable,arguments,workingDirectory ?? "",moveExisting,hideConsole,batchEnvironment);
         var values=request.ToArguments();

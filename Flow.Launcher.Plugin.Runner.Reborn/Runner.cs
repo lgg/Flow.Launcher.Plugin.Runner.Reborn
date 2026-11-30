@@ -88,6 +88,11 @@ public class Runner : IPlugin, ISettingProvider
     {
         // Register invocation order and capture the monitor before any async preparation.
         if (!EnsureCurrent(command)) return false;
+        if (!SettingsMigration.IsValidCommand(command))
+        {
+            Context.API.ShowMsg("Invalid command","Review the command path, shortcut and launch fields in settings.");
+            return false;
+        }
         using var ticket=PlacementCoordinator.Register();
         try
         {
