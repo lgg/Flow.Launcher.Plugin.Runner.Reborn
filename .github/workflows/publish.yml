@@ -42,7 +42,7 @@ jobs:
             const repo = context.repo;
             const run = (await github.rest.actions.getWorkflowRun({...repo, run_id:id})).data;
             if (run.conclusion !== 'success' || run.event !== 'workflow_dispatch' ||
-                !['reborn-v3','master'].includes(run.head_branch) || !run.path.startsWith('.github/workflows/build.yml') ||
+                !['reborn-v3','master'].includes(run.head_branch) || run.path.split('@')[0] !== '.github/workflows/build.yml' ||
                 run.head_repository?.full_name !== repo.owner + '/' + repo.repo) throw new Error('Validation run is not an approved successful Reborn build');
             const verified = (await github.rest.repos.getCommit({...repo, ref:run.head_sha})).data;
             const current = (await github.rest.repos.getCommit({...repo, ref:context.sha})).data;
@@ -56,27 +56,31 @@ jobs:
               throw new Error('Tag already exists; review it before publishing');
             } catch (error) { if (error.status !== 404) throw error; }
             core.setOutput('sha', run.head_sha);
+            core.setOutput('attempt',String(run.run_attempt));
       - uses: actions/download-artifact@v4
         with:
-          name: runner-reborn-validated-package
+          name: runner-reborn-validated-package-attempt-${{ steps.validation.outputs.attempt }}
           run-id: ${{ inputs.validation_run_id }}
           github-token: ${{ github.token }}
-          path: validated
+          path: ${{ runner.temp }}/reborn-validated-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Verify artifact integrity
         shell: pwsh
         env:
           VERIFIED_SHA: ${{ steps.validation.outputs.sha }}
           RELEASE_VERSION: ${{ inputs.version }}
+          VERIFIED_RUN_ID: ${{ inputs.validation_run_id }}
+          VERIFIED_ATTEMPT: ${{ steps.validation.outputs.attempt }}
+          ARTIFACT_DIRECTORY: ${{ runner.temp }}/reborn-validated-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
-          $metadata = Get-Content validated/artifact-metadata.json -Raw | ConvertFrom-Json
-          if ($metadata.commit -ne $env:VERIFIED_SHA -or $metadata.version -ne $env:RELEASE_VERSION) { throw "Artifact source/version mismatch" }
-          $hash = (Get-FileHash validated/Flow.Launcher.Plugin.Runner.Reborn.zip -Algorithm SHA256).Hash
+          $metadata = Get-Content (Join-Path $env:ARTIFACT_DIRECTORY 'artifact-metadata.json') -Raw | ConvertFrom-Json
+          if ($metadata.commit -ne $env:VERIFIED_SHA -or $metadata.version -ne $env:RELEASE_VERSION -or $metadata.runId -ne $env:VERIFIED_RUN_ID -or $metadata.runAttempt -ne $env:VERIFIED_ATTEMPT) { throw "Artifact source/version mismatch" }
+          $hash = (Get-FileHash (Join-Path $env:ARTIFACT_DIRECTORY 'Flow.Launcher.Plugin.Runner.Reborn.zip') -Algorithm SHA256).Hash
           if ($hash -ne $metadata.sha256) { throw "Artifact SHA256 mismatch" }
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ inputs.version }}
           target_commitish: ${{ github.sha }}
-          files: validated/Flow.Launcher.Plugin.Runner.Reborn.zip
+          files: ${{ runner.temp }}/reborn-validated-${{ github.run_id }}-${{ github.run_attempt }}/Flow.Launcher.Plugin.Runner.Reborn.zip
           fail_on_unmatched_files: true
           generate_release_notes: true
           draft: false

@@ -16,17 +16,17 @@ Flow Launcher 2.1.4 and SDK 5.3.2 use .NET 9 (target net9.0-windows10.0.19041.0)
 Do not execute any builds or tests before owner authorization. All repository workflows are manual-only and use `[self-hosted, Windows, X64, runner-reborn-ci]` with no hosted fallback. The actual runner label must be confirmed by the owner. The validation workflow accepts only the approved reborn-v3 or master branch and serializes jobs using a shared concurrency group. Do not execute pull-request code from untrusted contributors on this runner.
 
 1. Owner provides and authorizes the dedicated Windows runner, installs the required dependencies (including PowerShell 7 and .NET SDK/runtime) and sets repository variable `REBORN_CI_AUTHORIZED=true`.
-2. Manually dispatch **Validate Reborn** on the approved development branch. It restores, builds, tests, collects coverage and produces a ZIP only after successful tests. SDKs 9 and 10 are required; the test project runs on .NET 9. The package includes the self-contained .NET 10 helper, MIT license and documentation.
+2. Manually dispatch **Validate Reborn** on the approved development branch. It restores, builds, tests, collects coverage and produces a ZIP only after successful tests. The main plugin DLL is published without rebuilding and its SHA256 must match the validated Release build. The independent helper is published for win-x64 using restored runtime assets. The ZIP structure and manifest metadata are verified before upload. SDKs 9 and 10 are required; the test project runs on .NET 9. The package includes the self-contained .NET 10 helper, MIT license and documentation.
 3. Review actual TRX and Cobertura artifacts and the generated coverage-summary JSON/Markdown (line, branch and reported-method counts); fix failures and rerun only on the approved self-hosted runner. Coverage is restricted to the production plugin assembly; shared helper logic is compiled into that assembly and exercised by tests, while the independent helper entry point and real UAC/window relocation need manual validation. Do not claim a coverage value before results exist.
 4. Complete the separate manual verification checklist. Merge the validated source into master. The release workflow checks the exact Git tree against the successful validation run.
-5. After explicit release approval, set `REBORN_RELEASE_AUTHORIZED=true`, then manually dispatch **Publish validated Reborn release** from master with the successful validation run ID and version. It verifies artifact commit/tree, SHA256 and version before publishing. No new build or hosted runner is needed. Disable authorization variables after use.
+5. After explicit release approval, set `REBORN_RELEASE_AUTHORIZED=true`, then manually dispatch **Publish validated Reborn release** from master with the successful validation run ID and version. It verifies the exact workflow attempt, artifact commit/tree, SHA256 and version before publishing. No new build or hosted runner is needed. Disable authorization variables after use.
 6. Only then submit the Plugin Store manifest PR. External review and CDN propagation are not controlled by this repository.
 
 Never run GitHub-hosted jobs as fallback. No automatic publishing is permitted.
 
 ## Release consistency
 
-Keep plugin.json Version, project Version, assembly/file/informational versions, helper version, changelog, release tag and Store metadata aligned. Assembly/file versions use the fourth numeric component (3.0.0.0 for 3.0.0). The package script checks the manifest, main DLL, icon, helper, MIT license and file version before producing the ZIP.
+Keep plugin.json Version, project Version, assembly/file/informational versions, helper version, changelog, release tag and Store metadata aligned. Assembly/file versions use the fourth numeric component (3.0.0.0 for 3.0.0). The package script checks both plugin and Store manifest fields, main DLL hash and version, icon, helper, MIT license, and required ZIP entries before uploading the ZIP.
 
 ## Plugin Store submission
 

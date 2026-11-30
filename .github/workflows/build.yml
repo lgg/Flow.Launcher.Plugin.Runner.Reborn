@@ -27,19 +27,21 @@ jobs:
             9.0.x
             10.0.x
       - name: Restore
-        run: dotnet restore Flow.Launcher.Plugin.Runner.Reborn.sln
+        run: |
+          dotnet restore Flow.Launcher.Plugin.Runner.Reborn.sln
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet restore RunnerReborn.PlacementHelper/RunnerReborn.PlacementHelper.csproj -r win-x64
       - name: Build
         run: dotnet build Flow.Launcher.Plugin.Runner.Reborn.sln --no-restore -c Release
       - name: Test and coverage
         run: dotnet test RunnerReborn.Tests/RunnerReborn.Tests.csproj --no-build -c Release --collect "XPlat Code Coverage" --settings RunnerReborn.Tests/coverage.runsettings --logger trx --results-directory TestResults
       - name: Summarize actual coverage and test count
         shell: pwsh
-        run: ./scripts/summarize-coverage.ps1
+        run: ./scripts/summarize-coverage.ps1 -MinimumExpectedTests 131
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: runner-reborn-test-results
-          overwrite: true
+          name: runner-reborn-test-results-attempt-${{ github.run_attempt }}
           path: TestResults/
           if-no-files-found: warn
       - name: Package only after successful tests
@@ -47,8 +49,7 @@ jobs:
         run: ./scripts/package.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: runner-reborn-validated-package
-          overwrite: true
+          name: runner-reborn-validated-package-attempt-${{ github.run_attempt }}
           path: |
             Flow.Launcher.Plugin.Runner.Reborn.zip
             artifact-metadata.json

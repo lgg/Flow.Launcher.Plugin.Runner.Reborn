@@ -1,4 +1,4 @@
-param([string]$ResultsDirectory = 'TestResults')
+param([string]$ResultsDirectory = 'TestResults', [int]$MinimumExpectedTests = 1)
 $ErrorActionPreference = 'Stop'
 $trxFiles = @(Get-ChildItem -LiteralPath $ResultsDirectory -Filter '*.trx' -Recurse)
 $coverageFiles = @(Get-ChildItem -LiteralPath $ResultsDirectory -Filter 'coverage.cobertura.xml' -Recurse)
@@ -17,7 +17,7 @@ foreach ($file in $trxFiles) {
     $passed += [int]$c.passed
     $failed += [int]$c.failed
 }
-if ($executed -le 0 -or $passed -ne $executed -or $executed -ne $total -or $failed -ne 0) { throw 'Tests did not complete successfully.' }
+if ($executed -lt $MinimumExpectedTests -or $passed -ne $executed -or $executed -ne $total -or $failed -ne 0) { throw "Tests did not complete successfully or discovery was incomplete: $executed executed, minimum $MinimumExpectedTests." }
 
 [xml]$report = Get-Content -LiteralPath $coverageFiles[0].FullName -Raw
 $root = $report.DocumentElement
@@ -35,7 +35,7 @@ $summary = [ordered]@{
     methodsWithHits = $coveredMethods
     methodsReported = $methods.Count
 }
-if ($summary.linesValid -le 0) { throw 'Coverage report contains no production lines.' }
+if ($summary.linesValid -le 0 -or $summary.branchesValid -le 0 -or $summary.methodsReported -le 0) { throw 'Coverage report is missing production lines, branches or methods.' }
 $summary | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ResultsDirectory 'coverage-summary.json')
 $markdown = @"
 ## Reborn validation
