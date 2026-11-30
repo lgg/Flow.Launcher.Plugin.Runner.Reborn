@@ -1,7 +1,7 @@
 using System;
 using System.Windows.Input;
 
-namespace Wox.Plugin.Runner.Infrastructure
+namespace Flow.Launcher.Plugin.Runner.Reborn.Infrastructure
 {
     public class RelayCommand : ICommand
     {

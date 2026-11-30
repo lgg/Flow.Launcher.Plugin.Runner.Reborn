@@ -11,9 +11,9 @@ using System.Windows;
 using System.Windows.Interop;
 using Forms = System.Windows.Forms;
 #endif
-using Wox.Plugin.Runner.Infrastructure;
+using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
-namespace Wox.Plugin.Runner.Services;
+namespace Flow.Launcher.Plugin.Runner.Reborn.Services;
 
 public sealed record DisplayChoice(string Id, string Label);
 

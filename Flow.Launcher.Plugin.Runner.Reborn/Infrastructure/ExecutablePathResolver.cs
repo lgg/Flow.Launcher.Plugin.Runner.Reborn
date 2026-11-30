@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
-namespace Wox.Plugin.Runner.Infrastructure;
+namespace Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
 internal static class ExecutablePathResolver
 {

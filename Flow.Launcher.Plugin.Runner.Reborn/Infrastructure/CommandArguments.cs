@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 
-namespace Wox.Plugin.Runner.Infrastructure;
+namespace Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
 internal static class CommandArguments
 {

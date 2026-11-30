@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
 
-namespace Wox.Plugin.Runner.Infrastructure;
+namespace Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
 internal sealed class BoolToVisibilityConverter : IValueConverter
 {

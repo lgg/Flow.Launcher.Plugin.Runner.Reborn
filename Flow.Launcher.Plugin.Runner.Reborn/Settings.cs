@@ -1,7 +1,7 @@
 ﻿using System.Collections.ObjectModel;
-using Wox.Plugin.Runner.Infrastructure;
+using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
-namespace Wox.Plugin.Runner
+namespace Flow.Launcher.Plugin.Runner.Reborn
 {
   public enum PlacementMode { SystemDefault, FlowLauncher, MouseCursor, PrimaryMonitor, SpecificMonitor }
   public enum CommandIconMode { Automatic, Custom, Default }

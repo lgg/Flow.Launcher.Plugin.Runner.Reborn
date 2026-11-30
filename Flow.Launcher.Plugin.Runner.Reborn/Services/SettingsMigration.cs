@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 
-namespace Wox.Plugin.Runner.Services;
+namespace Flow.Launcher.Plugin.Runner.Reborn.Services;
 
 internal static class SettingsMigration
 {

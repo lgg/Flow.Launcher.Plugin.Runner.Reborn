@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 
-namespace Wox.Plugin.Runner;
+namespace Flow.Launcher.Plugin.Runner.Reborn;
 
 internal static class ExplorerPathsService
 {

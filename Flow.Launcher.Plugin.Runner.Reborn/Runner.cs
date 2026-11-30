@@ -7,11 +7,11 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Controls;
 using Flow.Launcher.Plugin;
-using Wox.Plugin.Runner.Infrastructure;
-using Wox.Plugin.Runner.Services;
-using Wox.Plugin.Runner.ViewModel;
+using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
+using Flow.Launcher.Plugin.Runner.Reborn.Services;
+using Flow.Launcher.Plugin.Runner.Reborn.ViewModel;
 
-namespace Wox.Plugin.Runner;
+namespace Flow.Launcher.Plugin.Runner.Reborn;
 
 public class Runner : IPlugin, ISettingProvider
 {
