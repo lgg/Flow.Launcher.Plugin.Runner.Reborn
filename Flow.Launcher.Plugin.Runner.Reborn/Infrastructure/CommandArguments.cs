@@ -269,6 +269,10 @@ internal static class CommandArguments
                 if (token == "*")
                 {
                     wildcard = true;
+                    // A missing wildcard must retain its token boundary when
+                    // a literal backslash would otherwise escape a later quote.
+                    if (terms.Length==0 && !shellSyntax && (quoted || rawSlashes>0))
+                        Value("");
                     if (quoted)
                     {
                         for (int j = 0; j < terms.Length; j++)
@@ -306,7 +310,12 @@ internal static class CommandArguments
                         }
                         value = string.Format(CultureInfo.InvariantCulture, "{0" + suffix + "}", value);
                     }
-                    if (index < terms.Length || value.Length > 0) Value(value);
+                    // Do not turn a missing standalone unquoted parameter
+                    // into an empty argv element. Inside quotes or immediately
+                    // after backslashes, retain the marker until token rendering:
+                    // removing it early can turn a syntactic quote into a literal.
+                    if (index < terms.Length || value.Length > 0 ||
+                        (!shellSyntax && (quoted || rawSlashes>0))) Value(value);
                 }
                 i = end;
             }

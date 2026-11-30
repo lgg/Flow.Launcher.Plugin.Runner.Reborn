@@ -208,6 +208,11 @@ public class Runner : IPlugin, ISettingProvider
                 catch (Exception ex)
                 {
                     Context.API.LogWarn(nameof(Runner),"Window snapshot unavailable; launching without relocation: "+ex.Message);
+                    // Without a baseline, discard the injected native hint
+                    // too; disposing the lease would otherwise hide cancellation
+                    // from the check below.
+                    startInfo=LaunchOptions.Build(args.FileName,args.Arguments,directory,
+                        command.RunAsAdministrator,command.HideConsoleWindow,args.BatchValues);
                     placementLease?.Dispose();
                     placementLease=null;
                 }

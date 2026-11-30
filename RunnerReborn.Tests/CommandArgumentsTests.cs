@@ -121,4 +121,12 @@ public class CommandArgumentsTests
     }
     [Fact] public void RepeatedLargeValuesAreRejectedDuringSubstitution()
         => Assert.Throws<FormatException>(()=>CommandArguments.Format("{0}{0}{0}",new[]{new string('x',16000)}));
+    [Theory]
+    [InlineData("\"C:\\{0}\" --next")]
+    [InlineData("\"C:\\{*}\" --next")]
+    [InlineData("C:\\{0}\"\" --next")]
+    public void MissingSubstitutionCannotEscapeFollowingQuote(string template)
+    {
+        Assert.Equal(new[]{@"C:\","--next"},CommandArguments.Parse(CommandArguments.Format(template,null)));
+    }
 }

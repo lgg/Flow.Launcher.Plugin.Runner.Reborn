@@ -39,4 +39,16 @@ public class NativeArgumentsTests
         }
         finally { LocalFree(pointer); }
     }
+    [Fact] public void MissingQuotedPathSegmentAgreesWithNativeArgv()
+    {
+        var pointer=CommandLineToArgvW("fixture.exe "+CommandArguments.Format("\"C:\\{0}\" --next",null),out int count);
+        Assert.NotEqual(IntPtr.Zero,pointer);
+        try
+        {
+            var actual=Enumerable.Range(1,count-1)
+                .Select(i=>Marshal.PtrToStringUni(Marshal.ReadIntPtr(pointer,i*IntPtr.Size))).ToArray();
+            Assert.Equal(new[]{@"C:\","--next"},actual);
+        }
+        finally { LocalFree(pointer); }
+    }
 }
