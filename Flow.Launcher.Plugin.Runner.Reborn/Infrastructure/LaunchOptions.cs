@@ -18,6 +18,10 @@ internal static class LaunchOptions
     public static ProcessStartInfo Build(string executable, string arguments, string? workingDirectory,
         bool elevate, bool hideConsole,IReadOnlyDictionary<string,string>? batchEnvironment=null)
     {
+        if (executable.IndexOf('\0')>=0 || arguments.IndexOf('\0')>=0 || workingDirectory?.IndexOf('\0')>=0)
+            throw new FormatException("Launch parameters cannot contain a NUL character.");
+        if ((long)CommandArguments.Quote(executable).Length+arguments.Length+2>CommandArguments.MaximumCommandLineLength)
+            throw new FormatException("Command line, including the executable path, is too long.");
         ProcessStartInfo info;
         bool batch=IsBatch(executable);
         bool hasValues=batchEnvironment is {Count:>0};
@@ -56,7 +60,12 @@ internal static class LaunchOptions
     {
         var info = new ProcessStartInfo(helper) { UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(helper) ?? "" };
         var request = new HelperLaunchRequest(monitor ?? "",executable,arguments,workingDirectory ?? "",moveExisting,hideConsole,batchEnvironment);
-        foreach (var value in request.ToArguments()) info.ArgumentList.Add(value);
+        var values=request.ToArguments();
+        long length=CommandArguments.Quote(helper).Length+2L;
+        foreach (var value in values) length+=CommandArguments.Quote(value).Length+1L;
+        if (length>CommandArguments.MaximumCommandLineLength)
+            throw new FormatException("Elevated launch request is too long.");
+        foreach (var value in values) info.ArgumentList.Add(value);
         return info;
     }
 }

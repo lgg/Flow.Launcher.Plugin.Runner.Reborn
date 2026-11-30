@@ -107,11 +107,18 @@ internal static class CommandArguments
     internal static BatchExpansion FormatBatch(string? template,IEnumerable<string>? terms)
     {
         var environment=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        long environmentLength=0;
         var expanded=Expand(template ?? "",terms?.ToArray() ?? Array.Empty<string>(),(value,quoted)=>
         {
             if (value.IndexOfAny(new[]{'"','\r','\n','\0'})>=0)
                 throw new FormatException("Batch-file arguments cannot safely contain embedded quotes or line breaks. Use a direct executable or a script designed for that input.");
+            // cmd.exe may treat an empty environment variable as undefined.
+            // Emit an actual empty argument rather than an unresolved %NAME%.
+            if (value.Length==0) return quoted ? "" : "\"\"";
+            if (environment.Count>=1025) throw new FormatException("Too many batch arguments.");
             var key=BatchEnvironment.ArgumentPrefix+environment.Count.ToString(CultureInfo.InvariantCulture);
+            environmentLength+=key.Length+value.Length+2L;
+            if (environmentLength>32767) throw new FormatException("Batch argument environment is too large.");
             environment.Add(key,value);
             bool wrap=!quoted && (value.Length==0 || value.Any(char.IsWhiteSpace) ||
                 value.IndexOfAny(new[]{'&','|','<','>','^','(',')','%','!'})>=0);
@@ -124,6 +131,8 @@ internal static class CommandArguments
 
     private static (string Text, int Count, bool Wildcard) Expand(string template, string[] terms,Func<string,bool,string>? batchValue=null)
     {
+        if (template.IndexOf('\0')>=0 || terms.Any(t=>t.IndexOf('\0')>=0))
+            throw new FormatException("Command lines cannot contain a NUL character.");
         if (template.Length > MaximumCommandLineLength || terms.Any(t => t.Length > MaximumCommandLineLength))
             throw new FormatException("Command line exceeds the Windows length limit.");
 

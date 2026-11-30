@@ -47,4 +47,16 @@ public class BatchArgumentTests
         var expansion=CommandArguments.FormatBatch("{0}",new[]{new string('x',8191)});
         Assert.Throws<FormatException>(()=>LaunchOptions.Build(@"C:\tool.cmd",expansion.Arguments,null,false,true,expansion.Environment));
     }
+    [Fact] public void ExplicitEmptyArgumentDoesNotBecomeAnUndefinedVariable()
+    {
+        var expansion=CommandArguments.FormatBatch("{0} \"{1}\"",new[]{"",""});
+        Assert.Equal("\"\" \"\"",expansion.Arguments);
+        Assert.Empty(expansion.Environment);
+    }
+
+    [Fact] public void NullCharacterIsRejectedBeforeLaunching()
+    {
+        Assert.Throws<FormatException>(()=>CommandArguments.FormatBatch("{0}",new[]{"a\0b"}));
+        Assert.Throws<FormatException>(()=>LaunchOptions.Build(@"C:\tool.exe","a\0b",null,false,false));
+    }
 }

@@ -57,10 +57,15 @@ internal static class WindowPlacementService
     {
         if (!Enum.IsDefined(command.WindowPlacement) || command.WindowPlacement == PlacementMode.SystemDefault) return null;
         var flow = GetFlowWindow();
-        var handle = MonitorSelection.Choose(command.WindowPlacement,flow,command.MonitorDevice,
-            hwnd=>MonitorFromWindow(hwnd,Nearest),()=>MonitorFromPoint(CursorPoint(),Nearest),
-            FindMonitor,()=>MonitorFromPoint(default,Primary));
-        return TryInfo(handle, out var info) ? new Target(DisplayId(info.Device), flow) : null;
+        var previousContext=SetThreadDpiAwarenessContext(new IntPtr(-4));
+        try
+        {
+            var handle=MonitorSelection.Choose(command.WindowPlacement,flow,command.MonitorDevice,
+                hwnd=>MonitorFromWindow(hwnd,Nearest),()=>MonitorFromPoint(CursorPoint(),Nearest),
+                FindMonitor,()=>MonitorFromPoint(default,Primary));
+            return TryInfo(handle,out var info) ? new Target(DisplayId(info.Device),flow) : null;
+        }
+        finally { if (previousContext!=IntPtr.Zero) SetThreadDpiAwarenessContext(previousContext); }
     }
 
     private static IntPtr GetFlowWindow()
@@ -207,24 +212,29 @@ internal static class WindowPlacementService
     {
         if (ExecutablePathResolver.IsUrl(path)) return null;
         var name = Path.GetFileName(path);
-        if (IsTerminalAlias(path)) return "terminal-package";
+        var terminal=TerminalAliasFamily(path);
+        if (terminal!=null) return terminal;
         if (name.Equals("taskmgr.exe", StringComparison.OrdinalIgnoreCase) && string.Equals(path, Path.Combine(Environment.SystemDirectory, "Taskmgr.exe"), StringComparison.OrdinalIgnoreCase)) return Path.Combine(Environment.SystemDirectory, "Taskmgr.exe");
         return Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase) ? path : null;
     }
 
     internal static bool MatchesExecutable(string? actual, string expected, string? packageFamily = null)
     {
-        if (expected == "terminal-package")
+        if (expected is "terminal-package" or "terminal-stable" or "terminal-preview")
         {
-            if (string.Equals(packageFamily,"Microsoft.WindowsTerminal_8wekyb3d8bbwe",StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(packageFamily,"Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe",StringComparison.OrdinalIgnoreCase))
-                return string.IsNullOrEmpty(actual) || Path.GetFileName(actual).Equals("WindowsTerminal.exe",StringComparison.OrdinalIgnoreCase);
+            bool stable=expected!="terminal-preview", preview=expected!="terminal-stable";
+            if (!string.IsNullOrEmpty(packageFamily))
+            {
+                bool accepted=(stable && string.Equals(packageFamily,"Microsoft.WindowsTerminal_8wekyb3d8bbwe",StringComparison.OrdinalIgnoreCase)) ||
+                    (preview && string.Equals(packageFamily,"Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe",StringComparison.OrdinalIgnoreCase));
+                return accepted && (string.IsNullOrEmpty(actual) || Path.GetFileName(actual).Equals("WindowsTerminal.exe",StringComparison.OrdinalIgnoreCase));
+            }
             if (string.IsNullOrEmpty(actual)) return false;
             if (!Path.GetFileName(actual).Equals("WindowsTerminal.exe", StringComparison.OrdinalIgnoreCase)) return false;
             var parent = Path.GetDirectoryName(actual) ?? "";
             var packages = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps") + "\\";
-            return parent.StartsWith(packages + "Microsoft.WindowsTerminal_", StringComparison.OrdinalIgnoreCase) ||
-                   parent.StartsWith(packages + "Microsoft.WindowsTerminalPreview_", StringComparison.OrdinalIgnoreCase);
+            return (stable && parent.StartsWith(packages+"Microsoft.WindowsTerminal_",StringComparison.OrdinalIgnoreCase)) ||
+                   (preview && parent.StartsWith(packages+"Microsoft.WindowsTerminalPreview_",StringComparison.OrdinalIgnoreCase));
         }
         return !string.IsNullOrEmpty(actual) && string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
     }
@@ -439,11 +449,16 @@ internal static class WindowPlacementService
 
     internal static string PlacementKey(string path) => IsTerminalAlias(path) ? "terminal-package" : path;
 
-    internal static bool IsTerminalAlias(string path)
+    internal static bool IsTerminalAlias(string path) => TerminalAliasFamily(path)!=null;
+
+    internal static string? TerminalAliasFamily(string path)
     {
-        if (ExecutablePathResolver.IsUrl(path)) return false;
-        var aliases = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps");
-        return string.Equals(path, Path.Combine(aliases, "wt.exe"), StringComparison.OrdinalIgnoreCase);
+        if (ExecutablePathResolver.IsUrl(path)) return null;
+        var aliases=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Microsoft","WindowsApps");
+        if (string.Equals(path,Path.Combine(aliases,"wt.exe"),StringComparison.OrdinalIgnoreCase)) return "terminal-package";
+        if (string.Equals(path,Path.Combine(aliases,"Microsoft.WindowsTerminal_8wekyb3d8bbwe","wt.exe"),StringComparison.OrdinalIgnoreCase)) return "terminal-stable";
+        if (string.Equals(path,Path.Combine(aliases,"Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe","wt.exe"),StringComparison.OrdinalIgnoreCase)) return "terminal-preview";
+        return null;
     }
     private static IntPtr FindMonitor(string? device)
     {

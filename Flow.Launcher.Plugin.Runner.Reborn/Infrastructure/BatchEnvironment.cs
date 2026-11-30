@@ -22,7 +22,7 @@ internal static class BatchEnvironment
             if (!pair.Key.StartsWith(ArgumentPrefix,StringComparison.Ordinal) ||
                 !int.TryParse(pair.Key.AsSpan(ArgumentPrefix.Length),NumberStyles.None,CultureInfo.InvariantCulture,out int index) ||
                 index<0 || index>=1025 || !keys.Add(pair.Key) ||
-                pair.Value==null || pair.Value.IndexOfAny(new[]{'"','\r','\n','\0'})>=0)
+                string.IsNullOrEmpty(pair.Value) || pair.Value.IndexOfAny(new[]{'"','\r','\n','\0'})>=0)
                 throw new FormatException("Invalid batch argument environment.");
             total+=pair.Key.Length+pair.Value.Length+2L;
             if (total>32767) throw new FormatException("Batch argument environment is too large.");

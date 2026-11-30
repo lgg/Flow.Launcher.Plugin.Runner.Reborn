@@ -106,4 +106,12 @@ public class WindowPlacementTests
         Assert.Equal(WindowPlacementService.MatchEvidence.None,WindowPlacementService.Evidence(other,snapshot,Root,1000,NoChildren,@"C:\app.exe",other.Handle,true,false));
         Assert.Equal(WindowPlacementService.MatchEvidence.NewActivation,WindowPlacementService.Evidence(other,snapshot,Root,1000,NoChildren,@"C:\app.exe",other.Handle,true,true));
     }
+    [Fact] public void PackageSpecificAliasDoesNotMatchOtherTerminalEdition()
+    {
+        var basePath=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Microsoft","WindowsApps");
+        var alias=System.IO.Path.Combine(basePath,"Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe","wt.exe");
+        Assert.Equal("terminal-preview",WindowPlacementService.ExpectedWindowExecutable(alias));
+        Assert.True(WindowPlacementService.MatchesExecutable(@"D:\WindowsApps\WindowsTerminal.exe","terminal-preview","Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe"));
+        Assert.False(WindowPlacementService.MatchesExecutable(@"D:\WindowsApps\WindowsTerminal.exe","terminal-preview","Microsoft.WindowsTerminal_8wekyb3d8bbwe"));
+    }
 }

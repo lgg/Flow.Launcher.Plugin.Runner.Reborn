@@ -17,6 +17,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 {
     private readonly PluginInitContext? _context;
     private ObservableCollection<CommandViewModel>? _commands;
+    private readonly HashSet<CommandViewModel> _subscribed=new();
     private bool _hasUnsavedChanges;
     private string _searchText = string.Empty;
     private CommandViewModel? _selectedCommand;
@@ -63,13 +64,14 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             if (_commands != null)
             {
                 _commands.CollectionChanged -= Commands_CollectionChanged;
-                foreach (var cmd in _commands) cmd.PropertyChanged -= Command_PropertyChanged;
+                foreach (var cmd in _subscribed) cmd.PropertyChanged -= Command_PropertyChanged;
+                _subscribed.Clear();
             }
             _commands = value;
             if (_commands != null)
             {
                 _commands.CollectionChanged += Commands_CollectionChanged;
-                foreach (var cmd in _commands) cmd.PropertyChanged += Command_PropertyChanged;
+                ReconcileSubscriptions();
             }
             OnPropertyChanged();
             OnPropertyChanged(nameof(FilteredCommands));
@@ -148,31 +150,37 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         HasUnsavedChanges = false;
     }
 
-    private void Commands_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    private void ReconcileSubscriptions()
     {
-        RefreshDirtyState();
-        if (e.Action == NotifyCollectionChangedAction.Move)
+        var current=new HashSet<CommandViewModel>((IEnumerable<CommandViewModel>?)Commands ?? Enumerable.Empty<CommandViewModel>());
+        foreach (var removed in _subscribed.Except(current).ToArray())
         {
-            OnPropertyChanged(nameof(FilteredCommands));
-            return;
+            removed.PropertyChanged-=Command_PropertyChanged;
+            _subscribed.Remove(removed);
         }
-        // Subscribe to new items
-        if (e.NewItems != null)
-            foreach (CommandViewModel cmd in e.NewItems)
-                cmd.PropertyChanged += Command_PropertyChanged;
-
-        // Unsubscribe from removed items
-        if (e.OldItems != null)
-            foreach (CommandViewModel cmd in e.OldItems)
-                cmd.PropertyChanged -= Command_PropertyChanged;
-        OnPropertyChanged(nameof(FilteredCommands));
-        RebuildDisplayChoices();
+        foreach (var added in current.Except(_subscribed))
+        {
+            added.PropertyChanged+=Command_PropertyChanged;
+            _subscribed.Add(added);
+        }
     }
 
-    private void Command_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    private void Commands_CollectionChanged(object? sender,NotifyCollectionChangedEventArgs e)
     {
+        ReconcileSubscriptions();
         RefreshDirtyState();
-        if (e.PropertyName == nameof(CommandViewModel.MonitorDevice)) RebuildDisplayChoices();
+        OnPropertyChanged(nameof(FilteredCommands));
+        if (e.Action!=NotifyCollectionChangedAction.Move) RebuildDisplayChoices();
+    }
+
+    private void Command_PropertyChanged(object? sender,PropertyChangedEventArgs e)
+    {
+        // Derived display/dirty/preview notifications do not change persisted settings.
+        if (e.PropertyName is nameof(CommandViewModel.IsDirty) or nameof(CommandViewModel.DirtyIndicator) or
+            nameof(CommandViewModel.DisplayText) or nameof(CommandViewModel.IconPreview) or
+            nameof(CommandViewModel.CanMoveExisting) or nameof(CommandViewModel.CanPickMonitor) or nameof(CommandViewModel.CanPickIcon))
+            return;
+        RefreshDirtyState();
     }
 
     private void RefreshDirtyState()

@@ -52,7 +52,7 @@ internal static class ExecutablePathResolver
     private static string? ResolveCore(string? path, string? workingDirectory,bool allowRemote)
     {
         var candidate = Normalize(path);
-        if (string.IsNullOrWhiteSpace(candidate)) return null;
+        if (string.IsNullOrWhiteSpace(candidate) || candidate.IndexOf('\0')>=0) return null;
         if (IsUrl(candidate)) return candidate;
         if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri) && uri.IsFile &&
             candidate.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) candidate = uri.LocalPath;
