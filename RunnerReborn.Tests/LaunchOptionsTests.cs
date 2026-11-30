@@ -115,4 +115,12 @@ public class LaunchOptionsTests
             @"C:\app.exe",@"\\server\share",_=>true,out unavailable));
         Assert.False(unavailable);
     }
+    [Theory]
+    [InlineData("^{0}")]
+    [InlineData("^{*}")]
+    public void ConfiguredBatchTemplateRejectsCaretBeforeMissingSubstitution(string template)
+    {
+        Assert.Throws<FormatException>(()=>LaunchOptions.ValidateConfiguredTemplate(@"C:\unresolved.cmd",null,template));
+        LaunchOptions.ValidateConfiguredTemplate(@"C:\unresolved.exe",null,template);
+    }
 }

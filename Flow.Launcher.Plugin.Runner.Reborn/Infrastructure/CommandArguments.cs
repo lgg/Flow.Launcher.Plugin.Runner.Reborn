@@ -283,6 +283,10 @@ internal static class CommandArguments
                 int end = template.IndexOf('}', i + 1);
                 if (end < 0) throw new FormatException("Unclosed placeholder.");
                 string token = template.Substring(i + 1, end - i - 1);
+                // Reject the unsafe template itself, even when the query
+                // has no values. Settings validation also uses an empty query.
+                if (shellSyntax && escapedByCaret)
+                    throw new FormatException("A batch placeholder cannot directly follow an unescaped caret outside quotes.");
                 if (token == "*")
                 {
                     wildcard = true;

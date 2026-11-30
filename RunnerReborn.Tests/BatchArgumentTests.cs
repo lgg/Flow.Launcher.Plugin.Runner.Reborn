@@ -99,4 +99,20 @@ public class BatchArgumentTests
         var quoted=CommandArguments.FormatBatch("\"{0}\"",new[]{value});
         Assert.Equal("\"%RUNNER_REBORN_ARG_0%\"",quoted.Arguments);
     }
+    [Theory]
+    [InlineData("^{0}")]
+    [InlineData("^{*}")]
+    [InlineData("prefix ^{1}")]
+    public void UnsafeCaretTemplatesAreRejectedEvenWithoutValues(string template)
+    {
+        Assert.Throws<FormatException>(()=>CommandArguments.FormatBatch(template,Array.Empty<string>()));
+        Assert.Throws<FormatException>(()=>CommandArguments.FormatBatch(template,new[]{"one","two"}));
+    }
+
+    [Fact] public void EscapedCaretAndQuotedCaretRemainValidTemplates()
+    {
+        Assert.Equal("^^",CommandArguments.FormatBatch("^^{0}",Array.Empty<string>()).Arguments);
+        Assert.Equal("\"^\"",CommandArguments.FormatBatch("\"^{0}\"",Array.Empty<string>()).Arguments);
+        Assert.Equal("^^%RUNNER_REBORN_ARG_0%",CommandArguments.FormatBatch("^^{0}",new[]{"value"}).Arguments);
+    }
 }
