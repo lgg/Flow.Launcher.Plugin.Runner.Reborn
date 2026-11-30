@@ -1,0 +1,13 @@
+# Changelog
+
+## 3.0.0 (unreleased)
+
+- Independent Plugin Runner Reborn identity maintained by @lgg; original MIT license and contributor credits retained.
+- Case-insensitive shortcuts, Windows command-line tokenization and optional positional parameters (upstream #36, #31, #30; adapted from PRs #58, #60, #61).
+- Unified executable and working directory handling (upstream #63).
+- Per-command batch console visibility (upstream #29 / PR #62) and custom icons (upstream #44).
+- Per-command monitor selection and opt-in existing window relocation.
+- Explicit JSON import of original Runner settings; original settings are not modified.
+- Updated Flow Launcher SDK and .NET target; manual-only self-hosted validation and packaging.
+
+This release has not yet been built or tested. Do not distribute it as a verified release until the roadmap validation gates pass.

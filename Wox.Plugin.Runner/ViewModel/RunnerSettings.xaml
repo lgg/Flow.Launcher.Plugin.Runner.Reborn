@@ -17,7 +17,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary
-                    Source="pack://application:,,,/Wox.Plugin.Runner;component/Resources/FluentStyles.xaml" />
+                    Source="pack://application:,,,/Flow.Launcher.Plugin.Runner.Reborn;component/Resources/FluentStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <infra:NullToVisibilityConverter x:Key="NullToVisibilityConverter" />

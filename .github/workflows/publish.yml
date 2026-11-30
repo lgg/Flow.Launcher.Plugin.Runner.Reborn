@@ -1,34 +1,30 @@
-name: Publish Release
-
+name: Package Reborn (no automatic publishing)
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  publish:
+  package:
     if: ${{ vars.REBORN_CI_AUTHORIZED == 'true' }}
     runs-on: [self-hosted, Windows, X64, runner-reborn-ci]
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 7.0.x
-      - name: get version
-        id: version
-        uses: notiz-dev/github-action-json-property@release
-        with:
-          path: 'Wox.Plugin.Runner/plugin.json'
-          prop_path: 'Version'
-      - run: echo ${{steps.version.outputs.prop}}
-      - name: Build
+          dotnet-version: 9.0.x
+      - name: Build package
+        shell: pwsh
         run: |
-          dotnet publish 'Wox.Plugin.Runner/Wox.Plugin.Runner.csproj' -r win-x64 -c Release -o "Runner"
-          7z a -tzip "Wox.Plugin.Runner.zip" "Runner/*"
-          rm -r "Runner"
-      - name: Publish
-        uses: softprops/action-gh-release@v1
+          dotnet publish Wox.Plugin.Runner/Wox.Plugin.Runner.csproj -c Release -r win-x64 --self-contained false -o package
+          if ($LASTEXITCODE -ne 0) { throw "Publish failed" }
+          $manifest = Get-Content package/plugin.json -Raw | ConvertFrom-Json
+          if (!(Test-Path (Join-Path package $manifest.ExecuteFileName))) { throw "Plugin assembly missing" }
+          if (!(Test-Path (Join-Path package $manifest.IcoPath))) { throw "Plugin icon missing" }
+          Compress-Archive -Path package/* -DestinationPath Flow.Launcher.Plugin.Runner.Reborn.zip -Force
+      - uses: actions/upload-artifact@v4
         with:
-          files: "Wox.Plugin.Runner.zip"
-          tag_name: "v${{steps.version.outputs.prop}}"
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: Flow.Launcher.Plugin.Runner.Reborn
+          path: Flow.Launcher.Plugin.Runner.Reborn.zip

@@ -13,12 +13,12 @@ namespace Wox.Plugin.Runner.Services
 
         public void ShowMessage( string message )
         {
-            MessageBox.Show( message, "Runner for Wox", MessageBoxButton.OK, MessageBoxImage.Information );
+            MessageBox.Show( message, "Plugin Runner Reborn", MessageBoxButton.OK, MessageBoxImage.Information );
         }
 
         public void ShowErrorMessage( string message )
         {
-            MessageBox.Show( message, "Runner for Wox", MessageBoxButton.OK, MessageBoxImage.Error );
+            MessageBox.Show( message, "Plugin Runner Reborn", MessageBoxButton.OK, MessageBoxImage.Error );
         }
     }
 }

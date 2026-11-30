@@ -1,12 +1,13 @@
 {
-  "ID": "176690627AB54C8381A7FD99A3519F42",
+  "ID": "B84A2F8D94C7428FADB32642E1805B61",
   "ActionKeyword": "r",
-  "Name": "Plugin Runner",
-  "Description": "Create simple command shortcuts",
-  "Author": "Jesse Barocio (@jessebarocio)",
-  "Version": "2.6.7",
+  "Name": "Plugin Runner Reborn",
+  "Description": "Custom command shortcuts, advanced arguments and multi-monitor window placement.",
+  "Author": "lgg (@lgg)",
+  "Version": "3.0.0",
   "Language": "csharp",
-  "Website": "https://github.com/jjw24/Wox.Plugin.Runner",
+  "Website": "https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn",
   "IcoPath": "Images\\gear.png",
-  "ExecuteFileName": "Wox.Plugin.Runner.dll"
+  "ExecuteFileName": "Flow.Launcher.Plugin.Runner.Reborn.dll",
+  "MinimumAppVersion": "2.1.4"
 }

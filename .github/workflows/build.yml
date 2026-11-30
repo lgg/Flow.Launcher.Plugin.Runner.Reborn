@@ -1,24 +1,32 @@
-name: Build
-
+name: Validate Reborn
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  build:
+  validate:
     if: ${{ vars.REBORN_CI_AUTHORIZED == 'true' }}
     runs-on: [self-hosted, Windows, X64, runner-reborn-ci]
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 7.0.x
-      - name: Restore dependencies
-        run: dotnet restore
+          dotnet-version: 9.0.x
+      - name: Restore
+        run: dotnet restore Wox.Plugin.Runner.sln
       - name: Build
-        run: dotnet build ./Wox.Plugin.Runner/ --no-restore -c Release
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v4
+        run: dotnet build Wox.Plugin.Runner.sln --no-restore -c Release
+      - name: Test and coverage
+        run: dotnet test Wox.Plugin.Runner.sln --no-build -c Release --collect "XPlat Code Coverage" --logger trx --results-directory TestResults
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: Runner
-          path: ./Output/Release/
+          name: runner-reborn-test-results
+          path: TestResults/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runner-reborn-build
+          path: Output/Release/Flow.Launcher.Plugin.Runner.Reborn/
