@@ -114,6 +114,8 @@ internal static class WindowPlacementService
                 {
                     if (!TryMove(candidate, snapshot.Target.Device))
                         diagnostic("Could not move the target window (access denied, disconnected display or unsupported window).");
+                    else if (!await ConfirmMonitorAsync(candidate, snapshot.Target.Device).ConfigureAwait(false))
+                        diagnostic("Windows accepted the relocation request, but the application did not remain on the target display.");
                     return;
                 }
             }
@@ -133,7 +135,7 @@ internal static class WindowPlacementService
         bool exact = expected != null && MatchesExecutable(w.Path, expected);
         bool activated = w.Handle == foreground && foreground != snapshot.Foreground;
         if (isNew) return sameProcess || child || (exact && activated);
-        return moveExisting && activated && (sameProcess || exact);
+        return moveExisting && ((sameProcess && w.Handle == foreground) || (exact && activated));
     }
 
     internal static Window? SelectCandidate(Window[] eligible, IntPtr foreground) =>
@@ -216,6 +218,8 @@ internal static class WindowPlacementService
                 if (started != 0) result.Add(new Window(hwnd, (int)pid, started, path));
             }
             catch (ArgumentException) { }
+            catch (InvalidOperationException) { }
+            catch (System.ComponentModel.Win32Exception) { }
             return true;
         }, IntPtr.Zero);
         return result;
@@ -241,6 +245,20 @@ internal static class WindowPlacementService
         var visited = new HashSet<int>();
         while (parents.TryGetValue(pid, out int parent) && parent != 0 && visited.Add(pid))
         { if (parent == root) return true; pid = parent; }
+        return false;
+    }
+
+    private static async Task<bool> ConfirmMonitorAsync(Window candidate, string device)
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            await Task.Delay(150).ConfigureAwait(false);
+            GetWindowThreadProcessId(candidate.Handle, out var pid);
+            if (pid != candidate.Pid) return false;
+            var target = FindMonitor(device);
+            if (target == IntPtr.Zero) target = MonitorFromPoint(default, Primary);
+            if (MonitorFromWindow(candidate.Handle, Nearest) == target) return true;
+        }
         return false;
     }
 

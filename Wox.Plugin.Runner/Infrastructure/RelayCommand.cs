@@ -32,7 +32,7 @@ namespace Wox.Plugin.Runner.Infrastructure
 
         public void Execute(object? parameter)
         {
-            _execute(parameter);
+            if (CanExecute(parameter)) _execute(parameter);
         }
     }
 }
