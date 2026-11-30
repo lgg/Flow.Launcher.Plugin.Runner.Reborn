@@ -107,6 +107,11 @@ internal static class WindowPlacementService
             int root = launched?.Id ?? 0;
             long rootStart = launched == null ? 0 : Started(launched);
             string? expected = ExpectedWindowExecutable(executable);
+            // A URL/document shell activation can return a newly started unrelated
+            // handler (including a browser). Without an executable identity or
+            // explicit batch lineage, do not relocate an arbitrary shell handler.
+            if (ExecutablePathResolver.IsUrl(executable))
+            { Report("Window placement is not supported for URL/protocol launches."); return; }
             if (root == 0 && expected == null)
             { Report("Window placement unavailable for this shell launch."); return; }
             var seenChildren = new Dictionary<int, long>();

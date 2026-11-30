@@ -155,13 +155,27 @@ public class Runner : IPlugin, ISettingProvider
             }
             var placementKey=WindowPlacementService.PlacementKey(args.FileName);
             bool batch=LaunchOptions.IsBatch(args.FileName);
+            // Establish invocation order before adding any native placement hint.
+            // A stale request still launches the program but must not place its window.
+            bool elevatedHelperRequested=command.RunAsAdministrator && (target!=null || batch) &&
+                !ExecutablePathResolver.IsUrl(args.FileName);
+            if (elevatedHelperRequested)
+            {
+                if (!PlacementCoordinator.Supersede(placementKey,ticket)) target=null;
+            }
+            else if (target!=null)
+            {
+                placementLease=PlacementCoordinator.Begin(placementKey,ticket);
+                if (placementLease==null) target=null;
+            }
+            else PlacementCoordinator.Supersede(placementKey,ticket);
             string arguments=args.Arguments;
             try { arguments=WindowPlacementService.PrepareArguments(args.FileName,args.Arguments,target); }
             catch (Exception ex) { Context.API.LogWarn(nameof(Runner),"Native placement hint unavailable: "+ex.Message); }
             // An explicit new Terminal window must never relocate an existing terminal window.
             bool moveExisting = command.MoveExistingWindow &&
                 !(WindowPlacementService.IsTerminalAlias(args.FileName) && TerminalArguments.RequestsNewWindow(args.Arguments));
-            if (command.RunAsAdministrator && (target != null || batch) && !ExecutablePathResolver.IsUrl(args.FileName))
+            if (elevatedHelperRequested && (target!=null || batch))
             {
                 // One explicit UAC prompt; the helper launches only the configured target.
                 var helper = Path.Combine(Path.GetDirectoryName(typeof(Runner).Assembly.Location)!,
@@ -170,7 +184,6 @@ public class Runner : IPlugin, ISettingProvider
                 {
                     var helperStart = LaunchOptions.BuildHelper(helper, target?.Device, args.FileName,
                         arguments, directory, moveExisting, command.HideConsoleWindow,args.BatchValues);
-                    PlacementCoordinator.Supersede(placementKey,ticket);
                     Process.Start(helperStart)?.Dispose();
                     return true;
                 }
@@ -181,11 +194,12 @@ public class Runner : IPlugin, ISettingProvider
                 }
                 Context.API.LogWarn(nameof(Runner), "Elevated placement helper missing; using direct elevated launch.");
                 Context.API.ShowMsg("Plugin Runner Reborn", "Elevated helper missing. The application will launch normally; placement or hidden-console behavior may be unavailable.");
+                // The fallback is a direct elevated launch, not an elevated placement worker.
+                target=null;
+                arguments=args.Arguments;
             }
             var startInfo = LaunchOptions.Build(args.FileName, arguments, directory,
                 command.RunAsAdministrator, command.HideConsoleWindow,args.BatchValues);
-            if (target != null) placementLease=PlacementCoordinator.Begin(placementKey,ticket);
-            else PlacementCoordinator.Supersede(placementKey);
             WindowPlacementService.LaunchSnapshot? snapshot=null;
             if (target!=null && placementLease!=null)
             {
@@ -245,7 +259,7 @@ public class Runner : IPlugin, ISettingProvider
         {
             Context.API.ShowMsg("Error: Invalid Arguments Format",
                 $"The arguments format for command '{command.Description}' is invalid.\n\n" +
-                "Please check the Arguments field in the plugin settings.\n\n" +
+                ex.Message+"\n\nPlease check the Arguments field in the plugin settings.\n\n" +
                 "Use {0}, {1}, {2}... for positional arguments or {*} for all arguments.");
             Context.API.LogException(nameof(Runner), "Argument format was invalid", ex);
             return false;
