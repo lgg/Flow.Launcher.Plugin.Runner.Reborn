@@ -1,24 +1,55 @@
-name: Build
-
+name: Validate Reborn
 on:
-  pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: runner-reborn-dedicated-windows
+  cancel-in-progress: false
+
 jobs:
-  build:
-    runs-on: windows-latest
+  validate:
+    if: ${{ vars.REBORN_CI_AUTHORIZED == 'true' && (github.ref == 'refs/heads/reborn-v3' || github.ref == 'refs/heads/master') }}
+    runs-on: [self-hosted, Windows, X64, runner-reborn-ci]
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 7.0.x
-      - name: Restore dependencies
-        run: dotnet restore
+          persist-credentials: false
+      - name: Clear previous validation output
+        shell: pwsh
+        run: if (Test-Path TestResults) { Remove-Item TestResults -Recurse -Force }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            9.0.x
+            10.0.x
+      - name: Restore
+        run: dotnet restore Flow.Launcher.Plugin.Runner.Reborn.sln
       - name: Build
-        run: dotnet build ./Wox.Plugin.Runner/ --no-restore -c Release
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v4
+        run: dotnet build Flow.Launcher.Plugin.Runner.Reborn.sln --no-restore -c Release
+      - name: Test and coverage
+        run: dotnet test RunnerReborn.Tests/RunnerReborn.Tests.csproj --no-build -c Release --collect "XPlat Code Coverage" --settings RunnerReborn.Tests/coverage.runsettings --logger trx --results-directory TestResults
+      - name: Summarize actual coverage and test count
+        shell: pwsh
+        run: ./scripts/summarize-coverage.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: Runner
-          path: ./Output/Release/
+          name: runner-reborn-test-results
+          overwrite: true
+          path: TestResults/
+          if-no-files-found: warn
+      - name: Package only after successful tests
+        shell: pwsh
+        run: ./scripts/package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runner-reborn-validated-package
+          overwrite: true
+          path: |
+            Flow.Launcher.Plugin.Runner.Reborn.zip
+            artifact-metadata.json
+          if-no-files-found: error

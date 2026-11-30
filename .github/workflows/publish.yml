@@ -1,37 +1,83 @@
-name: Publish Release
-
+name: Publish validated Reborn release
 on:
   workflow_dispatch:
-  push:
-    branches: [ master ]
-    paths-ignore:
-      - .github/workflows/*
+    inputs:
+      validation_run_id:
+        description: Successful validation run ID for the exact source tree
+        required: true
+        type: string
+      version:
+        description: Version to publish (without v)
+        required: true
+        type: string
+        default: "3.0.0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runner-reborn-dedicated-windows
+  cancel-in-progress: false
 
 jobs:
   publish:
-    runs-on: windows-latest
+    if: ${{ vars.REBORN_CI_AUTHORIZED == 'true' && vars.REBORN_RELEASE_AUTHORIZED == 'true' && github.ref == 'refs/heads/master' }}
+    runs-on: [self-hosted, Windows, X64, runner-reborn-ci]
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
     steps:
-      - uses: actions/checkout@v4
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 7.0.x
-      - name: get version
-        id: version
-        uses: notiz-dev/github-action-json-property@release
-        with:
-          path: 'Wox.Plugin.Runner/plugin.json'
-          prop_path: 'Version'
-      - run: echo ${{steps.version.outputs.prop}}
-      - name: Build
-        run: |
-          dotnet publish 'Wox.Plugin.Runner/Wox.Plugin.Runner.csproj' -r win-x64 -c Release -o "Runner"
-          7z a -tzip "Wox.Plugin.Runner.zip" "Runner/*"
-          rm -r "Runner"
-      - name: Publish
-        uses: softprops/action-gh-release@v1
-        with:
-          files: "Wox.Plugin.Runner.zip"
-          tag_name: "v${{steps.version.outputs.prop}}"
+      - name: Check successful validation and identical source tree
+        id: validation
+        uses: actions/github-script@v7
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VALIDATION_RUN_ID: ${{ inputs.validation_run_id }}
+          VERSION: ${{ inputs.version }}
+        with:
+          script: |
+            const id = Number(process.env.VALIDATION_RUN_ID);
+            const version = process.env.VERSION;
+            if (!Number.isSafeInteger(id) || id <= 0 || !/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid release input');
+            const repo = context.repo;
+            const run = (await github.rest.actions.getWorkflowRun({...repo, run_id:id})).data;
+            if (run.conclusion !== 'success' || run.event !== 'workflow_dispatch' ||
+                !['reborn-v3','master'].includes(run.head_branch) || !run.path.startsWith('.github/workflows/build.yml') ||
+                run.head_repository?.full_name !== repo.owner + '/' + repo.repo) throw new Error('Validation run is not an approved successful Reborn build');
+            const verified = (await github.rest.repos.getCommit({...repo, ref:run.head_sha})).data;
+            const current = (await github.rest.repos.getCommit({...repo, ref:context.sha})).data;
+            if (verified.commit.tree.sha !== current.commit.tree.sha) throw new Error('Master tree differs from validated source');
+            try {
+              await github.rest.repos.getReleaseByTag({...repo, tag:'v'+version});
+              throw new Error('Release already exists');
+            } catch (error) { if (error.status !== 404) throw error; }
+            try {
+              await github.rest.git.getRef({...repo, ref:'tags/v'+version});
+              throw new Error('Tag already exists; review it before publishing');
+            } catch (error) { if (error.status !== 404) throw error; }
+            core.setOutput('sha', run.head_sha);
+      - uses: actions/download-artifact@v4
+        with:
+          name: runner-reborn-validated-package
+          run-id: ${{ inputs.validation_run_id }}
+          github-token: ${{ github.token }}
+          path: validated
+      - name: Verify artifact integrity
+        shell: pwsh
+        env:
+          VERIFIED_SHA: ${{ steps.validation.outputs.sha }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          $metadata = Get-Content validated/artifact-metadata.json -Raw | ConvertFrom-Json
+          if ($metadata.commit -ne $env:VERIFIED_SHA -or $metadata.version -ne $env:RELEASE_VERSION) { throw "Artifact source/version mismatch" }
+          $hash = (Get-FileHash validated/Flow.Launcher.Plugin.Runner.Reborn.zip -Algorithm SHA256).Hash
+          if ($hash -ne $metadata.sha256) { throw "Artifact SHA256 mismatch" }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ inputs.version }}
+          target_commitish: ${{ github.sha }}
+          files: validated/Flow.Launcher.Plugin.Runner.Reborn.zip
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          draft: false
+          prerelease: false
