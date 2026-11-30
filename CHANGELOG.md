@@ -10,6 +10,8 @@
 - Explicit JSON import of original Runner settings; original settings are not modified. Verified saved-file payload, case-sensitive edits, portable icon storage and safe Explorer timeout.
 - Updated Flow Launcher SDK and .NET target; .NET 10 LTS standalone elevated helper; manual-only self-hosted validation, packaging and explicitly authorized release from the verified artifact.
 
+Contract audit: fix coordinator call signature, suppress stale native positioning hints, verify host JSON shape, reject duplicate fields, bound retained substitutions, require complete process snapshots and conservative protocol placement.
+
 Boundary audit: prevent working-directory executable shadowing and stale-result launches, isolate batch environment names, tighten native Terminal option detection and Win32 snapshot/move validation, avoid SDK installation in development CI.
 
 Final pre-CI regression audit: resolved branch conflicts, corrected adjacent argv rendering, added invocation-order coordination and verified process ancestry, isolated confirmed settings, improved partial imports and strengthened build-output provenance.

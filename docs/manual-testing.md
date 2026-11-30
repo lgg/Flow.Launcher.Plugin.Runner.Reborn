@@ -51,3 +51,9 @@ Run only after a successful automated validation and using its packaged artifact
 - [ ] Use a controlled test directory containing a same-named fixture and verify a bare system command still resolves to System32; explicit relative paths remain supported.
 - [ ] Change/delete a command while a prior query result is retained; verify stale results request a new search instead of launching the old target.
 - [ ] Verify a hidden/cloaked or closed candidate is skipped if its state changes before relocation, and test the behavior of windows that move themselves after startup.
+
+## Contract audit follow-up
+
+- [ ] Verify save/restart with the host's Settings.json object; import legacy arrays separately and report duplicate fields.
+- [ ] Rapidly invoke Terminal from two monitors while the first invocation is still preparing its launch; verify stale native hints are not retained where cancellation is detected before launch.
+- [ ] Open a URL in an existing browser and in a new browser instance; verify no existing unrelated browser window is moved.
