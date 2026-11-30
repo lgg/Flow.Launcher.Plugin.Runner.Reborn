@@ -4,6 +4,14 @@ namespace Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
 internal static class MonitorSelection
 {
+    internal static IntPtr FromCursor(Func<(bool Success,int X,int Y)> physical,
+        Func<(bool Success,int X,int Y)> logical,Func<int,int,IntPtr> fromPoint)
+    {
+        var point=physical();
+        if (!point.Success) point=logical();
+        return point.Success ? fromPoint(point.X,point.Y) : IntPtr.Zero;
+    }
+
     internal static IntPtr Choose(PlacementMode mode,IntPtr flowWindow,string? device,
         Func<IntPtr,IntPtr> fromWindow,Func<IntPtr> fromCursor,Func<string?,IntPtr> fromDevice,Func<IntPtr> primary)
     {

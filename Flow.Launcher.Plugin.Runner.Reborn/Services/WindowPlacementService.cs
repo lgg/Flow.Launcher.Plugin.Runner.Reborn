@@ -63,7 +63,7 @@ internal static class WindowPlacementService
         try
         {
             var handle=MonitorSelection.Choose(command.WindowPlacement,flow,command.MonitorDevice,
-                hwnd=>MonitorFromWindow(hwnd,Nearest),()=>MonitorFromPoint(CursorPoint(),Nearest),
+                hwnd=>MonitorFromWindow(hwnd,Nearest),CursorMonitor,
                 FindMonitor,()=>MonitorFromPoint(default,Primary));
             return TryInfo(handle,out var info) ? new Target(DisplayId(info.Device),flow) : null;
         }
@@ -507,7 +507,12 @@ internal static class WindowPlacementService
             ? entry.Id : device;
     }
 
-    private static Point CursorPoint() { if (!GetPhysicalCursorPos(out var p)) GetCursorPos(out p); return p; }
+#if !PLACEMENT_HELPER
+    private static IntPtr CursorMonitor() => MonitorSelection.FromCursor(
+        ()=>{bool ok=GetPhysicalCursorPos(out var p);return (ok,p.X,p.Y);},
+        ()=>{bool ok=GetCursorPos(out var p);return (ok,p.X,p.Y);},
+        (x,y)=>MonitorFromPoint(new Point{X=x,Y=y},Nearest));
+#endif
 
     private static IntPtr ResolveMonitor(string? device)
     {

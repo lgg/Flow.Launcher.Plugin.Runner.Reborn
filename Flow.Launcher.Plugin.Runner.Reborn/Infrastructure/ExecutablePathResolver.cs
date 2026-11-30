@@ -12,10 +12,15 @@ internal static class ExecutablePathResolver
 {
     private static readonly string[] DefaultExtensions = { ".exe", ".com", ".bat", ".cmd" };
 
-    public static string Normalize(string? value)
+    internal static string UnquoteLiteralPath(string? value)
     {
         var text = (value ?? "").Trim();
-        if (text.Length >= 2 && text[0] == '"' && text[^1] == '"') text = text[1..^1];
+        return text.Length >= 2 && text[0] == '"' && text[^1] == '"' ? text[1..^1] : text;
+    }
+
+    public static string Normalize(string? value)
+    {
+        var text = UnquoteLiteralPath(value);
         // Percent-encoded URL text is not an environment-variable path.
         // Leave an already absolute non-file URI untouched.
         return IsUrl(text) || (text.StartsWith("file:",StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(text,UriKind.Absolute,out _))
@@ -96,9 +101,20 @@ internal static class ExecutablePathResolver
 
     private static IEnumerable<string> SearchDirectories() =>
         new[] { Environment.SystemDirectory, Environment.GetFolderPath(Environment.SpecialFolder.Windows) }
-            .Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            .Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+                .SelectMany(PathEntryCandidates))
             .Concat(new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps") })
-            .Select(Normalize).Where(Path.IsPathFullyQualified).Distinct(StringComparer.OrdinalIgnoreCase);
+            .Where(Path.IsPathFullyQualified).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    // The process PATH is normally already expanded. Try its literal value
+    // before supporting a manually supplied unexpanded environment template.
+    internal static IEnumerable<string> PathEntryCandidates(string entry)
+    {
+        var literal=UnquoteLiteralPath(entry);
+        yield return literal;
+        var expanded=Normalize(entry);
+        if (!string.Equals(literal,expanded,StringComparison.OrdinalIgnoreCase)) yield return expanded;
+    }
 
     private static string? FindRegisteredApp(string name,bool allowRemote)
     {
@@ -111,7 +127,9 @@ internal static class ExecutablePathResolver
             {
                 using var root = RegistryKey.OpenBaseKey(hive,view);
                 using var key = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\" + name);
-                var value = Normalize(key?.GetValue(null) as string);
+                // GetValue expands REG_EXPAND_SZ itself; REG_SZ is literal.
+                // Expanding again can redirect a valid path containing percent signs.
+                var value = UnquoteLiteralPath(key?.GetValue(null) as string);
                 if (Path.IsPathFullyQualified(value) && (allowRemote || !IsRemotePath(value)) && File.Exists(value)) return Path.GetFullPath(value);
             }
             catch (SecurityException) { }

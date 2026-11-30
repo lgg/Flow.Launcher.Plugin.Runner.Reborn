@@ -26,4 +26,27 @@ public class MonitorSelectionTests
         foreach(var mode in new[]{PlacementMode.SystemDefault,(PlacementMode)999})
             Assert.Equal(IntPtr.Zero,MonitorSelection.Choose(mode,new IntPtr(7),"available",_=>Fail(),Fail,_=>Fail(),Fail));
     }
+    [Fact] public void FailedPhysicalCursorReadUsesLogicalCoordinates()
+    {
+        var chosen=MonitorSelection.FromCursor(()=> (false,0,0),()=> (true,-1200,40),
+            (x,y)=>{Assert.Equal(-1200,x);Assert.Equal(40,y);return Cursor;});
+        Assert.Equal(Cursor,chosen);
+    }
+
+    [Fact] public void FailedCursorReadsUsePrimaryInsteadOfOrigin()
+    {
+        var chosen=MonitorSelection.Choose(PlacementMode.MouseCursor,IntPtr.Zero,null,
+            _=>throw new InvalidOperationException(),
+            ()=>MonitorSelection.FromCursor(()=> (false,0,0),()=> (false,0,0),
+                (_,_)=>throw new InvalidOperationException("Origin must not be used")),
+            _=>throw new InvalidOperationException(),()=>Primary);
+        Assert.Equal(Primary,chosen);
+    }
+
+    [Fact] public void SuccessfulPhysicalCursorReadDoesNotUseLogicalCoordinates()
+    {
+        Assert.Equal(Cursor,MonitorSelection.FromCursor(()=> (true,0,0),
+            ()=>throw new InvalidOperationException(),
+            (x,y)=>{Assert.Equal(0,x);Assert.Equal(0,y);return Cursor;}));
+    }
 }

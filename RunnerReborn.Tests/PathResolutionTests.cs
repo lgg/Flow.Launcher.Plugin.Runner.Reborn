@@ -219,4 +219,37 @@ public class PathResolutionTests
             folder.Delete(true);
         }
     }
+    [Fact] public void LiteralPathEntryWinsBeforeEnvironmentExpansion()
+    {
+        const string key="REBORN_PATH_LITERAL_PRIORITY";
+        var old=Environment.GetEnvironmentVariable(key);
+        var oldPath=Environment.GetEnvironmentVariable("PATH");
+        var folder=Directory.CreateTempSubdirectory("reborn literal path entry ");
+        try
+        {
+            var literal=Directory.CreateDirectory(Path.Combine(folder.FullName,"%"+key+"%"));
+            var expanded=Directory.CreateDirectory(Path.Combine(folder.FullName,"expanded"));
+            string name=Guid.NewGuid().ToString("N")+".exe";
+            string expected=Path.Combine(literal.FullName,name);
+            File.WriteAllText(expected,"literal");
+            File.WriteAllText(Path.Combine(expanded.FullName,name),"expanded");
+            Environment.SetEnvironmentVariable(key,"expanded");
+            Environment.SetEnvironmentVariable("PATH","\""+literal.FullName+"\"");
+            Assert.Equal(expected,ExecutablePathResolver.Resolve(name),ignoreCase:true);
+            File.Delete(expected);
+            Assert.Equal(Path.Combine(expanded.FullName,name),ExecutablePathResolver.Resolve(name),ignoreCase:true);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH",oldPath);
+            Environment.SetEnvironmentVariable(key,old);
+            folder.Delete(true);
+        }
+    }
+
+    [Fact] public void LiteralRegistryPathDoesNotExpandASecondTime()
+    {
+        const string path=@"C:\Apps\%TEMP%\tool.exe";
+        Assert.Equal(path,ExecutablePathResolver.UnquoteLiteralPath("\""+path+"\""));
+    }
 }

@@ -57,4 +57,43 @@ public class TerminalArgumentsTests
     [InlineData("new-tab pwsh -w new",true)]
     public void ExistingWindowRelocationRequiresUnambiguousTerminalOptions(string arguments,bool allowed)
         => Assert.Equal(allowed,TerminalArguments.AllowsExistingWindowRelocation(arguments));
+    [Theory]
+    [InlineData("-w new;new-tab")]
+    [InlineData("new-tab; -w new split-pane")]
+    [InlineData("new-tab ; --window=new split-pane")]
+    public void CompoundCommandsRecognizeNewWindow(string arguments)
+    {
+        Assert.True(TerminalArguments.RequestsNewWindow(arguments));
+        Assert.False(TerminalArguments.AllowsExistingWindowRelocation(arguments));
+        Assert.Equal("--pos=10,20 "+arguments,TerminalArguments.WithPosition(arguments,10,20));
+    }
+
+    [Fact] public void CompoundCommandPreservesLaterExplicitPosition()
+    {
+        const string args="-w new new-tab ; --pos=3,4 split-pane";
+        Assert.True(TerminalArguments.RequestsNewWindow(args));
+        Assert.Equal(args,TerminalArguments.WithPosition(args,10,20));
+    }
+
+    [Fact] public void ConflictingWindowTargetsAcrossCommandsAreAmbiguous()
+    {
+        const string args="-w new new-tab; -w 0 split-pane";
+        Assert.False(TerminalArguments.RequestsNewWindow(args));
+        Assert.False(TerminalArguments.AllowsExistingWindowRelocation(args));
+        Assert.Equal(args,TerminalArguments.WithPosition(args,10,20));
+    }
+
+    [Fact] public void EscapedSemicolonIsNotACommandSeparator()
+    {
+        const string args=@"new-tab pwsh \; -w new";
+        Assert.False(TerminalArguments.RequestsNewWindow(args));
+        Assert.True(TerminalArguments.AllowsExistingWindowRelocation(args));
+    }
+
+    [Fact] public void NativeArgumentParsingDoesNotSplitNonWindowsWhitespace()
+    {
+        const string args="-w new\u00a0";
+        Assert.Equal(new[]{"-w","new\u00a0"},CommandArguments.ParseNative(args));
+        Assert.False(TerminalArguments.RequestsNewWindow(args));
+    }
 }

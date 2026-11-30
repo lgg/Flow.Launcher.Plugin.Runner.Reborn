@@ -10,16 +10,23 @@ internal static class CommandArguments
 {
     // Windows double-quote/backslash rules; single quotes remain literal (e.g. don't).
     // An unfinished double-quoted group is accepted while the user is typing.
-    public static string[] Parse(string? input)
+    public static string[] Parse(string? input) => ParseCore(input,char.IsWhiteSpace);
+
+    // Flow query input accepts general whitespace, but Windows argv only uses
+    // space and tab as delimiters. Inspect already formatted native arguments
+    // with the latter grammar, not the interactive query grammar.
+    internal static string[] ParseNative(string? input) => ParseCore(input,c=>c is ' ' or '\t');
+
+    private static string[] ParseCore(string? input,Func<char,bool> separator)
     {
-        if (string.IsNullOrWhiteSpace(input)) return Array.Empty<string>();
+        if (string.IsNullOrEmpty(input)) return Array.Empty<string>();
         var result=new List<string>();
         int i=0;
         while (i<input.Length)
         {
-            while (i<input.Length && char.IsWhiteSpace(input[i])) i++;
+            while (i<input.Length && separator(input[i])) i++;
             if (i==input.Length) break;
-            result.Add(ReadArgument(input,ref i,char.IsWhiteSpace,out _));
+            result.Add(ReadArgument(input,ref i,separator,out _));
         }
         return result.ToArray();
     }
