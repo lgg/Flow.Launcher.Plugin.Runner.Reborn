@@ -65,10 +65,13 @@ internal static class ExplorerPathsService
                         continue;
                     if (Uri.TryCreate((string)window.LocationURL, UriKind.Absolute, out var uri) &&
                         uri.IsFile && Directory.Exists(uri.LocalPath))
-                        paths[new IntPtr(Convert.ToInt64(window.HWND))] = uri.LocalPath;
+                        paths.TryAdd(new IntPtr(Convert.ToInt64(window.HWND)),uri.LocalPath);
                 }
                 catch (COMException) { }
                 catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
+                catch (InvalidCastException) { }
+                catch (FormatException) { }
+                catch (OverflowException) { }
                 finally { Release(item); }
             }
         }
@@ -79,18 +82,22 @@ internal static class ExplorerPathsService
         if (paths.Count == 0) return ordered;
         EnumWindows((hwnd, _) =>
         {
-            if (paths.Remove(hwnd, out var path)) ordered.Add(path);
+            if (IsWindowVisible(hwnd) && !IsIconic(hwnd) && paths.Remove(hwnd,out var path)) ordered.Add(path);
             return paths.Count > 0;
         }, IntPtr.Zero);
-        ordered.AddRange(paths.Values);
+        // Fall back to a visible minimized Explorer window, not hidden/unrelated Shell entries.
+        foreach (var pair in paths) if (IsWindowVisible(pair.Key)) ordered.Add(pair.Value);
         return ordered.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     private static void Release(object? value)
     {
-        if (value != null && Marshal.IsComObject(value)) Marshal.ReleaseComObject(value);
+        try { if (value != null && Marshal.IsComObject(value)) Marshal.ReleaseComObject(value); }
+        catch (InvalidComObjectException) { }
     }
 
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
     private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr data);
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

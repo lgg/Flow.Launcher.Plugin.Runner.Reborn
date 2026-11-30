@@ -77,7 +77,9 @@ public class Runner : IPlugin, ISettingProvider
         // Capture the launcher monitor before any await or UAC prompt can hide/move it.
         try
         {
-            var target = WindowPlacementService.Capture(command);
+            WindowPlacementService.Target? target=null;
+            try { target=WindowPlacementService.Capture(command); }
+            catch (Exception ex) { Context.API.LogWarn(nameof(Runner),"Monitor capture failed; launching with system placement: "+ex.Message); }
             string? explorer = string.Equals(ExecutablePathResolver.Normalize(command.WorkingDirectory), "{explorer}", StringComparison.OrdinalIgnoreCase)
                 ? await ExplorerPathsService.GetForemostPathAsync() : null;
             return await Task.Run(() => RunCommand(command, GetProcessArguments(command, terms, explorer), target));
@@ -135,7 +137,9 @@ public class Runner : IPlugin, ISettingProvider
             }
             var placementKey=WindowPlacementService.PlacementKey(args.FileName);
             bool hiddenBatch = command.HideConsoleWindow && LaunchOptions.IsBatch(args.FileName);
-            string arguments = WindowPlacementService.PrepareArguments(args.FileName, args.Arguments, target);
+            string arguments=args.Arguments;
+            try { arguments=WindowPlacementService.PrepareArguments(args.FileName,args.Arguments,target); }
+            catch (Exception ex) { Context.API.LogWarn(nameof(Runner),"Native placement hint unavailable: "+ex.Message); }
             // An explicit new Terminal window must never relocate an existing terminal window.
             bool moveExisting = command.MoveExistingWindow &&
                 !(WindowPlacementService.IsTerminalAlias(args.FileName) && TerminalArguments.RequestsNewWindow(args.Arguments));
@@ -164,7 +168,17 @@ public class Runner : IPlugin, ISettingProvider
                 command.RunAsAdministrator, command.HideConsoleWindow,args.BatchValues);
             if (target != null) placementLease=PlacementCoordinator.Begin(placementKey);
             else PlacementCoordinator.Supersede(placementKey);
-            var snapshot = target == null ? null : WindowPlacementService.BeforeLaunch(target);
+            WindowPlacementService.LaunchSnapshot? snapshot=null;
+            if (target!=null)
+            {
+                try { snapshot=WindowPlacementService.BeforeLaunch(target); }
+                catch (Exception ex)
+                {
+                    Context.API.LogWarn(nameof(Runner),"Window snapshot unavailable; launching without relocation: "+ex.Message);
+                    placementLease?.Dispose();
+                    placementLease=null;
+                }
+            }
             var launched = Process.Start(startInfo);
             if (snapshot != null)
             {

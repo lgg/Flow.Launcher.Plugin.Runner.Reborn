@@ -76,7 +76,7 @@ internal static class WindowPlacementService
         IntPtr Find()
         {
             var main = app.Windows.OfType<System.Windows.Window>().FirstOrDefault(window =>
-                window.GetType().FullName == "Flow.Launcher.MainWindow") ?? app.MainWindow;
+                window.GetType().FullName == "Flow.Launcher.MainWindow");
             return main == null ? IntPtr.Zero : new WindowInteropHelper(main).Handle;
         }
         return app.Dispatcher.CheckAccess() ? Find() : app.Dispatcher.Invoke(Find);
@@ -366,8 +366,7 @@ internal static class WindowPlacementService
         {
             GetWindowThreadProcessId(candidate.Handle, out var pid);
             if (pid != candidate.Pid) return false;
-            using var process = Process.GetProcessById(candidate.Pid);
-            if (Started(process) != candidate.Started) return false;
+            if (ProcessIdentity(pid).Started != candidate.Started) return false;
             IntPtr target = ResolveMonitor(device);
             IntPtr source = MonitorFromWindow(candidate.Handle, Nearest);
             if (target == IntPtr.Zero || source == IntPtr.Zero) return false;

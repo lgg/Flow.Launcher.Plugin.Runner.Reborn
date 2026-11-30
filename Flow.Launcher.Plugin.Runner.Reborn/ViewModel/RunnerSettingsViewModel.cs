@@ -239,7 +239,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             var directory = _context.CurrentPluginMetadata.PluginSettingsDirectoryPath;
             if (string.IsNullOrWhiteSpace(directory) ||
                 !SettingsMigration.VerifySaved(Path.Combine(directory, "Settings.json"), replacement))
-                throw new IOException("Flow Launcher did not confirm the saved settings file. Changes remain unsaved; check the Flow logs and folder permissions.");
+                throw new IOException("Flow Launcher did not confirm the saved settings file. Your draft is retained and the active configuration restored. Check the Flow logs and folder permissions before retrying.");
         }
         catch (Exception ex)
         {

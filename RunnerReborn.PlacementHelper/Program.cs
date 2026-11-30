@@ -24,8 +24,16 @@ internal static class Program
                 return 0;
             }
             var target = new WindowPlacementService.Target(request.Monitor,IntPtr.Zero);
-            var snapshot = WindowPlacementService.BeforeLaunch(target);
-            var process = Process.Start(start);
+            WindowPlacementService.LaunchSnapshot? snapshot=null;
+            try { snapshot=WindowPlacementService.BeforeLaunch(target); }
+            catch (Exception) { /* Launch is more important than a best-effort placement snapshot. */ }
+            var process=Process.Start(start);
+            if (snapshot==null)
+            {
+                process?.Dispose();
+                MessageBox(IntPtr.Zero,"Window discovery was unavailable. The application was launched without relocation.","Plugin Runner Reborn",0x30);
+                return 0;
+            }
             string? warning = null;
             await WindowPlacementService.PlaceAsync(snapshot,process,request.Executable,request.MoveExisting,
                 message => warning = message);
