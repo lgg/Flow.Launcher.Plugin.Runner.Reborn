@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
 namespace Flow.Launcher.Plugin.Runner.Reborn.Services;
 
@@ -10,7 +11,7 @@ internal static class SettingsMigration
 {
     private static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true };
 
-    private const int MaxSettingsBytes = 8 * 1024 * 1024;
+    internal const int MaxSettingsBytes = 8 * 1024 * 1024;
 
     private static string ReadText(string path)
     {
@@ -30,24 +31,67 @@ internal static class SettingsMigration
 
     internal static ImportResult ParseForImport(string json)
     {
-        var raw = Deserialize(json);
-        var valid = raw.Where(c => c != null && !string.IsNullOrWhiteSpace(c.Shortcut) &&
-            !string.IsNullOrWhiteSpace(c.Path)).Select(c => Normalize(c!)).ToList();
-        return new(valid,raw.Count-valid.Count);
+        using var document=JsonDocument.Parse(json);
+        var entries=CommandArray(document.RootElement);
+        var valid=new List<Command>();
+        int skipped=0;
+        foreach (var element in entries.EnumerateArray())
+        {
+            Command? command;
+            try { command=element.Deserialize<Command>(Options); }
+            catch (JsonException) { skipped++;continue; }
+            if (command==null || !IsValidCommand(command)) { skipped++;continue; }
+            valid.Add(Normalize(command));
+        }
+        return new(valid,skipped);
+    }
+
+    private static JsonElement CommandArray(JsonElement root)
+    {
+        if (root.ValueKind==JsonValueKind.Array) return root;
+        if (root.ValueKind==JsonValueKind.Object)
+        {
+            // Reject duplicate command containers rather than guessing which is authoritative.
+            var matches=root.EnumerateObject().Where(p=>p.Name.Equals("Commands",StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (matches.Length==1 && matches[0].Value.ValueKind==JsonValueKind.Array)
+                return matches[0].Value;
+        }
+        throw new InvalidDataException("This file must contain one Runner command array.");
     }
 
     private static List<Command?> Deserialize(string json)
     {
-        using var document = JsonDocument.Parse(json);
-        var root = document.RootElement;
-        if (root.ValueKind == JsonValueKind.Object &&
-            !root.EnumerateObject().Any(p => p.Name.Equals("Commands", StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidDataException("This file does not contain Runner commands.");
-        var commands = root.ValueKind == JsonValueKind.Array
-            ? JsonSerializer.Deserialize<List<Command?>>(json, Options)
-            : JsonSerializer.Deserialize<Settings>(json, Options)?.Commands?.Cast<Command?>().ToList();
-        if (commands == null) throw new InvalidDataException("No commands found.");
-        return commands;
+        using var document=JsonDocument.Parse(json);
+        return CommandArray(document.RootElement).Deserialize<List<Command?>>(Options)
+            ?? throw new InvalidDataException("No commands found.");
+    }
+
+    internal static bool IsValidCommand(Command command) =>
+        CommandSearch.IsValidShortcut(command.Shortcut) && !string.IsNullOrWhiteSpace(command.Path) &&
+        command.Path.IndexOf('\0')<0;
+
+    // Reject oversized settings before publishing them to the host storage.
+    internal static void ValidateSaveSize(Settings settings)
+    {
+        if (JsonSerializer.SerializeToUtf8Bytes(settings,new JsonSerializerOptions{WriteIndented=true}).Length>MaxSettingsBytes)
+            throw new InvalidDataException("Settings exceed the supported 8 MB size. Reduce the configuration before saving.");
+    }
+
+    internal static IEqualityComparer<Command> ImportComparer {get;}=new ImportCommandComparer();
+
+    private sealed class ImportCommandComparer : IEqualityComparer<Command>
+    {
+        public bool Equals(Command? a,Command? b)=>ReferenceEquals(a,b) || SameForImport(a,b);
+        public int GetHashCode(Command c)
+        {
+            var hash=new HashCode();
+            hash.Add(c.Shortcut,StringComparer.OrdinalIgnoreCase);
+            hash.Add(c.Description);hash.Add(c.Path);hash.Add(c.ArgumentsFormat);
+            hash.Add(c.RunAsAdministrator);hash.Add(c.WorkingDirectory);hash.Add(c.WindowPlacement);
+            hash.Add(c.MonitorDevice);hash.Add(c.MoveExistingWindow);hash.Add(c.HideConsoleWindow);
+            hash.Add(c.IconMode);hash.Add(c.CustomIconPath);
+            return hash.ToHashCode();
+        }
     }
 
     internal static Command Normalize(Command command)

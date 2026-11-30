@@ -113,7 +113,7 @@ internal static class WindowPlacementService
             var timer = Stopwatch.StartNew();
             Window? Observe()
             {
-                if (root != 0 && rootStart != 0 && !PidWasReused(root,rootStart))
+                if (root != 0 && rootStart != 0)
                 {
                     var parents=ProcessParents();
                     var liveStarts=new Dictionary<int,long>();
@@ -249,17 +249,6 @@ internal static class WindowPlacementService
         try { return process.HasExited; }
         catch (InvalidOperationException) { return false; }
         catch (System.ComponentModel.Win32Exception) { return false; }
-    }
-
-    private static bool PidWasReused(int pid, long expected)
-    {
-        try
-        {
-            using var current = Process.GetProcessById(pid);
-            long actual = ReadCreationTime(pid);
-            return actual == 0 || actual != expected;
-        }
-        catch (ArgumentException) { return false; }
     }
 
     private static long Started(Process p)

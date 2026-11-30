@@ -129,4 +129,31 @@ public class SettingsTests
         Assert.False(vm.IsDirty);
         Assert.Equal("t",vm.DisplayText);
     }
+    [Fact] public void ImportKeepsValidEntriesAroundMalformedRecords()
+    {
+        var result=SettingsMigration.ParseForImport("""[{"Shortcut":"t","Path":"wt.exe"},42,{"Shortcut":"bad alias","Path":"a.exe"},{"Shortcut":"d","Path":"taskmgr.exe"},{"Shortcut":"broken","Path":42}]""");
+        Assert.Equal(2,result.Commands.Count);
+        Assert.Equal(3,result.SkippedInvalid);
+    }
+
+    [Fact] public void ImportRejectsDuplicateCommandContainers()
+    {
+        Assert.Throws<System.IO.InvalidDataException>(()=>SettingsMigration.ParseForImport("""{"Commands":[],"commands":[]}"""));
+    }
+
+    [Fact] public void ImportComparerDeduplicatesOnlyIdenticalCommands()
+    {
+        var entries=new System.Collections.Generic.HashSet<Command>(SettingsMigration.ImportComparer);
+        Assert.True(entries.Add(new Command{Shortcut="t",Path="wt.exe"}));
+        Assert.False(entries.Add(new Command{Shortcut="T",Path="wt.exe"}));
+        Assert.True(entries.Add(new Command{Shortcut="T",Path="wt.exe",RunAsAdministrator=true}));
+        Assert.True(entries.Add(new Command{Shortcut="T",Path="WT.exe"}));
+    }
+
+    [Fact] public void OversizedSettingsAreRejectedBeforeHostWrite()
+    {
+        var settings=new Settings();
+        settings.Commands.Add(new Command{Shortcut="t",Path="wt.exe",Description=new string('x',SettingsMigration.MaxSettingsBytes)});
+        Assert.Throws<System.IO.InvalidDataException>(()=>SettingsMigration.ValidateSaveSize(settings));
+    }
 }

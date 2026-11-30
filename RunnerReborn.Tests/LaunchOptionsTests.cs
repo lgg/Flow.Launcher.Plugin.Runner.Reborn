@@ -43,4 +43,12 @@ public class LaunchOptionsTests
         Assert.Equal(new[] { "display-id", @"C:\two words\x.exe", "\"quoted text\"", @"C:\", "1", "0" }, helper.ArgumentList);
         Assert.Equal("", LaunchOptions.BuildHelper(@"C:\helper.exe", null, @"C:\x.bat", "", null, false, true).ArgumentList[0]);
     }
+    [Fact] public void VisibleBatchUsesSameExplicitWrapperWithoutHidingConsole()
+    {
+        var info=LaunchOptions.Build(@"C:\folder %test%\start.cmd","\"\"",null,false,false);
+        Assert.Equal(Path.Combine(Environment.SystemDirectory,"cmd.exe"),info.FileName,ignoreCase:true);
+        Assert.False(info.UseShellExecute);
+        Assert.False(info.CreateNoWindow);
+        Assert.Equal(@"C:\folder %test%\start.cmd",info.Environment["RUNNER_REBORN_BATCH_FILE"]);
+    }
 }

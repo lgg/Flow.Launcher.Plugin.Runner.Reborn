@@ -222,8 +222,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     public void SaveChanges()
     {
         if (Commands == null) return;
-        var invalid=Commands.FirstOrDefault(c => string.IsNullOrWhiteSpace(c.Shortcut) ||
-            c.Shortcut.Any(char.IsWhiteSpace) || c.Shortcut.Contains('"') ||
+        var invalid=Commands.FirstOrDefault(c => !SettingsMigration.IsValidCommand(c.GetCommand()) ||
             string.IsNullOrWhiteSpace(ExecutablePathResolver.Normalize(c.Path)));
         if (invalid!=null)
         {
@@ -246,9 +245,10 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         }
         var prior = Runner.Settings.Commands;
         var replacement = new ObservableCollection<Command>(Commands.Select(c => c.GetCommand()));
-        Runner.Settings.Commands = replacement;
         try
         {
+            SettingsMigration.ValidateSaveSize(new Settings{Commands=replacement});
+            Runner.Settings.Commands=replacement;
             _context!.API.SaveSettingJsonStorage<Settings>();
             var directory = _context.CurrentPluginMetadata.PluginSettingsDirectoryPath;
             if (string.IsNullOrWhiteSpace(directory) ||
@@ -262,6 +262,8 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             return;
         }
 
+        // Queries see only the last confirmed settings, even if a save fails while a query is running.
+        Runner.PublishCommands(replacement);
         // Reset dirty flags
         if (Commands != null)
             foreach (var cmd in Commands)
@@ -298,15 +300,25 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     {
         if (Commands == null) return new(0,0,0);
         var imported = SettingsMigration.ReadForImport(path);
-        var count = 0;
-        var duplicates=0;
+        var existing=new HashSet<Command>(Commands.Select(c=>c.GetCommand()),SettingsMigration.ImportComparer);
+        var additions=new List<CommandViewModel>();
+        int duplicates=0;
         foreach (var command in imported.Commands)
         {
-            if (Commands.Any(c => SettingsMigration.SameForImport(c.GetCommand(),command))) { duplicates++; continue; }
-            Commands.Add(new CommandViewModel(command));
-            count++;
+            if (!existing.Add(command)) { duplicates++;continue; }
+            additions.Add(new CommandViewModel(command));
         }
-        return new(count,duplicates,imported.SkippedInvalid);
+        if (additions.Count!=0)
+        {
+            // One collection replacement rather than quadratic dirty-state and WPF
+            // refresh work on every item of a potentially large import.
+            var selection=SelectedCommand;
+            Commands=new ObservableCollection<CommandViewModel>(Commands.Concat(additions));
+            if (selection!=null && _filtered?.Contains(selection)==true) SelectedCommand=selection;
+            RebuildDisplayChoices();
+            RefreshDirtyState();
+        }
+        return new(additions.Count,duplicates,imported.SkippedInvalid);
     }
 
     public void DiscardChanges()

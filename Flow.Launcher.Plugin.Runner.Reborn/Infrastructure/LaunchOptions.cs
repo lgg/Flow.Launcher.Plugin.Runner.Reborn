@@ -29,7 +29,7 @@ internal static class LaunchOptions
         if (hasValues && (!batch || elevate))
             throw new InvalidOperationException("Batch argument environment requires a direct cmd wrapper or the elevated helper.");
         if (batch) BatchEnvironment.ValidateCommandLength(executable,arguments,batchEnvironment);
-        if (batch && !elevate && (hideConsole || hasValues))
+        if (batch && !elevate)
         {
             // CREATE_NO_WINDOW applies to the intermediate console process, not the GUI child.
             // A variable avoids interpreting percent signs in the already-resolved batch file path.

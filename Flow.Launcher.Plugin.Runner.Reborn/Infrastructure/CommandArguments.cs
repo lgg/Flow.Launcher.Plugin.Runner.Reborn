@@ -82,8 +82,11 @@ internal static class CommandArguments
         // Substitute opaque markers first, then render each affected argv token
         // once. Independent quoted substitutions can otherwise produce adjacent
         // closing/opening quotes that Windows interprets as a literal quote.
+        if (template.Length>MaximumCommandLineLength) throw new FormatException("Command line exceeds the Windows length limit.");
+        // Keep the marker short, but ensure literal input cannot be mistaken for it.
         string marker="\uE000";
-        while (template.Contains(marker,StringComparison.Ordinal)) marker+="\uE000";
+        if (template.Contains(marker,StringComparison.Ordinal))
+            marker="\uE000"+Guid.NewGuid().ToString("N");
         const char endMarker='\uE001';
         var values=new List<string>();
         var marked=Expand(template,terms?.ToArray() ?? Array.Empty<string>(),(value,_) =>

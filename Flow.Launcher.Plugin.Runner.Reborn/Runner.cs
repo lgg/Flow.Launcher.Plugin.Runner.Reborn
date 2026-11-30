@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Threading;
 using System.Windows.Controls;
 using Flow.Launcher.Plugin;
 using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
@@ -18,6 +19,9 @@ public class Runner : IPlugin, ISettingProvider
     internal static PluginInitContext Context = null!;
     internal static Settings Settings = null!;
     private RunnerSettingsViewModel? _viewModel;
+    private static Command[] _activeCommands=Array.Empty<Command>();
+
+    internal static void PublishCommands(IEnumerable<Command> commands) => Volatile.Write(ref _activeCommands,commands.ToArray());
 
     public void Init(PluginInitContext context)
     {
@@ -30,12 +34,13 @@ public class Runner : IPlugin, ISettingProvider
             if (Settings.Commands[i] == null) Settings.Commands.RemoveAt(i);
             else SettingsMigration.Normalize(Settings.Commands[i]);
         }
+        PublishCommands(Settings.Commands);
         _viewModel = new RunnerSettingsViewModel(Context);
     }
 
     public List<Result> Query(Query query)
     {
-        var matches = CommandSearch.Find(Settings.Commands, query.Search,
+        var matches = CommandSearch.Find(Volatile.Read(ref _activeCommands),query.Search,
             (shortcut, alias) => Context.API.FuzzySearch(shortcut, alias).Score);
         return matches.Select(m =>
         {
@@ -137,14 +142,14 @@ public class Runner : IPlugin, ISettingProvider
                 }
             }
             var placementKey=WindowPlacementService.PlacementKey(args.FileName);
-            bool hiddenBatch = command.HideConsoleWindow && LaunchOptions.IsBatch(args.FileName);
+            bool batch=LaunchOptions.IsBatch(args.FileName);
             string arguments=args.Arguments;
             try { arguments=WindowPlacementService.PrepareArguments(args.FileName,args.Arguments,target); }
             catch (Exception ex) { Context.API.LogWarn(nameof(Runner),"Native placement hint unavailable: "+ex.Message); }
             // An explicit new Terminal window must never relocate an existing terminal window.
             bool moveExisting = command.MoveExistingWindow &&
                 !(WindowPlacementService.IsTerminalAlias(args.FileName) && TerminalArguments.RequestsNewWindow(args.Arguments));
-            if (command.RunAsAdministrator && (target != null || hiddenBatch || args.BatchValues is {Count:>0}) && !ExecutablePathResolver.IsUrl(args.FileName))
+            if (command.RunAsAdministrator && (target != null || batch) && !ExecutablePathResolver.IsUrl(args.FileName))
             {
                 // One explicit UAC prompt; the helper launches only the configured target.
                 var helper = Path.Combine(Path.GetDirectoryName(typeof(Runner).Assembly.Location)!,

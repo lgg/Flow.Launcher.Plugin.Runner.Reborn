@@ -8,11 +8,14 @@ internal static class CommandSearch
 {
     internal sealed record Match(Command Command, int Score, string[] Terms, bool Exact);
 
+    internal static bool IsValidShortcut(string? value) =>
+        !string.IsNullOrWhiteSpace(value) && !value.Any(ch=>char.IsWhiteSpace(ch) || char.IsControl(ch) || ch=='"');
+
     // Flow's global ranking remains in the host; this layer preserves configured
     // order for equal-scoring results and keeps the original query arguments.
     public static IReadOnlyList<Match> Find(IEnumerable<Command> commands, string? search, Func<string,string,int> fuzzy)
     {
-        var available = commands.Where(c => c != null && !string.IsNullOrWhiteSpace(c.Shortcut)).ToArray();
+        var available = commands.Where(c => c != null && IsValidShortcut(c.Shortcut)).ToArray();
         var parsed = CommandArguments.Parse(search);
         if (parsed.Length == 0)
             return available.Select(c => new Match(c,50,Array.Empty<string>(),false)).ToArray();

@@ -47,4 +47,9 @@ public class CommandSearchTests
     {
         Assert.Equal("r ta \"two words\" \"\"",CommandSearch.AutoComplete("r",C("ta","{*}"),new[]{"two words",""}));
     }
+    [Fact] public void InvalidLegacyAliasesAreNotExposedAsLaunchableResults()
+    {
+        var commands=new[]{C("t"),C("two words"),C("bad\0"),C("\"bad\"")};
+        Assert.Single(CommandSearch.Find(commands,"",(a,b)=>0));
+    }
 }
