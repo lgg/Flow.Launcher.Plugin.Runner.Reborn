@@ -74,29 +74,16 @@
                 <Grid Grid.Row="0" Margin="0,0,0,8">
                     <TextBox
                         x:Name="SearchBox"
+                        AutomationProperties.Name="Search commands"
                         Style="{StaticResource SearchTextBox}"
-                        Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}">
-                        <TextBox.Resources>
-                            <Style TargetType="TextBox" BasedOn="{StaticResource SearchTextBox}">
-                                <Style.Triggers>
-                                    <Trigger Property="Text" Value="">
-                                        <Setter Property="Background">
-                                            <Setter.Value>
-                                                <VisualBrush Stretch="None" AlignmentX="Left">
-                                                    <VisualBrush.Visual>
-                                                        <TextBlock
-                                                            Margin="32,0,0,0"
-                                                            Foreground="{DynamicResource Color08B}"
-                                                            Text="Search commands..." />
-                                                    </VisualBrush.Visual>
-                                                </VisualBrush>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBox.Resources>
-                    </TextBox>
+                        Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock
+                        Margin="32,0,8,0"
+                        VerticalAlignment="Center"
+                        Foreground="{DynamicResource Color08B}"
+                        IsHitTestVisible="False"
+                        Text="Search commands..."
+                        Visibility="{Binding Text, ElementName=SearchBox, Converter={StaticResource NullToVisibilityConverter}, ConverterParameter=Invert}" />
                     <Path
                         Width="16"
                         Height="16"
@@ -114,11 +101,17 @@
                     x:Name="LbxCommands"
                     Grid.Row="1"
                     MaxHeight="500"
-                    ScrollViewer.CanContentScroll="False"
+                    ScrollViewer.CanContentScroll="True"
+                    VirtualizingPanel.IsVirtualizing="True"
+                    VirtualizingPanel.VirtualizationMode="Recycling"
+                    VirtualizingPanel.ScrollUnit="Pixel"
                     ItemContainerStyle="{StaticResource FluentListBoxItem}"
                     ItemsSource="{Binding FilteredCommands}"
                     SelectedItem="{Binding SelectedCommand}"
                     Style="{StaticResource FluentListBox}">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Margin="4">

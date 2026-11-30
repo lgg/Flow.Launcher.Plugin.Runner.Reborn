@@ -140,8 +140,7 @@ internal static class CommandIconService
             var directory=Path.GetDirectoryName(Path.GetFullPath(settingsPath))!;
             var root=Path.TrimEndingDirectorySeparator(directory)+Path.DirectorySeparatorChar;
             var full=Path.GetFullPath(relative,directory);
-            if (!full.StartsWith(root,StringComparison.OrdinalIgnoreCase) ||
-                ExecutablePathResolver.IsRemotePath(full)) return null;
+            if (!full.StartsWith(root,StringComparison.OrdinalIgnoreCase)) return null;
             return full;
         }
         catch (ArgumentException) { return null; }
@@ -160,11 +159,13 @@ internal static class CommandIconService
         // Keep the source location if the file is absent/invalid, rather than
         // accidentally resolving the same relative name in another profile.
         command.CustomIconPath=source;
+        if (ExecutablePathResolver.IsRemotePath(source)) return false;
         try
         {
             command.CustomIconPath=StoreIcon(source);
             return true;
         }
+        catch (InvalidDataException) { return false; }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
         catch (ArgumentException) { return false; }

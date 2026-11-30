@@ -64,7 +64,7 @@ internal static class ExplorerPathsService
                     if (!string.Equals(Path.GetFileName((string)window.FullName), "explorer.exe", StringComparison.OrdinalIgnoreCase))
                         continue;
                     if (Uri.TryCreate((string)window.LocationURL, UriKind.Absolute, out var uri) &&
-                        uri.IsFile && Directory.Exists(uri.LocalPath))
+                        uri.IsFile && Path.IsPathFullyQualified(uri.LocalPath))
                         paths.TryAdd(new IntPtr(Convert.ToInt64(window.HWND)),uri.LocalPath);
                 }
                 catch (COMException) { }
@@ -82,13 +82,22 @@ internal static class ExplorerPathsService
         if (paths.Count == 0) return ordered;
         EnumWindows((hwnd, _) =>
         {
-            if (IsWindowVisible(hwnd) && !IsIconic(hwnd) && paths.Remove(hwnd,out var path)) ordered.Add(path);
+            if (IsEligibleExplorerWindow(hwnd) && !IsIconic(hwnd) && paths.Remove(hwnd,out var path)) ordered.Add(path);
             return paths.Count > 0;
         }, IntPtr.Zero);
         // Fall back to a visible minimized Explorer window, not hidden/unrelated Shell entries.
-        foreach (var pair in paths) if (IsWindowVisible(pair.Key)) ordered.Add(pair.Value);
+        foreach (var pair in paths) if (IsEligibleExplorerWindow(pair.Key)) ordered.Add(pair.Value);
         return ordered.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
+
+    // Do not probe every open folder with Directory.Exists. An unrelated offline
+    // network window could stall the entire COM discovery before ranking.
+    // The chosen working directory is checked by the launch worker.
+    private static bool IsEligibleExplorerWindow(IntPtr hwnd) =>
+        hwnd!=IntPtr.Zero && IsWindowVisible(hwnd) &&
+        (DwmGetWindowAttribute(hwnd,14,out int cloaked,sizeof(int))!=0 || cloaked==0);
+
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd,int attribute,out int value,int size);
 
     private static void Release(object? value)
     {
