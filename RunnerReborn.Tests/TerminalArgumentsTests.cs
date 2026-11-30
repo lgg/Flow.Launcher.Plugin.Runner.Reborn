@@ -49,4 +49,12 @@ public class TerminalArgumentsTests
         const string args="-w new new-tab pwsh --pos 1,2";
         Assert.Equal("--pos=10,20 "+args,TerminalArguments.WithPosition(args,10,20));
     }
+    [Theory]
+    [InlineData("-w new --unknown",false)]
+    [InlineData("--unknown -w new",false)]
+    [InlineData("-w new -w 0",false)]
+    [InlineData("-w 0",true)]
+    [InlineData("new-tab pwsh -w new",true)]
+    public void ExistingWindowRelocationRequiresUnambiguousTerminalOptions(string arguments,bool allowed)
+        => Assert.Equal(allowed,TerminalArguments.AllowsExistingWindowRelocation(arguments));
 }

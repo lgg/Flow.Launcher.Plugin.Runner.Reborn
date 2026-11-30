@@ -11,7 +11,13 @@ try {
     & (Join-Path $PSScriptRoot 'build-provenance.ps1') -Verify
     $provenance = Get-Content -LiteralPath (Join-Path $root 'TestResults/build-provenance.json') -Raw | ConvertFrom-Json
     $coverage = Get-Content -LiteralPath (Join-Path $root 'TestResults/coverage-summary.json') -Raw | ConvertFrom-Json
-    if ($coverage.executedTests -lt 209 -or $coverage.passedTests -ne $coverage.executedTests -or $coverage.failedTests -ne 0) { throw 'Validated test summary is missing or incomplete' }
+    $policy = Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'validation-policy.psd1')
+    $minimumExpectedTests = [int]$policy.MinimumExpectedTests
+    if ($minimumExpectedTests -le 0 -or $coverage.minimumExpectedTests -ne $minimumExpectedTests -or
+        $coverage.executedTests -lt $minimumExpectedTests -or $coverage.passedTests -ne $coverage.executedTests -or
+        $coverage.totalTests -ne $coverage.executedTests -or $coverage.failedTests -ne 0 -or
+        $coverage.commit -cne $provenance.commit -or $coverage.runId -cne $provenance.runId -or
+        $coverage.runAttempt -cne $provenance.runAttempt) { throw 'Validated test summary is missing, incomplete or from a different source/run' }
     $builtHash = $provenance.pluginDllSha256
     dotnet publish Flow.Launcher.Plugin.Runner.Reborn/Flow.Launcher.Plugin.Runner.Reborn.csproj -c Release --no-build --no-restore --self-contained false -o $package
     if ($LASTEXITCODE -ne 0) { throw 'Plugin publish failed' }

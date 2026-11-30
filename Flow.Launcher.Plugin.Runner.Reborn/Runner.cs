@@ -173,7 +173,7 @@ public class Runner : IPlugin, ISettingProvider
             // add a native hint only after capturing its own valid baseline.
             // An explicit new Terminal window must never relocate an existing terminal window.
             bool moveExisting = command.MoveExistingWindow &&
-                !(WindowPlacementService.IsTerminalAlias(args.FileName) && TerminalArguments.RequestsNewWindow(args.Arguments));
+                (!WindowPlacementService.IsTerminalAlias(args.FileName) || TerminalArguments.AllowsExistingWindowRelocation(args.Arguments));
             if (elevatedHelperRequested && (target!=null || batch))
             {
                 // One explicit UAC prompt; the helper launches only the configured target.

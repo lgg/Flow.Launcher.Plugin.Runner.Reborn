@@ -108,7 +108,7 @@ public partial class RunnerSettings
         try
         {
             var summary = _viewModel.ImportCommands(dialog.FileName);
-            MessageBox.Show($"Imported {summary.Imported} commands; skipped {summary.Duplicates} identical and {summary.Invalid} invalid entries. {summary.UnavailableIcons} relative icon references could not be copied. Review all imported commands and save to apply.", "Plugin Runner Reborn");
+            MessageBox.Show($"Imported {summary.Imported} commands; skipped {summary.Duplicates} identical and {summary.Invalid} invalid entries. {summary.UnavailableIcons} imported custom icons are unavailable locally. Review all imported commands and save to apply.", "Plugin Runner Reborn");
         }
         catch (Exception ex) { MessageBox.Show(ex.Message, "Import failed"); }
     }

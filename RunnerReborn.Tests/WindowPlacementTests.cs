@@ -219,4 +219,12 @@ public class WindowPlacementTests
         Assert.Contains("fixture failure",warning);
         Assert.Equal("-w new",start.Arguments);
     }
+    [Fact] public void HintDiagnosticFailureCannotAbortLaunchPreparation()
+    {
+        var start=TerminalStart("-w new");
+        Assert.False(WindowPlacementService.ApplyNativePositionHint(start,Snapshot(),
+            _=>throw new InvalidOperationException("logger failure"),
+            (_,_,_)=>throw new InvalidOperationException("optional hint failure")));
+        Assert.Equal("-w new",start.Arguments);
+    }
 }

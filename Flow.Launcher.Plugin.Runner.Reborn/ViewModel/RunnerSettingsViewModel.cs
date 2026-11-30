@@ -37,18 +37,28 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
     private void RebuildDisplayChoices()
     {
-        var displays = _nativeDisplays.ToList();
-        displays.Insert(0,new DisplayChoice("","No display selected — primary fallback"));
-        foreach (var id in (Commands?.Select(c=>c.MonitorDevice) ?? Enumerable.Empty<string>())
-            .Where(id=>!string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            if (!displays.Any(d=>string.Equals(d.Id,id,StringComparison.OrdinalIgnoreCase)))
-                displays.Add(new DisplayChoice(id,"Saved display unavailable — "+id));
-        }
+        var displays=MergeDisplayChoices(_nativeDisplays,Commands?.Select(c=>c.MonitorDevice) ?? Enumerable.Empty<string>());
         // Avoid replacing ItemsSource for every selected command or keystroke.
         if (_displays.SequenceEqual(displays)) return;
         _displays=displays;
         OnPropertyChanged(nameof(Displays));
+    }
+
+    // WPF SelectedValue uses case-sensitive string equality. Windows display
+    // lookup does not. Keep exact persisted spellings selectable without
+    // incorrectly labelling case-only variants as disconnected.
+    internal static IReadOnlyList<DisplayChoice> MergeDisplayChoices(IEnumerable<DisplayChoice> nativeDisplays,IEnumerable<string> savedIds)
+    {
+        var nativeChoices=nativeDisplays.ToList();
+        var displays=nativeChoices.ToList();
+        displays.Insert(0,new DisplayChoice("","No display selected — primary fallback"));
+        foreach (var id in savedIds.Where(id=>!string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal))
+        {
+            if (displays.Any(d=>string.Equals(d.Id,id,StringComparison.Ordinal))) continue;
+            var native=nativeChoices.FirstOrDefault(d=>string.Equals(d.Id,id,StringComparison.OrdinalIgnoreCase));
+            displays.Add(new DisplayChoice(id,native==null ? "Saved display unavailable — "+id : native.Label+" (saved ID)"));
+        }
+        return displays;
     }
 
     public RunnerSettingsViewModel(PluginInitContext context)
@@ -309,8 +319,9 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         int duplicates=0,unavailableIcons=0;
         foreach (var command in imported.Commands)
         {
-            if (!CommandIconService.ImportRelativeIcon(command,path)) unavailableIcons++;
+            bool iconAvailable=CommandIconService.ImportRelativeIcon(command,path);
             if (!existing.Add(command)) { duplicates++;continue; }
+            if (!iconAvailable) unavailableIcons++;
             additions.Add(new CommandViewModel(command));
         }
         if (additions.Count!=0)

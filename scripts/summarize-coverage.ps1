@@ -1,5 +1,12 @@
-param([string]$ResultsDirectory = 'TestResults', [int]$MinimumExpectedTests = 1)
+param([string]$ResultsDirectory = 'TestResults')
 $ErrorActionPreference = 'Stop'
+$rootDirectory = Split-Path -Parent $PSScriptRoot
+$policy = Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'validation-policy.psd1')
+$MinimumExpectedTests = [int]$policy.MinimumExpectedTests
+if ($MinimumExpectedTests -le 0) { throw 'Invalid minimum test count in validation policy' }
+$head = git -C $rootDirectory rev-parse HEAD
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($head)) { throw 'Cannot determine test source revision' }
+$head = $head.Trim()
 $trxFiles = @(Get-ChildItem -LiteralPath $ResultsDirectory -Filter '*.trx' -Recurse)
 $coverageFiles = @(Get-ChildItem -LiteralPath $ResultsDirectory -Filter 'coverage.cobertura.xml' -Recurse)
 if ($trxFiles.Count -eq 0) { throw 'No TRX test results were generated.' }
@@ -24,6 +31,10 @@ $root = $report.DocumentElement
 $methods = @($report.SelectNodes("//*[local-name()='method']"))
 $coveredMethods = @($methods | Where-Object { @($_.SelectNodes(".//*[local-name()='line']") | Where-Object { [int]$_.hits -gt 0 }).Count -gt 0 }).Count
 $summary = [ordered]@{
+    commit = $head
+    runId = $env:GITHUB_RUN_ID
+    runAttempt = $env:GITHUB_RUN_ATTEMPT
+    minimumExpectedTests = $MinimumExpectedTests
     totalTests = $total
     executedTests = $executed
     passedTests = $passed

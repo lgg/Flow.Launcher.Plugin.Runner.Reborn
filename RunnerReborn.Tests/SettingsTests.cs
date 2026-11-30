@@ -210,4 +210,22 @@ public class SettingsTests
         Assert.Empty(result.Commands);
         Assert.Equal(1,result.SkippedInvalid);
     }
+    [Fact] public void MonitorPickerKeepsExactSavedSpellingAndRecognizesCaseVariant()
+    {
+        var displays=RunnerSettingsViewModel.MergeDisplayChoices(
+            new[]{new DisplayChoice("MONITOR-ID","Physical monitor")},
+            new[]{"monitor-id","MONITOR-ID","monitor-id"});
+        Assert.Equal(3,displays.Count);
+        Assert.Equal("monitor-id",displays[2].Id);
+        Assert.Equal("Physical monitor (saved ID)",displays[2].Label);
+    }
+
+    [Fact] public void MonitorPickerKeepsAllDisconnectedSavedSpellings()
+    {
+        var displays=RunnerSettingsViewModel.MergeDisplayChoices(
+            Array.Empty<DisplayChoice>(),new[]{"OFFLINE","offline"});
+        Assert.Equal(3,displays.Count);
+        Assert.Equal("Saved display unavailable — OFFLINE",displays[1].Label);
+        Assert.Equal("Saved display unavailable — offline",displays[2].Label);
+    }
 }

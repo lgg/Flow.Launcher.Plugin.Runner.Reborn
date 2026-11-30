@@ -53,6 +53,15 @@ internal static class TerminalArguments
 
     public static bool RequestsNewWindow(string arguments) => IsNew(ReadOptions(arguments));
 
+    // A native hint requires unambiguous options; relocating an old window
+    // also requires affirmative evidence that the request is not a new window.
+    // Unknown or conflicting leading options must not enable an old-window move.
+    internal static bool AllowsExistingWindowRelocation(string arguments)
+    {
+        var options=ReadOptions(arguments);
+        return !options.Ambiguous && !IsNew(options);
+    }
+
     public static string WithPosition(string arguments,int x,int y)
     {
         var options=ReadOptions(arguments);

@@ -39,7 +39,7 @@ internal static class WindowPlacementService
         var context = SetThreadDpiAwarenessContext(new IntPtr(-4));
         try
         {
-            EnumDisplayMonitors(IntPtr.Zero,IntPtr.Zero,(monitor,_,_,_) =>
+            bool complete=EnumDisplayMonitors(IntPtr.Zero,IntPtr.Zero,(monitor,_,_,_) =>
             {
                 if (!TryInfo(monitor,out var info)) return true;
                 var display = DisplayDescription(info.Device);
@@ -49,6 +49,7 @@ internal static class WindowPlacementService
                     $"{name}{description} · {info.Bounds.Right-info.Bounds.Left} × {info.Bounds.Bottom-info.Bounds.Top}{((info.Flags & 1)!=0 ? " (Primary)" : "")}"));
                 return true;
             },IntPtr.Zero);
+            if (!complete) throw new InvalidOperationException("Windows did not complete monitor enumeration.");
         }
         finally { if (context != IntPtr.Zero) SetThreadDpiAwarenessContext(context); }
         return result.OrderBy(d=>d.Label,StringComparer.OrdinalIgnoreCase).ToList();
@@ -533,7 +534,8 @@ internal static class WindowPlacementService
         }
         catch (Exception ex)
         {
-            diagnostic?.Invoke("Native placement hint unavailable; using original arguments: "+ex.Message);
+            try { diagnostic?.Invoke("Native placement hint unavailable; using original arguments: "+ex.Message); }
+            catch (Exception) { /* A diagnostic must not turn a best-effort hint into a launch failure. */ }
             return false;
         }
     }
