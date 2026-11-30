@@ -120,7 +120,7 @@ This project is derived from Jesse Barocio's [original Wox Runner](https://githu
 
 Window placement is best-effort for executable and batch targets. For URL/protocol, shortcut and document launches, relocation is limited to a newly activated window owned by the exact newly started process returned by Windows Shell; existing browser windows and unrelated handlers are not moved. Superseded in-process invocations omit the native Terminal positioning hint where cancellation is detected before launch; already issued launch/Win32 requests cannot be recalled.
 
-Latest source review: [pre-CI counterexample and failure-path audit](docs/pre-ci-counterexample-audit.md).
+Latest source review: [pre-CI ordinary/elevated placement parity audit](docs/pre-ci-elevation-regression-audit.md).
 
 When importing a configuration from another Reborn profile, local relative icon assets are resolved beside the imported Settings.json and copied into the current profile. Missing or inaccessible relative assets are reported; network-backed assets are not copied automatically.
 
@@ -129,3 +129,5 @@ Explorer-derived working directories and selected icon files are treated as lite
 If a requested working directory is unavailable, the launcher and elevated helper prefer the accessible target directory, then Windows' default directory behavior; an unavailable requested directory is reported. Elevated batch launch parameters are checked before UAC.
 
 The executable and directory browse dialogs preserve selected literal filenames containing percent signs using file URIs. Manually entered path templates retain environment-variable expansion.
+
+Both ordinary and elevated launches add optional native Terminal coordinates only after their own successful window snapshot. If hint preparation or validation fails, original arguments remain intact. A superseded elevated request detected before helper launch uses no requested monitor.

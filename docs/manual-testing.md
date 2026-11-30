@@ -82,3 +82,5 @@ Run only after a successful automated validation and using its packaged artifact
 - [ ] Browse to an executable and working directory with a literal percent-delimited name; change the corresponding environment variable and verify the chosen paths remain unchanged. Verify ordinary browse paths and manual environment-variable templates still work.
 
 - [ ] Verify missing quoted path segments, adjacent quoted spans with missing arguments and explicitly empty values against a controlled argv fixture. Confirm a failed window snapshot does not retain an injected Terminal position hint.
+
+- [ ] Verify ordinary and elevated Terminal new-window launches, explicit caller positions, failed snapshot fallback and optional hint length limits. Verify rapid overlapping invocations before UAC; distinguish already-issued UAC requests from requests still being prepared in the plugin.
