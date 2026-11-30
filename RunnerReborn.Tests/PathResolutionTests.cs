@@ -188,4 +188,35 @@ public class PathResolutionTests
 
     [Fact] public void OrdinarySelectedPathRetainsReadableDosForm()
         => Assert.Equal(@"C:\Program Files\tool.exe",ExecutablePathResolver.FormatSelectedPath(@"C:\Program Files\tool.exe"));
+    [Fact] public void ExtendedDosPathRetainsDriveClassification()
+    {
+        var local=Path.Combine(Environment.SystemDirectory,"cmd.exe");
+        Assert.False(ExecutablePathResolver.IsRemotePath(local));
+        Assert.False(ExecutablePathResolver.IsRemotePath(@"\\?\"+local));
+        Assert.True(ExecutablePathResolver.IsRemotePath(@"\\?\UNC\server\share\tool.cmd"));
+        Assert.True(ExecutablePathResolver.IsRemotePath(@"\\server\share\tool.cmd"));
+    }
+
+    [Fact] public void ConfiguredTemplateValidationUsesResolvedBatchType()
+    {
+        var folder=Directory.CreateTempSubdirectory("reborn batch validation ");
+        var oldPath=Environment.GetEnvironmentVariable("PATH");
+        var oldExt=Environment.GetEnvironmentVariable("PATHEXT");
+        try
+        {
+            string name="runner-reborn-"+Guid.NewGuid().ToString("N");
+            File.WriteAllText(Path.Combine(folder.FullName,name+".cmd"),"@echo off");
+            Environment.SetEnvironmentVariable("PATH",folder.FullName);
+            Environment.SetEnvironmentVariable("PATHEXT",".CMD");
+            Assert.Throws<FormatException>(()=>LaunchOptions.ValidateConfiguredTemplate(name,null,"%RUNNER_REBORN_ARG_0%"));
+            LaunchOptions.ValidateConfiguredTemplate(name,null,"{0}");
+            LaunchOptions.ValidateConfiguredTemplate("missing-"+Guid.NewGuid().ToString("N"),null,"%RUNNER_REBORN_ARG_0%");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH",oldPath);
+            Environment.SetEnvironmentVariable("PATHEXT",oldExt);
+            folder.Delete(true);
+        }
+    }
 }

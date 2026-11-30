@@ -180,4 +180,35 @@ public class IconServiceTests
             }
         });
     }
+    [Fact] public void AbsoluteImportedIconIsValidatedWithoutRewritingReference()
+    {
+        Sta(()=>
+        {
+            var folder=Directory.CreateTempSubdirectory("reborn absolute icon ");
+            try
+            {
+                var path=Path.Combine(folder.FullName,"icon.png");
+                var settings=Path.Combine(folder.FullName,"Settings.json");
+                var command=new Command{IconMode=CommandIconMode.Custom,CustomIconPath=path};
+                Assert.False(CommandIconService.ImportRelativeIcon(command,settings));
+                File.WriteAllText(path,"not an image");
+                Assert.False(CommandIconService.ImportRelativeIcon(command,settings));
+                var bitmap=BitmapSource.Create(1,1,96,96,PixelFormats.Bgra32,null,new byte[]{0,0,255,255},4);
+                var encoder=new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using (var stream=File.Create(path)) encoder.Save(stream);
+                Assert.True(CommandIconService.ImportRelativeIcon(command,settings));
+                Assert.Equal(path,command.CustomIconPath);
+            }
+            finally { folder.Delete(true); }
+        });
+    }
+
+    [Fact] public void EmptyCustomIconIsReportedUnavailableOnImport()
+    {
+        var command=new Command{IconMode=CommandIconMode.Custom,CustomIconPath=""};
+        Assert.False(CommandIconService.ImportRelativeIcon(command,"Settings.json"));
+        command.IconMode=CommandIconMode.Default;
+        Assert.True(CommandIconService.ImportRelativeIcon(command,"Settings.json"));
+    }
 }

@@ -124,6 +124,11 @@ internal static class ExecutablePathResolver
 
     internal static bool IsRemotePath(string path)
     {
+        // Extended DOS paths still name a local or mapped drive, not a UNC share.
+        // Leave other device namespaces conservative, including extended UNC.
+        if (path.StartsWith(@"\\?\",StringComparison.Ordinal) && path.Length>=7 &&
+            char.IsAsciiLetter(path[4]) && path[5]==':' && path[6]=='\\')
+            path=path[4..];
         if (path.StartsWith(@"\\",StringComparison.Ordinal) || path.StartsWith("//",StringComparison.Ordinal)) return true;
         var root=Path.GetPathRoot(path);
         return !string.IsNullOrEmpty(root) && GetDriveType(root)==4; // DRIVE_REMOTE

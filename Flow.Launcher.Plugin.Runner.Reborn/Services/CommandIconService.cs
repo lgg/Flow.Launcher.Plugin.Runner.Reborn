@@ -150,10 +150,12 @@ internal static class CommandIconService
 
     internal static bool ImportRelativeIcon(Command command,string settingsPath)
     {
-        if (command.IconMode!=CommandIconMode.Custom || string.IsNullOrWhiteSpace(command.CustomIconPath))
-            return true;
+        if (command.IconMode!=CommandIconMode.Custom) return true;
+        if (string.IsNullOrWhiteSpace(command.CustomIconPath)) return false;
         var normalized=ExecutablePathResolver.NormalizeDirectory(command.CustomIconPath);
-        if (Path.IsPathFullyQualified(normalized)) return true;
+        // Keep absolute references unchanged, but report missing, remote and
+        // unsupported images consistently with the search-result fallback.
+        if (Path.IsPathFullyQualified(normalized)) return ResolveCustom(command.CustomIconPath)!=null;
         var source=ImportedRelativeIconPath(settingsPath,command.CustomIconPath);
         if (source==null) return false;
         // Keep the source location if the file is absent/invalid, rather than

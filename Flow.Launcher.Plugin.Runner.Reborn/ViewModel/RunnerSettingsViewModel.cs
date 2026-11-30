@@ -222,8 +222,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     public void SaveChanges()
     {
         if (Commands == null) return;
-        var invalid=Commands.FirstOrDefault(c => !SettingsMigration.IsValidCommand(c.GetCommand()) ||
-            string.IsNullOrWhiteSpace(ExecutablePathResolver.Normalize(c.Path)));
+        var invalid=Commands.FirstOrDefault(c => !SettingsMigration.IsValidCommand(c.GetCommand()));
         if (invalid!=null)
         {
             SearchText="";
@@ -235,11 +234,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         {
             try
             {
-                string path=ExecutablePathResolver.NormalizeDirectory(cmd.Path);
-                if (LaunchOptions.IsBatch(path))
-                    CommandArguments.FormatBatch(cmd.ArgumentsFormat,Array.Empty<string>());
-                else
-                    CommandArguments.Format(cmd.ArgumentsFormat,Array.Empty<string>());
+                LaunchOptions.ValidateConfiguredTemplate(cmd.Path,cmd.WorkingDirectory,cmd.ArgumentsFormat);
             }
             catch (FormatException ex)
             {

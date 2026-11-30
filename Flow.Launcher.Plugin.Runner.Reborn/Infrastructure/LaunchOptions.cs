@@ -16,6 +16,19 @@ internal static class LaunchOptions
                extension.Equals(".bat", StringComparison.OrdinalIgnoreCase);
     }
 
+    // Validate the resolved executable type when possible, not just the spelling
+    // of the configured path: PATHEXT can resolve a bare name to a batch file.
+    // Avoid accessing offline network shares during settings validation.
+    internal static void ValidateConfiguredTemplate(string path,string? directory,string? template)
+    {
+        var executable=ExecutablePathResolver.Resolve(path,directory,allowRemote:false) ??
+            ExecutablePathResolver.NormalizeDirectory(path);
+        if (IsBatch(executable))
+            CommandArguments.FormatBatch(template,Array.Empty<string>());
+        else
+            CommandArguments.Format(template,Array.Empty<string>());
+    }
+
     internal static void Validate(string executable,string arguments,string? workingDirectory,
         bool elevate,IReadOnlyDictionary<string,string>? batchEnvironment)
     {

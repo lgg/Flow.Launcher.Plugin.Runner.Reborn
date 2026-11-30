@@ -89,6 +89,7 @@ internal static class SettingsMigration
     internal static bool IsValidCommand(Command command) =>
         CommandSearch.IsValidShortcut(command.Shortcut) && !string.IsNullOrWhiteSpace(command.Path) &&
         command.Path.IndexOf('\0')<0 &&
+        !string.IsNullOrWhiteSpace(ExecutablePathResolver.Normalize(command.Path)) &&
         (command.WorkingDirectory?.IndexOf('\0')??-1)<0 &&
         (command.ArgumentsFormat?.IndexOf('\0')??-1)<0 &&
         (command.MonitorDevice?.IndexOf('\0')??-1)<0 &&

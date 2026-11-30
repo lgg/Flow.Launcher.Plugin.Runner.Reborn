@@ -202,4 +202,12 @@ public class SettingsTests
         Assert.False(SettingsMigration.IsValidCommand(new Command{Shortcut="t",Path="wt.exe",MonitorDevice="a\0b"}));
         Assert.True(SettingsMigration.IsValidCommand(new Command{Shortcut="t",Path="wt.exe"}));
     }
+    [Fact] public void QuotedEmptyPathIsRejectedByImportAndLaunchValidation()
+    {
+        Assert.False(SettingsMigration.IsValidCommand(new Command{Shortcut="t",Path="\"  \""}));
+        var json=JsonSerializer.Serialize(new[]{new Command{Shortcut="t",Path="\"\""}});
+        var result=SettingsMigration.ParseForImport(json);
+        Assert.Empty(result.Commands);
+        Assert.Equal(1,result.SkippedInvalid);
+    }
 }
