@@ -65,4 +65,27 @@ public class LaunchOptionsTests
         string arguments=new string('x',BatchEnvironment.MaximumCmdLength-prefix+1);
         Assert.Throws<FormatException>(()=>LaunchOptions.Build(@"C:\t.cmd",arguments,null,false,false));
     }
+    [Fact] public void UnavailableDirectoryFallsBackToTargetDirectory()
+    {
+        var path=LaunchOptions.SelectWorkingDirectory(@"C:\app\tool.exe",@"Z:\offline",
+            dir=>dir==@"C:\app",out bool unavailable);
+        Assert.True(unavailable);
+        Assert.Equal(@"C:\app",path);
+    }
+
+    [Fact] public void ValidRequestedDirectoryTakesPrecedence()
+    {
+        var path=LaunchOptions.SelectWorkingDirectory(@"C:\app\tool.exe",@"D:\work",
+            _=>true,out bool unavailable);
+        Assert.False(unavailable);
+        Assert.Equal(@"D:\work",path);
+    }
+
+    [Fact] public void UrlAndMissingTargetDirectoryHaveNoImplicitFallback()
+    {
+        Assert.Null(LaunchOptions.SelectWorkingDirectory("https://example.com",@"Z:\offline",_=>false,out bool unavailable));
+        Assert.True(unavailable);
+        Assert.Null(LaunchOptions.SelectWorkingDirectory(@"C:\app\tool.exe",null,_=>false,out unavailable));
+        Assert.False(unavailable);
+    }
 }

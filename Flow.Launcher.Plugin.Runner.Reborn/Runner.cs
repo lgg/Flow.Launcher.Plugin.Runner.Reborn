@@ -144,18 +144,14 @@ public class Runner : IPlugin, ISettingProvider
                 return false;
             }
 
-            string? directory = !string.IsNullOrWhiteSpace(args.WorkingDirectory) && Path.IsPathFullyQualified(args.WorkingDirectory) &&
-                Directory.Exists(args.WorkingDirectory) ? args.WorkingDirectory : null;
-            if (directory == null && !string.IsNullOrWhiteSpace(args.WorkingDirectory))
+            string? directory=LaunchOptions.SelectWorkingDirectory(args.FileName,args.WorkingDirectory,
+                Directory.Exists,out bool directoryUnavailable);
+            if (directoryUnavailable)
             {
                 Context.API.ShowMsg("Error: Working Directory Not Found",
-                    $"The working directory does not exist:\n{args.WorkingDirectory}\n\nUsing the executable's directory when available.");
-                Context.API.LogWarn(nameof(Runner), $"Working directory not found: {args.WorkingDirectory}");
-                if (!ExecutablePathResolver.IsUrl(args.FileName))
-                {
-                    var fallback = Path.GetDirectoryName(args.FileName);
-                    if (Directory.Exists(fallback)) directory = fallback;
-                }
+                    $"The working directory does not exist:\n{args.WorkingDirectory}\n\n"+
+                    (directory!=null ? $"Using: {directory}" : "Windows will use its default working directory."));
+                Context.API.LogWarn(nameof(Runner),$"Working directory not found: {args.WorkingDirectory}");
             }
             var placementKey=WindowPlacementService.PlacementKey(args.FileName);
             bool batch=LaunchOptions.IsBatch(args.FileName);

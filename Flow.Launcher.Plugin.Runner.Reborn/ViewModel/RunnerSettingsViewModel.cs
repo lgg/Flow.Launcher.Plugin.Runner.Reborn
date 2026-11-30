@@ -235,7 +235,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         {
             try
             {
-                string path=ExecutablePathResolver.Normalize(cmd.Path);
+                string path=ExecutablePathResolver.NormalizeDirectory(cmd.Path);
                 if (LaunchOptions.IsBatch(path))
                     CommandArguments.FormatBatch(cmd.ArgumentsFormat,Array.Empty<string>());
                 else

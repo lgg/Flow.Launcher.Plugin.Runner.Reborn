@@ -16,8 +16,14 @@ internal static class Program
         {
             var request = HelperLaunchRequest.Parse(args);
 
-            var start = LaunchOptions.Build(request.Executable,request.Arguments,Directory.Exists(request.WorkingDirectory) ? request.WorkingDirectory : null,
-                elevate: false,hideConsole: request.HideConsole,batchEnvironment: request.BatchValues);
+            var directory=LaunchOptions.SelectWorkingDirectory(request.Executable,request.WorkingDirectory,
+                Directory.Exists,out bool directoryUnavailable);
+            if (directoryUnavailable)
+                MessageBox(IntPtr.Zero,"The requested working directory is unavailable to the elevated process.\n"+
+                    (directory!=null ? "Using: "+directory : "Windows will use its default working directory."),
+                    "Plugin Runner Reborn",0x30);
+            var start=LaunchOptions.Build(request.Executable,request.Arguments,directory,
+                elevate:false,hideConsole:request.HideConsole,batchEnvironment:request.BatchValues);
             if (string.IsNullOrEmpty(request.Monitor))
             {
                 Process.Start(start)?.Dispose();

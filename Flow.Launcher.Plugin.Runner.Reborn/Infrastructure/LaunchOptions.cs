@@ -37,6 +37,20 @@ internal static class LaunchOptions
         }
     }
 
+    // The elevated account may see different drive mappings and directory
+    // permissions. Apply the same explicit fallback in both processes.
+    internal static string? SelectWorkingDirectory(string executable,string? requested,
+        Func<string,bool> exists,out bool requestedUnavailable)
+    {
+        requestedUnavailable=!string.IsNullOrWhiteSpace(requested) &&
+            (!Path.IsPathFullyQualified(requested) || !exists(requested));
+        if (!string.IsNullOrWhiteSpace(requested) && !requestedUnavailable) return requested;
+        if (ExecutablePathResolver.IsUrl(executable)) return null;
+        var fallback=Path.GetDirectoryName(executable);
+        return !string.IsNullOrWhiteSpace(fallback) && Path.IsPathFullyQualified(fallback) && exists(fallback)
+            ? fallback : null;
+    }
+
     private static string CmdExecutable => Path.Combine(Environment.SystemDirectory,"cmd.exe");
 
     internal static string BatchWrapperArguments(string arguments) =>
