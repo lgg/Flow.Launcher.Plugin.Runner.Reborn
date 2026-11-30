@@ -68,4 +68,13 @@ public class PlacementPollingTests
         Assert.Null(result);
         Assert.Equal(2,calls);
     }
+    [Fact] public async Task ChangedClassOnSameHandleRestartsStabilityCheck()
+    {
+        var old=W(10) with {ClassName="SplashWindow"};
+        var replacement=W(10) with {ClassName="MainWindow"};
+        var sequence=new Queue<WindowPlacementService.Window?>(new[]{old,replacement,replacement});
+        var result=await PlacementPolling.WaitForStableWindowAsync(()=>sequence.Dequeue(),()=>Task.CompletedTask,()=>false,3);
+        Assert.Equal(replacement,result);
+        Assert.Empty(sequence);
+    }
 }

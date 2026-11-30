@@ -7,7 +7,7 @@ namespace Flow.Launcher.Plugin.Runner.Reborn.Services;
 internal static class PlacementPolling
 {
     // Bounded by both time and a maximum observation count. Stability means the
-    // same HWND, process ID and process creation time were observed twice in a row.
+    // same HWND, process ID, creation time and window class were observed twice in a row.
     internal static async Task<WindowPlacementService.Window?> WaitForStableWindowAsync(
         Func<WindowPlacementService.Window?> observe, Func<Task> delay, Func<bool> timedOut,
         int maximumObservations, CancellationToken cancellationToken = default)
@@ -23,7 +23,8 @@ internal static class PlacementPolling
             cancellationToken.ThrowIfCancellationRequested();
             if (timedOut()) break;
             if (current != null && prior != null &&
-                current.Handle == prior.Handle && current.Pid == prior.Pid && current.Started == prior.Started)
+                current.Handle == prior.Handle && current.Pid == prior.Pid && current.Started == prior.Started &&
+                string.Equals(current.ClassName,prior.ClassName,StringComparison.Ordinal))
                 return current;
             prior = current;
         }

@@ -118,9 +118,8 @@ internal static class WindowPlacementService
             var timer = Stopwatch.StartNew();
             Window? Observe()
             {
-                if (root != 0 && rootStart != 0)
+                if (root != 0 && rootStart != 0 && ProcessParents() is { } parents)
                 {
-                    var parents=ProcessParents();
                     var liveStarts=new Dictionary<int,long>();
                     long CurrentStart(int pid)
                     {
@@ -351,19 +350,23 @@ internal static class WindowPlacementService
         return result;
     }
 
-    private static Dictionary<int, int> ProcessParents()
+    private static Dictionary<int,int>? ProcessParents()
     {
-        var result = new Dictionary<int, int>();
-        var snapshot = CreateToolhelp32Snapshot(SnapshotProcesses, 0);
-        if (snapshot == InvalidHandle) return result;
+        const int noMoreFiles=18;
+        var result=new Dictionary<int,int>();
+        var snapshot=CreateToolhelp32Snapshot(SnapshotProcesses,0);
+        if (snapshot==InvalidHandle) return null;
         try
         {
-            var entry = new ProcessEntry { Size = (uint)Marshal.SizeOf<ProcessEntry>() };
-            if (Process32First(snapshot, ref entry))
-                do { result[(int)entry.ProcessId] = (int)entry.ParentId; } while (Process32Next(snapshot, ref entry));
+            var entry=new ProcessEntry {Size=(uint)Marshal.SizeOf<ProcessEntry>(),FileName=""};
+            if (!Process32First(snapshot,ref entry)) return null;
+            do { result[(int)entry.ProcessId]=(int)entry.ParentId; }
+            while (Process32Next(snapshot,ref entry));
+            // An error in the middle of enumeration is not evidence that a
+            // missing parent exited. Discard partial snapshots entirely.
+            return Marshal.GetLastWin32Error()==noMoreFiles ? result : null;
         }
         finally { CloseHandle(snapshot); }
-        return result;
     }
 
     internal static bool DescendsFrom(int pid, int root, Dictionary<int, int> parents)
@@ -600,7 +603,7 @@ internal static class WindowPlacementService
     [DllImport("user32.dll")] private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
     [DllImport("kernel32.dll")] private static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint pid);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool Process32First(IntPtr handle, ref ProcessEntry entry);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool Process32Next(IntPtr handle, ref ProcessEntry entry);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool Process32First(IntPtr handle, ref ProcessEntry entry);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool Process32Next(IntPtr handle, ref ProcessEntry entry);
     [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
 }

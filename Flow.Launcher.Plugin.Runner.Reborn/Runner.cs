@@ -153,6 +153,7 @@ public class Runner : IPlugin, ISettingProvider
                     if (Directory.Exists(fallback)) directory = fallback;
                 }
             }
+            if (ExecutablePathResolver.IsUrl(args.FileName)) target=null; // shell protocols have no reliable target window
             var placementKey=WindowPlacementService.PlacementKey(args.FileName);
             bool batch=LaunchOptions.IsBatch(args.FileName);
             // Establish invocation order before adding any native placement hint.
