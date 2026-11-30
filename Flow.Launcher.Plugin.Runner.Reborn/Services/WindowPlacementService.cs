@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Threading;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
 #if !PLACEMENT_HELPER
 using System.Windows;
 using System.Windows.Interop;
@@ -115,20 +116,23 @@ internal static class WindowPlacementService
                 if (root != 0 && rootStart != 0 && !PidWasReused(root,rootStart))
                 {
                     var parents=ProcessParents();
-                    var knownParents = seenChildren.Where(known => !PidWasReused(known.Key, known.Value)).Select(known => known.Key).ToArray();
+                    var liveStarts=new Dictionary<int,long>();
+                    long CurrentStart(int pid)
+                    {
+                        if (!liveStarts.TryGetValue(pid,out long value))
+                            liveStarts[pid]=value=ReadCreationTime(pid);
+                        return value;
+                    }
+                    var knownParents=seenChildren.Keys.ToArray();
                     foreach (var child in parents.Keys)
                     {
-                        if (child == root || seenChildren.ContainsKey(child)) continue;
-                        bool related = DescendsFrom(child, root, parents) ||
-                            knownParents.Any(known => DescendsFrom(child, known, parents));
-                        if (!related) continue;
-                        try
-                        {
-                            using var p = Process.GetProcessById(child);
-                            long start = Started(p);
-                            if (start >= rootStart && start >= snapshot.CapturedAt) seenChildren[child] = start;
-                        }
-                        catch (ArgumentException) { }
+                        if (child==root || (!DescendsFrom(child,root,parents) &&
+                            !knownParents.Any(known=>DescendsFrom(child,known,parents)))) continue;
+                        long start=CurrentStart(child);
+                        if (start==0 || start<snapshot.CapturedAt || start<rootStart) continue;
+                        if (seenChildren.TryGetValue(child,out var previous) && previous==start) continue;
+                        if (IsVerifiedDescendant(child,start,root,rootStart,parents,seenChildren,CurrentStart))
+                            seenChildren[child]=start;
                     }
                 }
                 var foreground = GetForegroundWindow();
@@ -252,7 +256,7 @@ internal static class WindowPlacementService
         try
         {
             using var current = Process.GetProcessById(pid);
-            long actual = Started(current);
+            long actual = ReadCreationTime(pid);
             return actual == 0 || actual != expected;
         }
         catch (ArgumentException) { return false; }
@@ -260,9 +264,24 @@ internal static class WindowPlacementService
 
     private static long Started(Process p)
     {
-        try { return p.StartTime.ToUniversalTime().Ticks; }
+        // Process.Start retains the original process handle even if a broker exits
+        // immediately. Never recover the root's identity by reopening its PID.
+        try
+        {
+            return GetProcessTimes(p.SafeHandle,out long created,out _,out _,out _)
+                ? DateTime.FromFileTimeUtc(created).Ticks : 0;
+        }
         catch (InvalidOperationException) { return 0; }
         catch (System.ComponentModel.Win32Exception) { return 0; }
+    }
+
+    private static long ReadCreationTime(int pid)
+    {
+        if (pid<=0) return 0;
+        var handle=OpenProcess(0x1000,false,(uint)pid);
+        if (handle==IntPtr.Zero) return 0;
+        try { return GetProcessTimes(handle,out long created,out _,out _,out _) ? DateTime.FromFileTimeUtc(created).Ticks : 0; }
+        finally { CloseHandle(handle); }
     }
 
     private static (long Started, string? Path, string? PackageFamily) ProcessIdentity(uint pid)
@@ -343,6 +362,30 @@ internal static class WindowPlacementService
         var visited = new HashSet<int>();
         while (parents.TryGetValue(pid, out int parent) && parent != 0 && visited.Add(pid))
         { if (parent == root) return true; pid = parent; }
+        return false;
+    }
+
+    // Toolhelp's parent PID is historical and can point to an unrelated process
+    // after that PID is recycled. Verify creation-time ordering for every live
+    // edge; trust an exited intermediary only if previously correlated.
+    internal static bool IsVerifiedDescendant(int pid,long started,int root,long rootStarted,
+        IReadOnlyDictionary<int,int> parents,IReadOnlyDictionary<int,long> known,Func<int,long> currentStart)
+    {
+        if (started==0 || rootStarted==0 || started<rootStarted || pid==root) return false;
+        var visited=new HashSet<int>();
+        while (visited.Add(pid) && parents.TryGetValue(pid,out int parent) && parent>0)
+        {
+            long live=currentStart(parent);
+            if (parent==root)
+                return rootStarted<=started && (live==rootStarted || (live==0 && !parents.ContainsKey(parent)));
+            if (known.TryGetValue(parent,out long correlated) &&
+                correlated>=rootStarted && correlated<=started &&
+                (live==correlated || (live==0 && !parents.ContainsKey(parent))))
+                return true;
+            if (live==0 || live>started || live<rootStarted) return false;
+            pid=parent;
+            started=live;
+        }
         return false;
     }
 
@@ -506,6 +549,7 @@ internal static class WindowPlacementService
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern int GetPackageFamilyName(IntPtr process, ref uint length, StringBuilder? name);
     [DllImport("kernel32.dll")] private static extern bool GetProcessTimes(IntPtr handle, out long created, out long exited, out long kernel, out long user);
+    [DllImport("kernel32.dll")] private static extern bool GetProcessTimes(SafeProcessHandle handle, out long created, out long exited, out long kernel, out long user);
     private delegate bool EnumWindowProc(IntPtr hwnd, IntPtr data);
     private delegate bool EnumMonitorProc(IntPtr monitor, IntPtr hdc, IntPtr rect, IntPtr data);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();

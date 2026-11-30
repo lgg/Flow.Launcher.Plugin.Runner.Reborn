@@ -37,7 +37,7 @@ jobs:
         run: dotnet test RunnerReborn.Tests/RunnerReborn.Tests.csproj --no-build -c Release --collect "XPlat Code Coverage" --settings RunnerReborn.Tests/coverage.runsettings --logger trx --results-directory TestResults
       - name: Summarize actual coverage and test count
         shell: pwsh
-        run: ./scripts/summarize-coverage.ps1 -MinimumExpectedTests 136
+        run: ./scripts/summarize-coverage.ps1 -MinimumExpectedTests 142
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -114,4 +114,24 @@ public class WindowPlacementTests
         Assert.True(WindowPlacementService.MatchesExecutable(@"D:\WindowsApps\WindowsTerminal.exe","terminal-preview","Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe"));
         Assert.False(WindowPlacementService.MatchesExecutable(@"D:\WindowsApps\WindowsTerminal.exe","terminal-preview","Microsoft.WindowsTerminal_8wekyb3d8bbwe"));
     }
+    [Fact] public void DescendantRejectsRecycledIntermediatePid()
+    {
+        var parents=new Dictionary<int,int>{{3,2},{2,1},{1,0}};
+        var starts=new Dictionary<int,long>{{1,100},{2,300},{3,200}};
+        Assert.False(WindowPlacementService.IsVerifiedDescendant(3,200,1,100,parents,new Dictionary<int,long>(),p=>starts.GetValueOrDefault(p)));
+    }
+
+    [Fact] public void DescendantAcceptsKnownExitedIntermediateButNotUnknownOne()
+    {
+        var parents=new Dictionary<int,int>{{3,2}};
+        Assert.True(WindowPlacementService.IsVerifiedDescendant(3,300,1,100,parents,new Dictionary<int,long>{{2,200}},_=>0));
+        Assert.False(WindowPlacementService.IsVerifiedDescendant(3,300,1,100,parents,new Dictionary<int,long>(),_=>0));
+    }
+
+    [Fact] public void DescendantAcceptsExitedRootAndRejectsReusedRoot()
+    {
+        var parents=new Dictionary<int,int>{{3,1}};
+        Assert.True(WindowPlacementService.IsVerifiedDescendant(3,300,1,100,parents,new Dictionary<int,long>(),_=>0));
+        Assert.False(WindowPlacementService.IsVerifiedDescendant(3,300,1,100,parents,new Dictionary<int,long>(),_=>200));
+    }
 }

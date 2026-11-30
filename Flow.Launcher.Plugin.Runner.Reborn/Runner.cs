@@ -74,7 +74,8 @@ public class Runner : IPlugin, ISettingProvider
 
     private async ValueTask<bool> RunCommandAsync(Command command, IEnumerable<string>? terms = null)
     {
-        // Capture the launcher monitor before any await or UAC prompt can hide/move it.
+        // Register invocation order and capture the monitor before any async preparation.
+        using var ticket=PlacementCoordinator.Register();
         try
         {
             WindowPlacementService.Target? target=null;
@@ -82,7 +83,7 @@ public class Runner : IPlugin, ISettingProvider
             catch (Exception ex) { Context.API.LogWarn(nameof(Runner),"Monitor capture failed; launching with system placement: "+ex.Message); }
             string? explorer = string.Equals(ExecutablePathResolver.Normalize(command.WorkingDirectory), "{explorer}", StringComparison.OrdinalIgnoreCase)
                 ? await ExplorerPathsService.GetForemostPathAsync() : null;
-            return await Task.Run(() => RunCommand(command, GetProcessArguments(command, terms, explorer), target));
+            return await Task.Run(() => RunCommand(command, GetProcessArguments(command, terms, explorer), target,ticket));
         }
         catch (FormatException ex)
         {
@@ -97,7 +98,7 @@ public class Runner : IPlugin, ISettingProvider
         }
     }
 
-    private bool RunCommand(Command command, ProcessArguments args, WindowPlacementService.Target? target)
+    private bool RunCommand(Command command, ProcessArguments args, WindowPlacementService.Target? target,PlacementCoordinator.Ticket ticket)
     {
         PlacementCoordinator.Lease? placementLease=null;
         try
@@ -152,7 +153,7 @@ public class Runner : IPlugin, ISettingProvider
                 {
                     var helperStart = LaunchOptions.BuildHelper(helper, target?.Device, args.FileName,
                         arguments, directory, moveExisting, command.HideConsoleWindow,args.BatchValues);
-                    PlacementCoordinator.Supersede(placementKey);
+                    PlacementCoordinator.Supersede(placementKey,ticket);
                     Process.Start(helperStart)?.Dispose();
                     return true;
                 }
@@ -166,10 +167,10 @@ public class Runner : IPlugin, ISettingProvider
             }
             var startInfo = LaunchOptions.Build(args.FileName, arguments, directory,
                 command.RunAsAdministrator, command.HideConsoleWindow,args.BatchValues);
-            if (target != null) placementLease=PlacementCoordinator.Begin(placementKey);
+            if (target != null) placementLease=PlacementCoordinator.Begin(placementKey,ticket);
             else PlacementCoordinator.Supersede(placementKey);
             WindowPlacementService.LaunchSnapshot? snapshot=null;
-            if (target!=null)
+            if (target!=null && placementLease!=null)
             {
                 try { snapshot=WindowPlacementService.BeforeLaunch(target); }
                 catch (Exception ex)

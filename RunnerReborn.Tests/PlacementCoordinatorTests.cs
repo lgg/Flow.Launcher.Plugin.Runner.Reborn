@@ -9,8 +9,10 @@ public class PlacementCoordinatorTests
     [Fact] public void NewLaunchCancelsOldAndPreventsOldMove()
     {
         string key=Guid.NewGuid().ToString();
-        using var first=PlacementCoordinator.Begin(key);
-        using var second=PlacementCoordinator.Begin(key.ToUpperInvariant());
+        using var firstTicket=PlacementCoordinator.Register();
+        using var first=PlacementCoordinator.Begin(key,firstTicket)!;
+        using var secondTicket=PlacementCoordinator.Register();
+        using var second=PlacementCoordinator.Begin(key.ToUpperInvariant(),secondTicket)!;
         Assert.True(first.Token.IsCancellationRequested);
         Assert.False(first.TryRun(()=>throw new InvalidOperationException(),out _));
         Assert.True(second.TryRun(()=>true,out bool moved));
@@ -23,11 +25,44 @@ public class PlacementCoordinatorTests
     [Fact] public void SystemDefaultSupersedesOnlyMatchingApplication()
     {
         string key=Guid.NewGuid().ToString();
-        using var first=PlacementCoordinator.Begin(key);
-        using var other=PlacementCoordinator.Begin(key+"-other");
-        PlacementCoordinator.Supersede(key);
+        using var firstTicket=PlacementCoordinator.Register();
+        using var first=PlacementCoordinator.Begin(key,firstTicket)!;
+        using var otherTicket=PlacementCoordinator.Register();
+        using var other=PlacementCoordinator.Begin(key+"-other",otherTicket)!;
+        using var newer=PlacementCoordinator.Register();
+        Assert.True(PlacementCoordinator.Supersede(key,newer));
         Assert.True(first.Token.IsCancellationRequested);
         Assert.False(other.Token.IsCancellationRequested);
         Assert.True(other.TryRun(()=>true,out _));
+    }
+
+    [Fact] public void SlowOlderPreparationDoesNotCancelNewerRequest()
+    {
+        string key=Guid.NewGuid().ToString();
+        using var older=PlacementCoordinator.Register();
+        using var newer=PlacementCoordinator.Register();
+        using var lease=PlacementCoordinator.Begin(key,newer)!;
+        Assert.Null(PlacementCoordinator.Begin(key,older));
+        Assert.False(PlacementCoordinator.Supersede(key,older));
+        Assert.False(lease.Token.IsCancellationRequested);
+    }
+
+    [Fact] public void CompletedNewerRequestStillSupersedesPendingOlderPreparation()
+    {
+        string key=Guid.NewGuid().ToString();
+        using var older=PlacementCoordinator.Register();
+        using (var newer=PlacementCoordinator.Register())
+        using (var lease=PlacementCoordinator.Begin(key,newer)!) { }
+        Assert.Null(PlacementCoordinator.Begin(key,older));
+        Assert.False(PlacementCoordinator.Supersede(key,older));
+    }
+
+    [Fact] public void CompletedSystemDefaultLaunchStillSupersedesPendingOlderPlacement()
+    {
+        string key=Guid.NewGuid().ToString();
+        using var older=PlacementCoordinator.Register();
+        using (var newer=PlacementCoordinator.Register())
+            Assert.True(PlacementCoordinator.Supersede(key,newer));
+        Assert.Null(PlacementCoordinator.Begin(key,older));
     }
 }
