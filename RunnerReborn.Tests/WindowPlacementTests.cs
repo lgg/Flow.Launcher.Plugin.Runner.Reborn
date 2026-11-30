@@ -249,4 +249,14 @@ public class WindowPlacementTests
     [InlineData(@"\\?\C:\app\file.exe:stream")]
     public void LiteralExtendedDeviceOrStreamNameIsNotCollapsed(string path)
         => Assert.Equal(path,ExecutablePathResolver.ExecutableIdentity(path));
+    [Theory]
+    [InlineData(0,0,true)]
+    [InlineData(0,5,false)]
+    [InlineData(0,1400,false)]
+    [InlineData(0x00040000,0,true)]
+    [InlineData(0x00000080,0,false)]
+    [InlineData(0x08000000,0,false)]
+    [InlineData(0x08000080,0,false)]
+    public void UnknownOrExcludedExtendedStylesDoNotAuthorizeMovement(int style,int error,bool allowed)
+        => Assert.Equal(allowed,WindowPlacementService.AllowsExtendedWindowStyle(style,error));
 }

@@ -322,10 +322,18 @@ internal static class WindowPlacementService
         finally { CloseHandle(handle); }
     }
 
+    // GetWindowLongW returns zero both for a valid empty extended style
+    // and for failure. With SetLastError=true, .NET clears and captures the
+    // native error for this call. Unknown style must not authorize movement.
+    internal static bool AllowsExtendedWindowStyle(int style,int error) =>
+        (style!=0 || error==0) && (style&0x08000080)==0; // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+
     internal static bool IsMovableWindow(IntPtr hwnd)
     {
-        if (hwnd==IntPtr.Zero || !IsWindowVisible(hwnd) || GetWindow(hwnd,GwOwner)!=IntPtr.Zero ||
-            (GetWindowLong(hwnd,-20)&0x08000080)!=0 || !GetWindowRect(hwnd,out var rect) ||
+        if (hwnd==IntPtr.Zero || !IsWindowVisible(hwnd) || GetWindow(hwnd,GwOwner)!=IntPtr.Zero) return false;
+        int style=GetWindowLong(hwnd,-20); // GWL_EXSTYLE
+        int error=Marshal.GetLastPInvokeError();
+        if (!AllowsExtendedWindowStyle(style,error) || !GetWindowRect(hwnd,out var rect) ||
             rect.Right<=rect.Left || rect.Bottom<=rect.Top) return false;
         return DwmGetWindowAttribute(hwnd,14,out int cloaked,sizeof(int))!=0 || cloaked==0;
     }
@@ -337,8 +345,7 @@ internal static class WindowPlacementService
         bool complete=EnumWindows((hwnd,_) =>
         {
             if (!includeHidden && !IsMovableWindow(hwnd)) return true;
-            GetWindowThreadProcessId(hwnd,out uint pid);
-            if (pid==0) return true;
+            if (GetWindowThreadProcessId(hwnd,out uint pid)==0 || pid==0) return true;
             try
             {
                 if (!identities.TryGetValue(pid,out var identity))
@@ -436,8 +443,8 @@ internal static class WindowPlacementService
     private static bool StillSameWindow(Window candidate)
     {
         if (!IsMovableWindow(candidate.Handle)) return false;
-        GetWindowThreadProcessId(candidate.Handle,out var pid);
-        if (pid!=candidate.Pid || ReadCreationTime((int)pid)!=candidate.Started) return false;
+        if (GetWindowThreadProcessId(candidate.Handle,out var pid)==0 ||
+            pid!=candidate.Pid || ReadCreationTime((int)pid)!=candidate.Started) return false;
         if (candidate.ClassName==null) return true;
         var name=new StringBuilder(256);
         return GetClassName(candidate.Handle,name,name.Capacity)>0 &&
@@ -629,7 +636,7 @@ internal static class WindowPlacementService
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(IntPtr hwnd, int index);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW", ExactSpelling = true, SetLastError = true)] private static extern int GetWindowLong(IntPtr hwnd, int index);
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
     [DllImport("user32.dll")] private static extern bool GetWindowPlacement(IntPtr hwnd, ref Placement placement);
