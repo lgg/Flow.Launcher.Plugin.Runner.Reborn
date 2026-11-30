@@ -27,14 +27,23 @@ jobs:
             9.0.x
             10.0.x
       - name: Restore
-        run: |
-          dotnet restore Flow.Launcher.Plugin.Runner.Reborn.sln
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet restore RunnerReborn.PlacementHelper/RunnerReborn.PlacementHelper.csproj -r win-x64 -p:SelfContained=true
+        run: dotnet restore Flow.Launcher.Plugin.Runner.Reborn.sln
       - name: Build
         run: dotnet build Flow.Launcher.Plugin.Runner.Reborn.sln --no-restore -c Release
+      - name: Restore and build the exact release helper
+        shell: pwsh
+        run: |
+          dotnet restore RunnerReborn.PlacementHelper/RunnerReborn.PlacementHelper.csproj -r win-x64 -p:SelfContained=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build RunnerReborn.PlacementHelper/RunnerReborn.PlacementHelper.csproj -c Release -r win-x64 --self-contained true --no-restore
+      - name: Record build and test-copy provenance
+        shell: pwsh
+        run: ./scripts/build-provenance.ps1
       - name: Test and coverage
         run: dotnet test RunnerReborn.Tests/RunnerReborn.Tests.csproj --no-build -c Release --collect "XPlat Code Coverage" --settings RunnerReborn.Tests/coverage.runsettings --logger trx --results-directory TestResults
+      - name: Verify that the tested outputs were not replaced
+        shell: pwsh
+        run: ./scripts/build-provenance.ps1 -Verify
       - name: Summarize actual coverage and test count
         shell: pwsh
         run: ./scripts/summarize-coverage.ps1 -MinimumExpectedTests 148

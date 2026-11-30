@@ -7,13 +7,15 @@ try {
     if (Test-Path -LiteralPath $package) { Remove-Item -LiteralPath $package -Recurse -Force }
     if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 
-    # Publish exactly the main plugin assembly built and used by the preceding tests.
-    $builtDll = Join-Path $root 'Output/Release/Flow.Launcher.Plugin.Runner.Reborn/Flow.Launcher.Plugin.Runner.Reborn.dll'
-    if (!(Test-Path -LiteralPath $builtDll)) { throw 'Validated Release build is missing' }
-    $builtHash = (Get-FileHash -LiteralPath $builtDll -Algorithm SHA256).Hash
+    # Match the pre-test build record, not a hash freshly taken after tests.
+    & (Join-Path $PSScriptRoot 'build-provenance.ps1') -Verify
+    $provenance = Get-Content -LiteralPath (Join-Path $root 'TestResults/build-provenance.json') -Raw | ConvertFrom-Json
+    $coverage = Get-Content -LiteralPath (Join-Path $root 'TestResults/coverage-summary.json') -Raw | ConvertFrom-Json
+    if ($coverage.executedTests -lt 148 -or $coverage.passedTests -ne $coverage.executedTests -or $coverage.failedTests -ne 0) { throw 'Validated test summary is missing or incomplete' }
+    $builtHash = $provenance.pluginDllSha256
     dotnet publish Flow.Launcher.Plugin.Runner.Reborn/Flow.Launcher.Plugin.Runner.Reborn.csproj -c Release --no-build --no-restore --self-contained false -o $package
     if ($LASTEXITCODE -ne 0) { throw 'Plugin publish failed' }
-    dotnet publish RunnerReborn.PlacementHelper/RunnerReborn.PlacementHelper.csproj -c Release -r win-x64 --no-restore --self-contained true -p:PublishSingleFile=false -o (Join-Path $package 'PlacementHelper')
+    dotnet publish RunnerReborn.PlacementHelper/RunnerReborn.PlacementHelper.csproj -c Release -r win-x64 --no-build --no-restore --self-contained true -p:PublishSingleFile=false -o (Join-Path $package 'PlacementHelper')
     if ($LASTEXITCODE -ne 0) { throw 'Elevated placement helper publish failed' }
 
     Copy-Item License.txt, README.md, CHANGELOG.md -Destination $package
@@ -27,6 +29,10 @@ try {
     if (Test-Path (Join-Path $package 'Flow.Launcher.Plugin.dll')) { throw 'Host SDK must not be bundled in plugin root' }
     $packedDll = Join-Path $package $manifest.ExecuteFileName
     if ((Get-FileHash -LiteralPath $packedDll -Algorithm SHA256).Hash -ne $builtHash) { throw 'Packaged DLL differs from validated Release build' }
+    $packedHelper = Join-Path $package 'PlacementHelper/RunnerReborn.PlacementHelper.dll'
+    $packedHelperExe = Join-Path $package 'PlacementHelper/RunnerReborn.PlacementHelper.exe'
+    if ((Get-FileHash -LiteralPath $packedHelper -Algorithm SHA256).Hash -ne $provenance.helperDllSha256 -or
+        (Get-FileHash -LiteralPath $packedHelperExe -Algorithm SHA256).Hash -ne $provenance.helperExeSha256) { throw 'Packaged helper differs from the recorded Release build' }
     $store = Get-Content docs/plugin-store-manifest.json -Raw | ConvertFrom-Json
     foreach ($field in @('ID','Name','Description','Author','Version','Language','Website','MinimumAppVersion')) {
         if ($store.$field -cne $manifest.$field) { throw "Store manifest mismatch: $field" }
@@ -57,6 +63,8 @@ try {
         commit = (git rev-parse HEAD).Trim()
         sha256 = $hash
         pluginDllSha256 = $builtHash
+        helperDllSha256 = $provenance.helperDllSha256
+        helperExeSha256 = $provenance.helperExeSha256
         runId = $env:GITHUB_RUN_ID
         runAttempt = $env:GITHUB_RUN_ATTEMPT
     }

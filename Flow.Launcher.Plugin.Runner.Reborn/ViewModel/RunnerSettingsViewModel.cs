@@ -270,6 +270,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
                 cmd.AcceptChanges();
 
         HasUnsavedChanges = false;
+        _context!.API.ReQuery();
 
         int unresolved = replacement.Count(c => ExecutablePathResolver.Resolve(c.Path,c.WorkingDirectory,allowRemote:false)==null);
         int missingIcons = replacement.Count(c => c.IconMode == CommandIconMode.Custom && CommandIconService.ResolveCustom(c.CustomIconPath) == null);
