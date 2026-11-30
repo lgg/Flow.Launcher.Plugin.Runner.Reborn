@@ -23,6 +23,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     private string _searchText = string.Empty;
     private CommandViewModel? _selectedCommand;
     public IReadOnlyList<DisplayChoice> Displays => WindowPlacementService.Displays();
+    public void RefreshDisplays() => OnPropertyChanged(nameof(Displays));
 
     public RunnerSettingsViewModel(PluginInitContext context)
     {
@@ -119,16 +120,21 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     public void LoadCommands()
     {
         Commands = new ObservableCollection<CommandViewModel>(
-            Runner.Settings.Commands.Select(c => new CommandViewModel(c)));
+            Runner.Settings.Commands.Where(c => c != null).Select(c => new CommandViewModel(c)));
 
         SelectedCommand = null;
+        RefreshDisplays();
         HasUnsavedChanges = false;
     }
 
     private void Commands_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         HasUnsavedChanges = true;
-
+        if (e.Action == NotifyCollectionChangedAction.Move)
+        {
+            OnPropertyChanged(nameof(FilteredCommands));
+            return;
+        }
         // Subscribe to new items
         if (e.NewItems != null)
             foreach (CommandViewModel cmd in e.NewItems)
@@ -138,6 +144,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         if (e.OldItems != null)
             foreach (CommandViewModel cmd in e.OldItems)
                 cmd.PropertyChanged -= Command_PropertyChanged;
+        OnPropertyChanged(nameof(FilteredCommands));
     }
 
     private void Command_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -158,6 +165,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
     public void Add()
     {
+        SearchText = "";
         var cmd = new CommandViewModel(new Command());
         Commands!.Add(cmd);
         SelectedCommand = cmd;
@@ -166,10 +174,38 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
     public void SaveChanges()
     {
-        Runner.Settings.Commands.Clear();
-        foreach (var cmd in Commands!.Select(c => c.GetCommand())) Runner.Settings.Commands.Add(cmd);
-
-        _context!.API.SaveSettingJsonStorage<Settings>();
+        if (Commands == null) return;
+        if (Commands.Any(c => string.IsNullOrWhiteSpace(c.Shortcut) ||
+            c.Shortcut.Any(char.IsWhiteSpace) || c.Shortcut.Contains('"') ||
+            !ExecutablePathResolver.CanResolve(c.Path)))
+        {
+            _context!.API.ShowMsg("Invalid command", "Each command needs a single-word shortcut and a valid path or URL.");
+            return;
+        }
+        foreach (var cmd in Commands)
+        {
+            try { CommandArguments.Format(cmd.ArgumentsFormat, Array.Empty<string>()); }
+            catch (FormatException ex)
+            {
+                _context!.API.ShowMsg("Invalid arguments for " + cmd.Shortcut, ex.Message);
+                return;
+            }
+            if (cmd.IconMode == CommandIconMode.Custom && CommandIconService.ResolveCustom(cmd.CustomIconPath) == null)
+            {
+                _context!.API.ShowMsg("Invalid icon for " + cmd.Shortcut, "Choose an existing PNG, ICO or EXE file.");
+                return;
+            }
+        }
+        var prior = Runner.Settings.Commands;
+        var replacement = new ObservableCollection<Command>(Commands.Select(c => c.GetCommand()));
+        Runner.Settings.Commands = replacement;
+        try { _context!.API.SaveSettingJsonStorage<Settings>(); }
+        catch (Exception ex)
+        {
+            Runner.Settings.Commands = prior;
+            _context!.API.ShowMsg("Could not save settings", ex.Message);
+            return;
+        }
 
         // Reset dirty flags
         if (Commands != null)
@@ -194,15 +230,14 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             oldIndex >= Commands.Count || newIndex >= Commands.Count || oldIndex == newIndex)
             return;
 
-        var item = Commands[oldIndex];
-        Commands.RemoveAt(oldIndex);
-        Commands.Insert(newIndex, item);
+        Commands.Move(oldIndex, newIndex);
         HasUnsavedChanges = true;
     }
 
     public int ImportCommands(string path)
     {
         if (Commands == null) return 0;
+        if (new FileInfo(path).Length > 8 * 1024 * 1024) throw new InvalidDataException("Settings file is too large.");
         var json = File.ReadAllText(path);
         var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
         using var document = JsonDocument.Parse(json);

@@ -368,13 +368,15 @@
 
                 <GroupBox Header="Window Placement" Style="{StaticResource FluentGroupBox}">
                     <StackPanel>
-                        <ComboBox ItemsSource="{Binding SelectedCommand.PlacementModes}" SelectedItem="{Binding SelectedCommand.WindowPlacement}" />
-                        <ComboBox Margin="0,8,0,0" ItemsSource="{Binding Displays}" DisplayMemberPath="Label" SelectedValuePath="Id"
-                            SelectedValue="{Binding SelectedCommand.MonitorDevice}" IsEnabled="{Binding SelectedCommand.CanPickMonitor}" />
+                        <ComboBox ItemsSource="{Binding SelectedCommand.PlacementModes}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SelectedCommand.WindowPlacement}" />
+                        <DockPanel Margin="0,8,0,0" IsEnabled="{Binding SelectedCommand.CanPickMonitor}">
+                            <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Refresh" Click="RefreshDisplays_Click" Style="{StaticResource FluentSecondaryButton}" />
+                            <ComboBox ItemsSource="{Binding Displays}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedCommand.MonitorDevice}" />
+                        </DockPanel>
                         <CheckBox Margin="0,8,0,0" Content="Move existing window if already running" IsChecked="{Binding SelectedCommand.MoveExistingWindow}"
                             IsEnabled="{Binding SelectedCommand.CanMoveExisting}" Style="{StaticResource FluentCheckBox}" />
                         <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Color04B}"
-                            Text="SystemDefault: Windows decides. FlowLauncher: same monitor as the launcher. MouseCursor: cursor monitor. PrimaryMonitor: main display. SpecificMonitor: selected display. Some elevated or brokered windows may refuse movement." />
+                            Text="Choose where to open the application window. If a display is unavailable, the primary display is used. Some brokered or protected windows may refuse movement." />
                     </StackPanel>
                 </GroupBox>
                 <GroupBox Header="Command Icon" Style="{StaticResource FluentGroupBox}">

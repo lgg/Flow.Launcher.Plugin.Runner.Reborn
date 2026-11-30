@@ -78,6 +78,8 @@ public partial class RunnerSettings
         _viewModel.SaveChanges();
     }
 
+    private void RefreshDisplays_Click(object sender, RoutedEventArgs e) => _viewModel.RefreshDisplays();
+
     private void BrowseIcon_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Filter = "Icons and executables|*.png;*.ico;*.exe" };
@@ -146,7 +148,7 @@ public partial class RunnerSettings
         var oldIndex = _viewModel.Commands.IndexOf(droppedData);
         var newIndex = _viewModel.Commands.IndexOf(targetData);
 
-        if (oldIndex != newIndex) _viewModel.MoveCommand(oldIndex, newIndex);
+        if (oldIndex != newIndex) { _viewModel.MoveCommand(oldIndex, newIndex); _viewModel.SelectedCommand = droppedData; }
     }
 
     private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject

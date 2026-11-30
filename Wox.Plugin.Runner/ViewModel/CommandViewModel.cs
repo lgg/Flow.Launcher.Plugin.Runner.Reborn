@@ -33,17 +33,17 @@ public sealed class CommandViewModel : INotifyPropertyChanged
     public CommandViewModel(Command command)
     {
         Command = command;
-        _description = command.Description;
-        _shortcut = command.Shortcut;
-        _path = command.Path;
-        _workingDirectory = command.WorkingDirectory;
-        _argumentsFormat = command.ArgumentsFormat;
+        _description = command.Description ?? "";
+        _shortcut = command.Shortcut ?? "";
+        _path = command.Path ?? "";
+        _workingDirectory = command.WorkingDirectory ?? "";
+        _argumentsFormat = command.ArgumentsFormat ?? "";
         _runAsAdministrator = command.RunAsAdministrator;
         _hideConsoleWindow = command.HideConsoleWindow;
-        _windowPlacement = command.WindowPlacement;
+        _windowPlacement = Enum.IsDefined(command.WindowPlacement) ? command.WindowPlacement : PlacementMode.SystemDefault;
         _monitorDevice = command.MonitorDevice ?? "";
         _moveExistingWindow = command.MoveExistingWindow;
-        _iconMode = command.IconMode;
+        _iconMode = Enum.IsDefined(command.IconMode) ? command.IconMode : CommandIconMode.Automatic;
         _customIconPath = command.CustomIconPath ?? "";
     }
 
@@ -100,7 +100,7 @@ public sealed class CommandViewModel : INotifyPropertyChanged
     public string MonitorDevice
     {
         get => _monitorDevice;
-        set => SetField(ref _monitorDevice, value);
+        set { if (value != null) SetField(ref _monitorDevice, value); }
     }
 
     public bool MoveExistingWindow
@@ -121,7 +121,15 @@ public sealed class CommandViewModel : INotifyPropertyChanged
         set => SetField(ref _customIconPath, value);
     }
 
-    public PlacementMode[] PlacementModes => Enum.GetValues<PlacementMode>();
+    public sealed record PlacementChoice(PlacementMode Value, string Label);
+    public PlacementChoice[] PlacementModes { get; } = new PlacementChoice[]
+    {
+        new(PlacementMode.SystemDefault, "System default"),
+        new(PlacementMode.FlowLauncher, "Same monitor as Flow Launcher"),
+        new(PlacementMode.MouseCursor, "Monitor with mouse cursor"),
+        new(PlacementMode.PrimaryMonitor, "Primary monitor"),
+        new(PlacementMode.SpecificMonitor, "Specific monitor")
+    };
     public CommandIconMode[] IconModes => Enum.GetValues<CommandIconMode>();
     public bool CanMoveExisting => WindowPlacement != PlacementMode.SystemDefault;
     public bool CanPickMonitor => WindowPlacement == PlacementMode.SpecificMonitor;

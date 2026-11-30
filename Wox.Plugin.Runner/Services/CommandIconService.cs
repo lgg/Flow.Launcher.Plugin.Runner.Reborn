@@ -26,11 +26,16 @@ internal static class CommandIconService
 
     public static string? ResolveCustom(string? configured)
     {
+        try
+        {
         var path = ExecutablePathResolver.Normalize(configured);
         if (string.IsNullOrEmpty(path)) return null;
-        if (!Path.IsPathRooted(path)) path = Path.Combine(AppContext.BaseDirectory, path);
+        if (!Path.IsPathRooted(path)) path = Path.Combine(Path.GetDirectoryName(typeof(CommandIconService).Assembly.Location)!, path);
         var ext = Path.GetExtension(path).ToLowerInvariant();
         return (ext == ".png" || ext == ".ico" || ext == ".exe") && File.Exists(path) ? path : null;
+        }
+        catch (ArgumentException) { return null; }
+        catch (NotSupportedException) { return null; }
     }
 
     public static ImageSource? Preview(Command command)

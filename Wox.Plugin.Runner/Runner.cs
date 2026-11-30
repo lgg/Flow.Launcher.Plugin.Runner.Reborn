@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Controls;
 using Flow.Launcher.Plugin;
 using Wox.Plugin.Runner.Infrastructure;
@@ -22,6 +23,7 @@ public class Runner : IPlugin, ISettingProvider
     {
         Context = context;
         Settings = context.API.LoadSettingJsonStorage<Settings>();
+        Settings.Commands ??= new System.Collections.ObjectModel.ObservableCollection<Command>();
         _viewModel = new RunnerSettingsViewModel(Context);
     }
 
@@ -36,15 +38,15 @@ public class Runner : IPlugin, ISettingProvider
         // shows all possible plugin commands
         if (splittedSearch.Length == 0)
         {
-            results = Settings.Commands
+            results = Settings.Commands.Where(c => c != null)
                 .Select(c =>
                     new Result
                     {
                         Score = 50,
-                        Title = c.Description,
+                        Title = string.IsNullOrWhiteSpace(c.Description) ? c.Shortcut : c.Description,
                         SubTitle = $"[{c.Shortcut}] {GetPathPreview(c.Path)}",
                         AutoCompleteText = GetAutoCompleteText(query.ActionKeyword, c.Shortcut, !string.IsNullOrEmpty(c.ArgumentsFormat)),
-                        Action = _ => RunCommand(c),
+                        AsyncAction = _ => RunCommandAsync(c),
                         IcoPath = CommandIconService.Resolve(c)
                     })
                 .ToList();
@@ -63,7 +65,7 @@ public class Runner : IPlugin, ISettingProvider
             //
             // for example if the user types `pt hello there`, then a {0} and {1} version will have the lowest ranking
             // while the version with {2} will have the highest, followed by {3}, {4}...{*}.
-            results = Settings.Commands.Where(c => string.Equals(c.Shortcut, shortcut, StringComparison.OrdinalIgnoreCase))
+            results = Settings.Commands.Where(c => c != null && string.Equals(c.Shortcut, shortcut, StringComparison.OrdinalIgnoreCase))
                 .Select(c => new Result
                 {
                     Score = 50 + (terms.Length <= c.TermsCount ? terms.Length - c.TermsCount : -50),
@@ -74,7 +76,7 @@ public class Runner : IPlugin, ISettingProvider
                         ? $"[{c.Shortcut}] Run with arguments: {string.Join(" ", terms)}"
                         : $"[{c.Shortcut}] {GetPathPreview(c.Path)}",
                     AutoCompleteText = GetAutoCompleteText(query.ActionKeyword, c.Shortcut, !string.IsNullOrEmpty(c.ArgumentsFormat)),
-                    Action = _ => RunCommand(c, terms),
+                    AsyncAction = _ => RunCommandAsync(c, terms),
                     IcoPath = CommandIconService.Resolve(c)
                 })
                 .ToList();
@@ -93,13 +95,13 @@ public class Runner : IPlugin, ISettingProvider
 
     private List<Result> FuzzySearchCommand(string shortcut, string[] terms, string actionKeyword)
     {
-        return Settings.Commands.Select(c => new Result
+        return Settings.Commands.Where(c => c != null && !string.IsNullOrWhiteSpace(c.Shortcut)).Select(c => new Result
             {
                 Score = Context.API.FuzzySearch(shortcut, c.Shortcut).Score,
-                Title = c.Description,
+                Title = string.IsNullOrWhiteSpace(c.Description) ? c.Shortcut : c.Description,
                 SubTitle = $"[{c.Shortcut}] {GetPathPreview(c.Path)}",
                 AutoCompleteText = GetAutoCompleteText(actionKeyword, c.Shortcut, !string.IsNullOrEmpty(c.ArgumentsFormat)),
-                Action = _ => RunCommand(c, terms),
+                AsyncAction = _ => RunCommandAsync(c, terms),
                 IcoPath = CommandIconService.Resolve(c)
             }).Where(r => r.Score > 0)
             .ToList();
@@ -124,11 +126,32 @@ public class Runner : IPlugin, ISettingProvider
         return path.Substring(0, partLength) + "..." + path.Substring(path.Length - partLength);
     }
 
-    private bool RunCommand(Command command, IEnumerable<string>? terms = null)
+    private async ValueTask<bool> RunCommandAsync(Command command, IEnumerable<string>? terms = null)
+    {
+        // Capture the launcher monitor before any await or UAC prompt can hide/move it.
+        try
+        {
+            var target = WindowPlacementService.Capture(command);
+            var args = GetProcessArguments(command, terms);
+            return await Task.Run(() => RunCommand(command, args, target));
+        }
+        catch (FormatException ex)
+        {
+            Context.API.ShowMsg("Error: Invalid Arguments Format", ex.Message);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            Context.API.LogException(nameof(Runner), "Could not prepare command", ex);
+            Context.API.ShowMsg("Error: Cannot Prepare Command", ex.Message);
+            return false;
+        }
+    }
+
+    private bool RunCommand(Command command, ProcessArguments args, WindowPlacementService.Target? target)
     {
         try
         {
-            var args = GetProcessArguments(command, terms);
             
             // Validate that the file exists
             if (string.IsNullOrEmpty(args.FileName))
@@ -173,12 +196,11 @@ public class Runner : IPlugin, ISettingProvider
                 Context.API.LogWarn(nameof(Runner), $"Working directory not found: {args.WorkingDirectory}");
             }
 
-            var extension = Path.GetExtension(args.FileName);
+            var extension = ExecutablePathResolver.IsUrl(args.FileName) ? "" : Path.GetExtension(args.FileName);
             if (command.HideConsoleWindow && (extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase)
                 || extension.Equals(".bat", StringComparison.OrdinalIgnoreCase)))
                 startInfo.WindowStyle = ProcessWindowStyle.Hidden;
 
-            var target = WindowPlacementService.Capture(command);
             var snapshot = target == null ? null : WindowPlacementService.BeforeLaunch(target);
             var launched = Process.Start(startInfo);
             if (snapshot != null)

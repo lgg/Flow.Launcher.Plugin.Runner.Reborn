@@ -28,7 +28,9 @@ internal static class ExecutablePathResolver
         if (IsUrl(candidate)) return candidate;
         if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri) && uri.IsFile && candidate.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
             candidate = uri.LocalPath;
-        if (File.Exists(candidate)) return Path.GetFullPath(candidate);
+        // Never resolve an unqualified executable from the plugin host's mutable working directory.
+        if ((Path.IsPathFullyQualified(candidate) || !string.IsNullOrEmpty(Path.GetDirectoryName(candidate))) && File.Exists(candidate))
+            return Path.GetFullPath(candidate);
         if (Path.IsPathRooted(candidate) || !string.IsNullOrEmpty(Path.GetDirectoryName(candidate))) return null;
         var extensions = Path.HasExtension(candidate) ? Array.Empty<string>() :
             (Environment.GetEnvironmentVariable("PATHEXT") ?? string.Join(";", DefaultExtensions))
@@ -53,6 +55,7 @@ internal static class ExecutablePathResolver
 
     private static IEnumerable<string> SearchDirectories() =>
         new[] { Environment.SystemDirectory, Environment.GetFolderPath(Environment.SpecialFolder.Windows) }
+            .Concat(new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps") })
             .Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
             .Select(Normalize).Where(Path.IsPathFullyQualified).Distinct(StringComparer.OrdinalIgnoreCase);
 
