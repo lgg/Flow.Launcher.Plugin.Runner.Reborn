@@ -1,0 +1,53 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
+
+internal static class BatchEnvironment
+{
+    internal const string ArgumentPrefix="RUNNER_REBORN_ARG_";
+    internal const string FileVariable="RUNNER_REBORN_BATCH_FILE";
+    internal const int MaximumCmdLength=8191;
+
+    internal static void Validate(IReadOnlyDictionary<string,string>? values)
+    {
+        if (values==null) return;
+        if (values.Count>1025) throw new FormatException("Too many batch arguments.");
+        long total=0;
+        var keys=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pair in values)
+        {
+            if (!pair.Key.StartsWith(ArgumentPrefix,StringComparison.Ordinal) ||
+                !int.TryParse(pair.Key.AsSpan(ArgumentPrefix.Length),NumberStyles.None,CultureInfo.InvariantCulture,out int index) ||
+                index<0 || index>=1025 || !keys.Add(pair.Key) ||
+                pair.Value==null || pair.Value.IndexOfAny(new[]{'"','\r','\n','\0'})>=0)
+                throw new FormatException("Invalid batch argument environment.");
+            total+=pair.Key.Length+pair.Value.Length+2L;
+            if (total>32767) throw new FormatException("Batch argument environment is too large.");
+        }
+    }
+
+    internal static void ValidateCommandLength(string executable,string arguments,IReadOnlyDictionary<string,string>? values)
+    {
+        // Count only the known argument substitutions, not recursive shell expansions.
+        // Leave static user-defined environment expansions to cmd.exe itself.
+        long expanded=arguments.Length+executable.Length+32L;
+        if (values!=null)
+        {
+            foreach (var pair in values)
+            {
+                var token="%"+pair.Key+"%";
+                int index=0;
+                while ((index=arguments.IndexOf(token,index,StringComparison.Ordinal))>=0)
+                {
+                    expanded+=pair.Value.Length-token.Length;
+                    index+=token.Length;
+                }
+            }
+        }
+        if (expanded>MaximumCmdLength || arguments.Length+64L>MaximumCmdLength)
+            throw new FormatException("Batch command exceeds the cmd.exe command-line limit.");
+    }
+}

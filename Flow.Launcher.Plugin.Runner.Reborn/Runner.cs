@@ -139,7 +139,7 @@ public class Runner : IPlugin, ISettingProvider
             // An explicit new Terminal window must never relocate an existing terminal window.
             bool moveExisting = command.MoveExistingWindow &&
                 !(WindowPlacementService.IsTerminalAlias(args.FileName) && TerminalArguments.RequestsNewWindow(args.Arguments));
-            if (command.RunAsAdministrator && (target != null || hiddenBatch) && !ExecutablePathResolver.IsUrl(args.FileName))
+            if (command.RunAsAdministrator && (target != null || hiddenBatch || args.BatchValues is {Count:>0}) && !ExecutablePathResolver.IsUrl(args.FileName))
             {
                 // One explicit UAC prompt; the helper launches only the configured target.
                 var helper = Path.Combine(Path.GetDirectoryName(typeof(Runner).Assembly.Location)!,
@@ -147,16 +147,21 @@ public class Runner : IPlugin, ISettingProvider
                 if (File.Exists(helper))
                 {
                     var helperStart = LaunchOptions.BuildHelper(helper, target?.Device, args.FileName,
-                        arguments, directory, moveExisting, command.HideConsoleWindow);
+                        arguments, directory, moveExisting, command.HideConsoleWindow,args.BatchValues);
                     PlacementCoordinator.Supersede(placementKey);
                     Process.Start(helperStart)?.Dispose();
                     return true;
+                }
+                if (args.BatchValues is {Count:>0})
+                {
+                    Context.API.ShowMsg("Cannot launch elevated batch command","The placement helper is missing. Reinstall Reborn to safely pass batch arguments.");
+                    return false;
                 }
                 Context.API.LogWarn(nameof(Runner), "Elevated placement helper missing; using direct elevated launch.");
                 Context.API.ShowMsg("Plugin Runner Reborn", "Elevated helper missing. The application will launch normally; placement or hidden-console behavior may be unavailable.");
             }
             var startInfo = LaunchOptions.Build(args.FileName, arguments, directory,
-                command.RunAsAdministrator, command.HideConsoleWindow);
+                command.RunAsAdministrator, command.HideConsoleWindow,args.BatchValues);
             if (target != null) placementLease=PlacementCoordinator.Begin(placementKey);
             else PlacementCoordinator.Supersede(placementKey);
             var snapshot = target == null ? null : WindowPlacementService.BeforeLaunch(target);
@@ -234,11 +239,13 @@ public class Runner : IPlugin, ISettingProvider
             ? explorer : c.WorkingDirectory;
         var resolved = ExecutablePathResolver.Resolve(c.Path, configuredDirectory);
         var executable = resolved ?? ExecutablePathResolver.Normalize(c.Path);
+        var batch=resolved!=null && LaunchOptions.IsBatch(resolved) ? CommandArguments.FormatBatch(c.ArgumentsFormat,terms) : null;
         return new ProcessArguments
         {
             FileName = executable,
             IsResolved = resolved != null,
-            Arguments = CommandArguments.Format(c.ArgumentsFormat, terms),
+            Arguments = batch?.Arguments ?? CommandArguments.Format(c.ArgumentsFormat,terms),
+            BatchValues = batch?.Environment,
             WorkingDirectory = ExecutablePathResolver.WorkingDirectory(c.WorkingDirectory, executable,
                 () => explorer)
         };
@@ -249,6 +256,7 @@ public class Runner : IPlugin, ISettingProvider
         public string FileName { get; init; } = "";
         public bool IsResolved { get; init; }
         public string Arguments { get; init; } = "";
+        public IReadOnlyDictionary<string,string>? BatchValues { get; init; }
         public string? WorkingDirectory { get; init; }
     }
 }

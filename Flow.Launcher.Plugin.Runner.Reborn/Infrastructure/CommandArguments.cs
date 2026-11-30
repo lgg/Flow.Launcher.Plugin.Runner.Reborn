@@ -89,14 +89,40 @@ internal static class CommandArguments
 
     public static int Rank(string? template, int termCount)
     {
-        if (HasWildcard(template)) return 10;
-        var count = Count(template);
+        int count;
+        try
+        {
+            var parsed=Expand(template ?? "",Array.Empty<string>());
+            if (parsed.Wildcard) return 10;
+            count=parsed.Count;
+        }
+        catch (FormatException) { return 1; }
         if (count == termCount) return 50;
         if (termCount > count) return 1;
         return Math.Max(11, 50 - (count - termCount));
     }
 
-    private static (string Text, int Count, bool Wildcard) Expand(string template, string[] terms)
+    internal sealed record BatchExpansion(string Arguments,Dictionary<string,string> Environment);
+
+    internal static BatchExpansion FormatBatch(string? template,IEnumerable<string>? terms)
+    {
+        var environment=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        var expanded=Expand(template ?? "",terms?.ToArray() ?? Array.Empty<string>(),(value,quoted)=>
+        {
+            if (value.IndexOfAny(new[]{'"','\r','\n','\0'})>=0)
+                throw new FormatException("Batch-file arguments cannot safely contain embedded quotes or line breaks. Use a direct executable or a script designed for that input.");
+            var key=BatchEnvironment.ArgumentPrefix+environment.Count.ToString(CultureInfo.InvariantCulture);
+            environment.Add(key,value);
+            bool wrap=!quoted && (value.Length==0 || value.Any(char.IsWhiteSpace) ||
+                value.IndexOfAny(new[]{'&','|','<','>','^','(',')','%','!'})>=0);
+            var reference="%"+key+"%";
+            return wrap ? "\""+reference+"\"" : reference;
+        });
+        BatchEnvironment.Validate(environment);
+        return new(expanded.Text,environment);
+    }
+
+    private static (string Text, int Count, bool Wildcard) Expand(string template, string[] terms,Func<string,bool,string>? batchValue=null)
     {
         if (template.Length > MaximumCommandLineLength || terms.Any(t => t.Length > MaximumCommandLineLength))
             throw new FormatException("Command line exceeds the Windows length limit.");
@@ -119,8 +145,8 @@ internal static class CommandArguments
             if (ch == '\\') { rawSlashes++; output.Append(ch); return; }
             if (ch == '"')
             {
-                output.Append('\\',valueSlashes);
-                if (rawSlashes % 2 == 0) quoted = !quoted;
+                if (batchValue==null) output.Append('\\',valueSlashes);
+                if (batchValue!=null || rawSlashes % 2 == 0) quoted = !quoted;
             }
             output.Append(ch);
             rawSlashes = valueSlashes = 0;
@@ -128,6 +154,13 @@ internal static class CommandArguments
 
         void Value(string value)
         {
+            if (batchValue!=null)
+            {
+                output.Append(batchValue(value,quoted));
+                rawSlashes=valueSlashes=0;
+                CheckLength();
+                return;
+            }
             // The template's slash run before a nonempty placeholder is literal,
             // not an escape of a quote introduced by the placeholder.
             if (value.Length != 0)

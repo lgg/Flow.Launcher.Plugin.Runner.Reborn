@@ -17,7 +17,7 @@ internal static class Program
             var request = HelperLaunchRequest.Parse(args);
 
             var start = LaunchOptions.Build(request.Executable,request.Arguments,Directory.Exists(request.WorkingDirectory) ? request.WorkingDirectory : null,
-                elevate: false,hideConsole: request.HideConsole);
+                elevate: false,hideConsole: request.HideConsole,batchEnvironment: request.BatchValues);
             if (string.IsNullOrEmpty(request.Monitor))
             {
                 Process.Start(start)?.Dispose();

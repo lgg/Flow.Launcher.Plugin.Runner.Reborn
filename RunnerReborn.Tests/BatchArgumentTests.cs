@@ -1,0 +1,50 @@
+using System;
+using System.Linq;
+using Xunit;
+using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
+
+namespace RunnerReborn.Tests;
+
+public class BatchArgumentTests
+{
+    [Fact] public void MetacharactersAndPercentEncodingArePassedThroughEnvironment()
+    {
+        var expansion=CommandArguments.FormatBatch("{0} {1}",new[]{"a&b","https://example.com/a%20b"});
+        Assert.Equal(2,expansion.Environment.Count);
+        Assert.Equal("a&b",expansion.Environment["RUNNER_REBORN_ARG_0"]);
+        Assert.Equal("https://example.com/a%20b",expansion.Environment["RUNNER_REBORN_ARG_1"]);
+        Assert.Equal("\"%RUNNER_REBORN_ARG_0%\" \"%RUNNER_REBORN_ARG_1%\"",expansion.Arguments);
+        var start=LaunchOptions.Build(@"C:\tool.cmd",expansion.Arguments,@"C:\",false,false,expansion.Environment);
+        Assert.False(start.UseShellExecute);
+        Assert.False(start.CreateNoWindow);
+        Assert.Equal("a&b",start.Environment["RUNNER_REBORN_ARG_0"]);
+    }
+
+    [Fact] public void ExistingQuoteAndStaticEnvironmentArePreserved()
+    {
+        var expansion=CommandArguments.FormatBatch("\"{0}\" %TEMP%",new[]{"two words"});
+        Assert.Equal("\"%RUNNER_REBORN_ARG_0%\" %TEMP%",expansion.Arguments);
+    }
+
+    [Theory]
+    [InlineData("embedded\"quote")]
+    [InlineData("two\nlines")]
+    [InlineData("two\rlines")]
+    public void AmbiguousShellValuesAreRejected(string value) =>
+        Assert.Throws<FormatException>(()=>CommandArguments.FormatBatch("{0}",new[]{value}));
+
+    [Fact] public void ElevatedHelperPreservesOnlyPermittedArgumentVariables()
+    {
+        var expansion=CommandArguments.FormatBatch("{*}",new[]{"a&b"});
+        var request=new HelperLaunchRequest("monitor",@"C:\tool.cmd",expansion.Arguments,@"C:\",false,true,expansion.Environment);
+        var decoded=HelperLaunchRequest.Parse(request.ToArguments(),_=>true);
+        Assert.Equal("a&b",decoded.BatchValues!["RUNNER_REBORN_ARG_0"]);
+        Assert.Throws<FormatException>(()=>BatchEnvironment.Validate(new System.Collections.Generic.Dictionary<string,string>{{"PATH","other"}}));
+    }
+
+    [Fact] public void CmdLengthLimitIsCheckedBeforeLaunch()
+    {
+        var expansion=CommandArguments.FormatBatch("{0}",new[]{new string('x',8191)});
+        Assert.Throws<FormatException>(()=>LaunchOptions.Build(@"C:\tool.cmd",expansion.Arguments,null,false,true,expansion.Environment));
+    }
+}
