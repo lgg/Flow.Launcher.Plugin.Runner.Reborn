@@ -8,7 +8,6 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Flow.Launcher.Plugin;
-using JetBrains.Annotations;
 using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
 namespace Flow.Launcher.Plugin.Runner.Reborn.ViewModel;
@@ -29,7 +28,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         SaveCommand = new RelayCommand(ExecuteSave, CanExecuteSave);
     }
 
-    [UsedImplicitly] public ICommand SaveCommand { get; }
+    public ICommand SaveCommand { get; }
 
     public ObservableCollection<CommandViewModel>? Commands
     {
@@ -127,7 +126,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
     private void Commands_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        HasUnsavedChanges = true;
+        RefreshDirtyState();
         if (e.Action == NotifyCollectionChangedAction.Move)
         {
             OnPropertyChanged(nameof(FilteredCommands));
@@ -147,8 +146,15 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
     private void Command_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        // Only mark as unsaved if the change resulted in a dirty command
-        if (sender is CommandViewModel { IsDirty: true }) HasUnsavedChanges = true;
+        RefreshDirtyState();
+    }
+
+    private void RefreshDirtyState()
+    {
+        if (Commands == null) { HasUnsavedChanges = false; return; }
+        var saved = Runner.Settings.Commands;
+        HasUnsavedChanges = Commands.Count != saved.Count ||
+            !Commands.Select(c => c.GetCommand()).Zip(saved, SettingsMigration.SameCommand).All(equal => equal);
     }
 
     private bool CanExecuteSave()
@@ -175,9 +181,9 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         if (Commands == null) return;
         if (Commands.Any(c => string.IsNullOrWhiteSpace(c.Shortcut) ||
             c.Shortcut.Any(char.IsWhiteSpace) || c.Shortcut.Contains('"') ||
-            !ExecutablePathResolver.CanResolve(c.Path)))
+            string.IsNullOrWhiteSpace(ExecutablePathResolver.Normalize(c.Path))))
         {
-            _context!.API.ShowMsg("Invalid command", "Each command needs a single-word shortcut and a valid path or URL.");
+            _context!.API.ShowMsg("Invalid command", "Each command needs a single-word shortcut and a non-empty path or URL.");
             return;
         }
         foreach (var cmd in Commands)
@@ -188,11 +194,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
                 _context!.API.ShowMsg("Invalid arguments for " + cmd.Shortcut, ex.Message);
                 return;
             }
-            if (cmd.IconMode == CommandIconMode.Custom && CommandIconService.ResolveCustom(cmd.CustomIconPath) == null)
-            {
-                _context!.API.ShowMsg("Invalid icon for " + cmd.Shortcut, "Choose an existing PNG, ICO or EXE file.");
-                return;
-            }
+            // Missing files are preserved for portable/offline configurations; execution and icons fall back safely.
         }
         var prior = Runner.Settings.Commands;
         var replacement = new ObservableCollection<Command>(Commands.Select(c => c.GetCommand()));
@@ -212,14 +214,16 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
         HasUnsavedChanges = false;
 
-        _context.API.ShowMsg("Your changes have been saved!");
+        int unresolved = replacement.Count(c => !ExecutablePathResolver.CanResolve(c.Path));
+        int missingIcons = replacement.Count(c => c.IconMode == CommandIconMode.Custom && CommandIconService.ResolveCustom(c.CustomIconPath) == null);
+        _context!.API.ShowMsg("Your changes have been saved!",
+            unresolved + missingIcons == 0 ? "" : $"{unresolved} unavailable command paths and {missingIcons} unavailable icons were preserved.");
     }
 
     public void Delete(CommandViewModel cmdToDelete)
     {
         Commands!.Remove(cmdToDelete);
         SelectedCommand = null;
-        HasUnsavedChanges = true;
     }
 
     public void MoveCommand(int oldIndex, int newIndex)
@@ -229,7 +233,6 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             return;
 
         Commands.Move(oldIndex, newIndex);
-        HasUnsavedChanges = true;
     }
 
     public string? LegacySettingsFile => SettingsMigration.FindLegacyFile(_context?.CurrentPluginMetadata.PluginSettingsDirectoryPath);

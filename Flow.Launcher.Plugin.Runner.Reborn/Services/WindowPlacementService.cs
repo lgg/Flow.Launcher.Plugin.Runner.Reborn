@@ -28,7 +28,7 @@ internal static class WindowPlacementService
 
     internal sealed record Target(string Device, IntPtr FlowWindow);
     internal sealed record Window(IntPtr Handle, int Pid, long Started, string? Path);
-    internal sealed record LaunchSnapshot(Target Target, Dictionary<IntPtr, Window> Before, IntPtr Foreground);
+    internal sealed record LaunchSnapshot(Target Target, Dictionary<IntPtr, Window> Before, IntPtr Foreground, long CapturedAt = 0);
 
     #if !PLACEMENT_HELPER
     public static IReadOnlyList<DisplayChoice> Displays() => Forms.Screen.AllScreens
@@ -66,8 +66,11 @@ internal static class WindowPlacementService
 
     #endif
 
-    public static LaunchSnapshot BeforeLaunch(Target target) =>
-        new(target, SnapshotWindows().ToDictionary(w => w.Handle), GetForegroundWindow());
+    public static LaunchSnapshot BeforeLaunch(Target target)
+    {
+        long captured = DateTime.UtcNow.Ticks;
+        return new(target, SnapshotWindows().ToDictionary(w => w.Handle), GetForegroundWindow(), captured);
+    }
 
     public static async Task PlaceAsync(LaunchSnapshot snapshot, Process? launched, string executable,
         bool moveExisting, Action<string> diagnostic)
@@ -86,19 +89,21 @@ internal static class WindowPlacementService
             int stable = 0;
             while (timer.Elapsed < TimeSpan.FromSeconds(8))
             {
-                await Task.Delay(150).ConfigureAwait(false);
+                await Task.Delay(200).ConfigureAwait(false);
                 var parents = ProcessParents();
                 if (root != 0 && rootStart != 0 && !PidWasReused(root, rootStart))
                 {
                     foreach (var child in parents.Keys)
                     {
                         if (child == root || seenChildren.ContainsKey(child)) continue;
-                        if (!DescendsFrom(child, root, parents)) continue;
+                        bool related = DescendsFrom(child, root, parents) ||
+                            seenChildren.Any(known => !PidWasReused(known.Key, known.Value) && DescendsFrom(child, known.Key, parents));
+                        if (!related) continue;
                         try
                         {
                             using var p = Process.GetProcessById(child);
                             long start = Started(p);
-                            if (start >= rootStart) seenChildren[child] = start;
+                            if (start >= rootStart && start >= snapshot.CapturedAt) seenChildren[child] = start;
                         }
                         catch (ArgumentException) { }
                     }
@@ -134,7 +139,8 @@ internal static class WindowPlacementService
         bool child = children.TryGetValue(w.Pid, out var time) && time == w.Started;
         bool exact = expected != null && MatchesExecutable(w.Path, expected);
         bool activated = w.Handle == foreground && foreground != snapshot.Foreground;
-        if (isNew) return sameProcess || child || (exact && activated);
+        if (isNew) return (sameProcess && (rootStart >= snapshot.CapturedAt || activated)) ||
+            (child && w.Started >= snapshot.CapturedAt) || (exact && activated);
         return moveExisting && ((sameProcess && w.Handle == foreground) || (exact && activated));
     }
 
@@ -145,7 +151,11 @@ internal static class WindowPlacementService
     {
         if (ExecutablePathResolver.IsUrl(path)) return null;
         var name = Path.GetFileName(path);
-        if (name.Equals("wt.exe", StringComparison.OrdinalIgnoreCase)) return "terminal-package";
+        if (name.Equals("wt.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            var aliases = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps") + "\\";
+            if (path.StartsWith(aliases, StringComparison.OrdinalIgnoreCase)) return "terminal-package";
+        }
         if (name.Equals("taskmgr.exe", StringComparison.OrdinalIgnoreCase) && string.Equals(path, Path.Combine(Environment.SystemDirectory, "Taskmgr.exe"), StringComparison.OrdinalIgnoreCase)) return Path.Combine(Environment.SystemDirectory, "Taskmgr.exe");
         return Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase) ? path : null;
     }
@@ -187,15 +197,17 @@ internal static class WindowPlacementService
         }
     }
 
-    private static string? ProcessImage(uint pid)
+    private static (long Started, string? Path) ProcessIdentity(uint pid)
     {
         var handle = OpenProcess(0x1000, false, pid);
-        if (handle == IntPtr.Zero) return null;
+        if (handle == IntPtr.Zero) return default;
         try
         {
+            if (!GetProcessTimes(handle, out long created, out _, out _, out _)) return default;
             var text = new StringBuilder(32768);
             int size = text.Capacity;
-            return QueryFullProcessImageName(handle, 0, text, ref size) ? text.ToString() : null;
+            var path = QueryFullProcessImageName(handle, 0, text, ref size) ? text.ToString() : null;
+            return (DateTime.FromFileTimeUtc(created).Ticks, path);
         }
         finally { CloseHandle(handle); }
     }
@@ -203,19 +215,19 @@ internal static class WindowPlacementService
     private static IEnumerable<Window> SnapshotWindows()
     {
         var result = new List<Window>();
+        var identities = new Dictionary<uint, (long Started, string? Path)>();
         EnumWindows((hwnd, _) =>
         {
-            if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GwOwner) != IntPtr.Zero || (GetWindowLong(hwnd, -20) & 0x08000080) != 0 || !GetWindowRect(hwnd, out var rect)
+            if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GwOwner) != IntPtr.Zero ||
+                (GetWindowLong(hwnd, -20) & 0x08000080) != 0 || !GetWindowRect(hwnd, out var rect)
                 || rect.Right <= rect.Left || rect.Bottom <= rect.Top) return true;
             if (DwmGetWindowAttribute(hwnd, 14, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
             GetWindowThreadProcessId(hwnd, out uint pid);
             try
             {
-                using var p = Process.GetProcessById((int)pid);
-                string? path = null;
-                path = ProcessImage((uint)pid);
-                long started = Started(p);
-                if (started != 0) result.Add(new Window(hwnd, (int)pid, started, path));
+                if (!identities.TryGetValue(pid, out var identity))
+                    identities[pid] = identity = ProcessIdentity(pid);
+                if (identity.Started != 0) result.Add(new Window(hwnd, (int)pid, identity.Started, identity.Path));
             }
             catch (ArgumentException) { }
             catch (InvalidOperationException) { }

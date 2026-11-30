@@ -12,6 +12,7 @@ using DragDropEffects = System.Windows.DragDropEffects;
 using ListBox = System.Windows.Controls.ListBox;
 using MouseEventArgs = System.Windows.Input.MouseEventArgs;
 using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
+using Flow.Launcher.Plugin.Runner.Reborn.Services;
 
 namespace Flow.Launcher.Plugin.Runner.Reborn.ViewModel;
 
@@ -84,7 +85,10 @@ public partial class RunnerSettings
     {
         var dialog = new OpenFileDialog { Filter = "Icons and executables|*.png;*.ico;*.exe" };
         if (dialog.ShowDialog() == true && _viewModel.SelectedCommand != null)
-            _viewModel.SelectedCommand.CustomIconPath = dialog.FileName;
+        {
+            try { _viewModel.SelectedCommand.CustomIconPath = CommandIconService.StoreIcon(dialog.FileName); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "Icon import failed"); }
+        }
     }
 
     private void Import_Click(object sender, RoutedEventArgs e)

@@ -23,6 +23,7 @@ public class Runner : IPlugin, ISettingProvider
     {
         Context = context;
         Settings = context.API.LoadSettingJsonStorage<Settings>();
+        CommandIconService.ConfigureStorage(context.CurrentPluginMetadata.PluginSettingsDirectoryPath);
         Settings.Commands ??= new System.Collections.ObjectModel.ObservableCollection<Command>();
         _viewModel = new RunnerSettingsViewModel(Context);
     }
