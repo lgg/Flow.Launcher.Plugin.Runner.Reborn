@@ -45,7 +45,7 @@ public class Runner : IPlugin, ISettingProvider
                         SubTitle = $"[{c.Shortcut}] {GetPathPreview(c.Path)}",
                         AutoCompleteText = GetAutoCompleteText(query.ActionKeyword, c.Shortcut, !string.IsNullOrEmpty(c.ArgumentsFormat)),
                         Action = _ => RunCommand(c),
-                        IcoPath = !string.IsNullOrEmpty(c.Path) && File.Exists(c.Path) ? c.Path : "Images/gear.png"
+                        IcoPath = CommandIconService.Resolve(c)
                     })
                 .ToList();
         }
@@ -75,7 +75,7 @@ public class Runner : IPlugin, ISettingProvider
                         : $"[{c.Shortcut}] {GetPathPreview(c.Path)}",
                     AutoCompleteText = GetAutoCompleteText(query.ActionKeyword, c.Shortcut, !string.IsNullOrEmpty(c.ArgumentsFormat)),
                     Action = _ => RunCommand(c, terms),
-                    IcoPath = !string.IsNullOrEmpty(c.Path) && File.Exists(c.Path) ? c.Path : "Images/gear.png"
+                    IcoPath = CommandIconService.Resolve(c)
                 })
                 .ToList();
 
@@ -100,7 +100,7 @@ public class Runner : IPlugin, ISettingProvider
                 SubTitle = $"[{c.Shortcut}] {GetPathPreview(c.Path)}",
                 AutoCompleteText = GetAutoCompleteText(actionKeyword, c.Shortcut, !string.IsNullOrEmpty(c.ArgumentsFormat)),
                 Action = _ => RunCommand(c, terms),
-                IcoPath = !string.IsNullOrEmpty(c.Path) && File.Exists(c.Path) ? c.Path : "Images/gear.png"
+                IcoPath = CommandIconService.Resolve(c)
             }).Where(r => r.Score > 0)
             .ToList();
     }

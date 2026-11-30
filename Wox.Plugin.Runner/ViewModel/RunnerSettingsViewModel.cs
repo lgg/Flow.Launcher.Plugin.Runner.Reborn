@@ -1,5 +1,9 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
+using System.Text.Json;
+using Wox.Plugin.Runner.Services;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
@@ -18,6 +22,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     private bool _hasUnsavedChanges;
     private string _searchText = string.Empty;
     private CommandViewModel? _selectedCommand;
+    public IReadOnlyList<DisplayChoice> Displays => WindowPlacementService.Displays();
 
     public RunnerSettingsViewModel(PluginInitContext context)
     {
@@ -33,9 +38,17 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         private set
         {
             if (_commands == value) return;
-            if (_commands != null) _commands.CollectionChanged -= Commands_CollectionChanged;
+            if (_commands != null)
+            {
+                _commands.CollectionChanged -= Commands_CollectionChanged;
+                foreach (var cmd in _commands) cmd.PropertyChanged -= Command_PropertyChanged;
+            }
             _commands = value;
-            if (_commands != null) _commands.CollectionChanged += Commands_CollectionChanged;
+            if (_commands != null)
+            {
+                _commands.CollectionChanged += Commands_CollectionChanged;
+                foreach (var cmd in _commands) cmd.PropertyChanged += Command_PropertyChanged;
+            }
             OnPropertyChanged();
             OnPropertyChanged(nameof(FilteredCommands));
         }
@@ -108,12 +121,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         Commands = new ObservableCollection<CommandViewModel>(
             Runner.Settings.Commands.Select(c => new CommandViewModel(c)));
 
-        // Subscribe to collection changes to track unsaved state
-        Commands.CollectionChanged += Commands_CollectionChanged;
-
-        // Subscribe to each command's property changes
-        foreach (var cmd in Commands) cmd.PropertyChanged += Command_PropertyChanged;
-
+        SelectedCommand = null;
         HasUnsavedChanges = false;
     }
 
@@ -166,7 +174,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         // Reset dirty flags
         if (Commands != null)
             foreach (var cmd in Commands)
-                cmd.IsDirty = false;
+                cmd.AcceptChanges();
 
         HasUnsavedChanges = false;
 
@@ -190,6 +198,30 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         Commands.RemoveAt(oldIndex);
         Commands.Insert(newIndex, item);
         HasUnsavedChanges = true;
+    }
+
+    public int ImportCommands(string path)
+    {
+        if (Commands == null) return 0;
+        var json = File.ReadAllText(path);
+        var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        using var document = JsonDocument.Parse(json);
+        var imported = document.RootElement.ValueKind == JsonValueKind.Array
+            ? JsonSerializer.Deserialize<List<Command>>(json, options)
+            : JsonSerializer.Deserialize<Settings>(json, options)?.Commands?.ToList();
+        if (imported == null) throw new InvalidDataException("No commands found.");
+        var count = 0;
+        foreach (var command in imported)
+        {
+            if (command == null || string.IsNullOrWhiteSpace(command.Shortcut) ||
+                string.IsNullOrWhiteSpace(command.Path)) continue;
+            if (Commands.Any(c => string.Equals(c.Shortcut, command.Shortcut, StringComparison.OrdinalIgnoreCase)
+                && c.Path == command.Path && c.ArgumentsFormat == command.ArgumentsFormat
+                && c.RunAsAdministrator == command.RunAsAdministrator && c.WorkingDirectory == command.WorkingDirectory)) continue;
+            Commands.Add(new CommandViewModel(command));
+            count++;
+        }
+        return count;
     }
 
     public void DiscardChanges()

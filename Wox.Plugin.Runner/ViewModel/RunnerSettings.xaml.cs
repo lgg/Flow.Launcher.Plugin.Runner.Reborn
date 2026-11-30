@@ -75,19 +75,26 @@ public partial class RunnerSettings
 
     private void btnSaveChanges_Click(object sender, RoutedEventArgs e)
     {
-        if (_viewModel.Commands != null &&
-            _viewModel.Commands.Any(c =>
-                string.IsNullOrWhiteSpace(c.Shortcut) ||
-                !ExecutablePathResolver.CanResolve(c.Path)))
-        {
-            MessageBox.Show(
-                "One or more commands are missing a Shortcut or valid executable Path.\n\n" +
-                "You can enter a full path or an executable name that is available on PATH.", "",
-                MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
-        }
-
         _viewModel.SaveChanges();
+    }
+
+    private void BrowseIcon_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Filter = "Icons and executables|*.png;*.ico;*.exe" };
+        if (dialog.ShowDialog() == true && _viewModel.SelectedCommand != null)
+            _viewModel.SelectedCommand.CustomIconPath = dialog.FileName;
+    }
+
+    private void Import_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Filter = "Runner settings|*.json" };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            var count = _viewModel.ImportCommands(dialog.FileName);
+            MessageBox.Show($"Imported {count} commands. Review and save to apply.", "Plugin Runner Reborn");
+        }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "Import failed"); }
     }
 
     private void btnAdd_Click(object sender, RoutedEventArgs e)

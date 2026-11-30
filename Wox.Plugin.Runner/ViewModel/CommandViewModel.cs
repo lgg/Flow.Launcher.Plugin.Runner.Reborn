@@ -1,4 +1,7 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
+using System.Windows.Media;
+using Wox.Plugin.Runner.Services;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
@@ -16,6 +19,13 @@ public sealed class CommandViewModel : INotifyPropertyChanged
 
     private bool _runAsAdministrator;
 
+    private bool _hideConsoleWindow;
+    private PlacementMode _windowPlacement;
+    private string _monitorDevice;
+    private bool _moveExistingWindow;
+    private CommandIconMode _iconMode;
+    private string _customIconPath;
+
     private string _shortcut;
 
     private string _workingDirectory;
@@ -29,9 +39,15 @@ public sealed class CommandViewModel : INotifyPropertyChanged
         _workingDirectory = command.WorkingDirectory;
         _argumentsFormat = command.ArgumentsFormat;
         _runAsAdministrator = command.RunAsAdministrator;
+        _hideConsoleWindow = command.HideConsoleWindow;
+        _windowPlacement = command.WindowPlacement;
+        _monitorDevice = command.MonitorDevice ?? "";
+        _moveExistingWindow = command.MoveExistingWindow;
+        _iconMode = command.IconMode;
+        _customIconPath = command.CustomIconPath ?? "";
     }
 
-    private Command Command { get; }
+    private Command Command { get; set; }
 
     public string Description
     {
@@ -69,6 +85,50 @@ public sealed class CommandViewModel : INotifyPropertyChanged
         set => SetField(ref _runAsAdministrator, value);
     }
 
+    public bool HideConsoleWindow
+    {
+        get => _hideConsoleWindow;
+        set => SetField(ref _hideConsoleWindow, value);
+    }
+
+    public PlacementMode WindowPlacement
+    {
+        get => _windowPlacement;
+        set => SetField(ref _windowPlacement, value);
+    }
+
+    public string MonitorDevice
+    {
+        get => _monitorDevice;
+        set => SetField(ref _monitorDevice, value);
+    }
+
+    public bool MoveExistingWindow
+    {
+        get => _moveExistingWindow;
+        set => SetField(ref _moveExistingWindow, value);
+    }
+
+    public CommandIconMode IconMode
+    {
+        get => _iconMode;
+        set => SetField(ref _iconMode, value);
+    }
+
+    public string CustomIconPath
+    {
+        get => _customIconPath;
+        set => SetField(ref _customIconPath, value);
+    }
+
+    public PlacementMode[] PlacementModes => Enum.GetValues<PlacementMode>();
+    public CommandIconMode[] IconModes => Enum.GetValues<CommandIconMode>();
+    public bool CanMoveExisting => WindowPlacement != PlacementMode.SystemDefault;
+    public bool CanPickMonitor => WindowPlacement == PlacementMode.SpecificMonitor;
+    public bool CanPickIcon => IconMode == CommandIconMode.Custom;
+    public ImageSource? IconPreview => CommandIconService.Preview(GetCommand());
+    public void AcceptChanges() { Command = GetCommand(); IsDirty = false; }
+
     public bool IsDirty
     {
         get => _isDirty;
@@ -98,6 +158,12 @@ public sealed class CommandViewModel : INotifyPropertyChanged
         field = value;
         OnPropertyChanged(propertyName);
         CheckDirty();
+        if (propertyName == nameof(Description)) OnPropertyChanged(nameof(DisplayText));
+        if (propertyName == nameof(WindowPlacement))
+        { OnPropertyChanged(nameof(CanMoveExisting)); OnPropertyChanged(nameof(CanPickMonitor)); }
+        if (propertyName == nameof(IconMode)) OnPropertyChanged(nameof(CanPickIcon));
+        if (propertyName == nameof(IconMode) || propertyName == nameof(CustomIconPath) || propertyName == nameof(Path))
+            OnPropertyChanged(nameof(IconPreview));
     }
 
     public Command GetCommand()
@@ -109,7 +175,13 @@ public sealed class CommandViewModel : INotifyPropertyChanged
             Path = Path,
             WorkingDirectory = WorkingDirectory,
             ArgumentsFormat = ArgumentsFormat,
-            RunAsAdministrator = RunAsAdministrator
+            RunAsAdministrator = RunAsAdministrator,
+            HideConsoleWindow = HideConsoleWindow,
+            WindowPlacement = WindowPlacement,
+            MonitorDevice = MonitorDevice,
+            MoveExistingWindow = MoveExistingWindow,
+            IconMode = IconMode,
+            CustomIconPath = CustomIconPath
         };
     }
 
@@ -121,6 +193,12 @@ public sealed class CommandViewModel : INotifyPropertyChanged
             Path != Command.Path ||
             WorkingDirectory != Command.WorkingDirectory ||
             ArgumentsFormat != Command.ArgumentsFormat ||
-            RunAsAdministrator != Command.RunAsAdministrator;
+            RunAsAdministrator != Command.RunAsAdministrator ||
+            HideConsoleWindow != Command.HideConsoleWindow ||
+            WindowPlacement != Command.WindowPlacement ||
+            MonitorDevice != Command.MonitorDevice ||
+            MoveExistingWindow != Command.MoveExistingWindow ||
+            IconMode != Command.IconMode ||
+            CustomIconPath != Command.CustomIconPath;
     }
 }
