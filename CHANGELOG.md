@@ -10,6 +10,8 @@
 - Explicit JSON import of original Runner settings; original settings are not modified. Verified saved-file payload, case-sensitive edits, portable icon storage and safe Explorer timeout.
 - Updated Flow Launcher SDK and .NET target; .NET 10 LTS standalone elevated helper; manual-only self-hosted validation, packaging and explicitly authorized release from the verified artifact.
 
+Execution audit: preflight actual elevated batch launches, account for generated cmd wrapper length, preserve native Explorer ordering, validate loaded commands before execution, and share working-directory fallback across elevation.
+
 Launch-boundary audit: preserve literal Explorer and selected icon paths, support file-URI working directories, validate helper fields before elevation and on receipt, reject duplicate/noncanonical batch variables and recheck command freshness immediately before process launch.
 
 Portability audit: copy relative source-profile icons, avoid unrelated Explorer directory probes, restore settings watermark and list virtualization, tighten shell-association window evidence, verify archived binary hashes and runtime inventory.

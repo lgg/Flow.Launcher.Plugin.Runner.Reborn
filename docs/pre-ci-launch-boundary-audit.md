@@ -23,3 +23,5 @@ Baseline: `2400f5c1a013083536ef0fef99ae74e50d61a52d`. Source-only review of the 
 Literal filesystem paths from Explorer and icon browsing are not expanded as templates; user-entered configured paths retain environment-variable syntax. File URIs are accepted for working directories. The extra freshness check narrows but cannot eliminate a race once Windows has begun a launch or the UAC prompt is already shown. Selected remote working directories and actual shell launches can still incur OS I/O delays. Native Windows argv, WPF, Explorer COM, UAC, actual monitor geometry, self-contained helper packaging, compilation, test execution and coverage remain unverified. No builds, tests, CI dispatches, package creation or releases were performed.
 
 The next distinct validation gate remains the dedicated, explicitly authorized Windows runner, followed by separate manual issue #3.
+
+Subsequent review: [execution validation and Explorer ordering audit](pre-ci-execution-audit.md).

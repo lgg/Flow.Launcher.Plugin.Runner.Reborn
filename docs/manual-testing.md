@@ -71,3 +71,10 @@ Run only after a successful automated validation and using its packaged artifact
 - [ ] Use an Explorer directory containing a literal percent-delimited environment-variable name and launch an explicit relative fixture. Confirm the original directory is used.
 - [ ] Select an icon with a percent-delimited filename and verify it is copied correctly; check a file-URI working directory.
 - [ ] Change/delete a command during slow launch preparation and verify the old command is not started when the final freshness check detects the change.
+
+## Execution audit follow-up
+
+- [ ] Verify an oversized elevated batch request is rejected before UAC and a valid request still launches.
+- [ ] Open several Explorer windows; minimize them and verify `{explorer}` prefers the foremost non-minimized eligible window, then the foremost minimized eligible window.
+- [ ] Use a working directory unavailable to the elevated account; verify the warning and target-directory fallback. Check native cmd UNC limitations separately.
+- [ ] Load a controlled invalid configuration and verify invalid commands are rejected before launch preparation.
