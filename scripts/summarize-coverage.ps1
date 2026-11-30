@@ -9,7 +9,9 @@ if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($head)) { throw 'Cannot
 $head = $head.Trim()
 $trxFiles = @(Get-ChildItem -LiteralPath $ResultsDirectory -Filter '*.trx' -Recurse)
 $coverageFiles = @(Get-ChildItem -LiteralPath $ResultsDirectory -Filter 'coverage.cobertura.xml' -Recurse)
-if ($trxFiles.Count -eq 0) { throw 'No TRX test results were generated.' }
+# Validation runs one test project once. Summing multiple TRX files could
+# let duplicate or unrelated results satisfy the minimum discovery count.
+if ($trxFiles.Count -ne 1) { throw "Expected one TRX test report; found $($trxFiles.Count)." }
 if ($coverageFiles.Count -ne 1) { throw "Expected one Cobertura report; found $($coverageFiles.Count)." }
 $total = 0
 $executed = 0
@@ -46,7 +48,12 @@ $summary = [ordered]@{
     methodsWithHits = $coveredMethods
     methodsReported = $methods.Count
 }
-if ($summary.linesValid -le 0 -or $summary.branchesValid -le 0 -or $summary.methodsReported -le 0) { throw 'Coverage report is missing production lines, branches or methods.' }
+if ($summary.linesValid -le 0 -or $summary.branchesValid -le 0 -or $summary.methodsReported -le 0 -or
+    $summary.linesCovered -le 0 -or $summary.linesCovered -gt $summary.linesValid -or
+    $summary.branchesCovered -le 0 -or $summary.branchesCovered -gt $summary.branchesValid -or
+    $summary.methodsWithHits -le 0 -or $summary.methodsWithHits -gt $summary.methodsReported) {
+    throw 'Coverage report has missing, zero-hit or inconsistent production counters.'
+}
 $summary | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ResultsDirectory 'coverage-summary.json')
 $markdown = @"
 ## Reborn validation

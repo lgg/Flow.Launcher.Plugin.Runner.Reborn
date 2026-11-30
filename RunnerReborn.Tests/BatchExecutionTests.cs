@@ -12,15 +12,20 @@ public class BatchExecutionTests
 {
     // A real cmd wrapper fixture owned by the test. No arbitrary external app or
     // elevated process is started. Run only on the authorized Windows runner.
-    [Fact] public async Task DynamicBatchArgumentSurvivesActualCmdParsing()
+    [Theory]
+    [InlineData("https://example.com/a%20b?x=1&y=two words")]
+    [InlineData("a,b")]
+    [InlineData("a;b")]
+    [InlineData("key=value")]
+    [InlineData("https://example.com/?key=value")]
+    public async Task DynamicBatchArgumentSurvivesActualCmdParsing(string value)
     {
         var directory=Directory.CreateTempSubdirectory("reborn %test% (batch) ");
         try
         {
             string path=Path.Combine(directory.FullName,"capture.cmd");
-            File.WriteAllText(path,"@echo off\r\nsetlocal DisableDelayedExpansion\r\nset \"REBORN_CAPTURE=%~1\"\r\nset REBORN_CAPTURE\r\n");
-            const string value="https://example.com/a%20b?x=1&y=two words";
-            var expansion=CommandArguments.FormatBatch("{0}",new[]{value});
+            File.WriteAllText(path,"@echo off\r\nsetlocal DisableDelayedExpansion\r\nset \"REBORN_CAPTURE_FIRST=%~1\"\r\nset \"REBORN_CAPTURE_SECOND=%~2\"\r\nset REBORN_CAPTURE_FIRST\r\nset REBORN_CAPTURE_SECOND\r\n");
+            var expansion=CommandArguments.FormatBatch("{0} {1}",new[]{value,"sentinel"});
             var info=LaunchOptions.Build(path,expansion.Arguments,directory.FullName,false,true,expansion.Environment);
             info.RedirectStandardOutput=true;
             info.RedirectStandardError=true;
@@ -39,7 +44,8 @@ public class BatchExecutionTests
                 throw;
             }
             Assert.Equal(0,process.ExitCode);
-            Assert.Equal("REBORN_CAPTURE="+value,(await stdout).Trim());
+            Assert.Equal(new[]{"REBORN_CAPTURE_FIRST="+value,"REBORN_CAPTURE_SECOND=sentinel"},
+                (await stdout).Trim().Split(new[]{"\r\n","\n"},StringSplitOptions.None));
             Assert.Equal("",(await stderr).Trim());
         }
         finally { directory.Delete(true); }

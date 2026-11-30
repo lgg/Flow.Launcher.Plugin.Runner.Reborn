@@ -86,4 +86,17 @@ public class BatchArgumentTests
         }
         finally { Environment.SetEnvironmentVariable(key,original); }
     }
+    [Theory]
+    [InlineData("a,b")]
+    [InlineData("a;b")]
+    [InlineData("key=value")]
+    [InlineData("https://example.com/?key=value")]
+    public void BatchParameterDelimitersAreQuoted(string value)
+    {
+        var expansion=CommandArguments.FormatBatch("{0} {1}",new[]{value,"sentinel"});
+        Assert.Equal("\"%RUNNER_REBORN_ARG_0%\" %RUNNER_REBORN_ARG_1%",expansion.Arguments);
+        Assert.Equal(value,expansion.Environment["RUNNER_REBORN_ARG_0"]);
+        var quoted=CommandArguments.FormatBatch("\"{0}\"",new[]{value});
+        Assert.Equal("\"%RUNNER_REBORN_ARG_0%\"",quoted.Arguments);
+    }
 }

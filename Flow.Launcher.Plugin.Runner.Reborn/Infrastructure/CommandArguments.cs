@@ -201,8 +201,11 @@ internal static class CommandArguments
             environmentLength+=key.Length+value.Length+2L;
             if (environmentLength>32767) throw new FormatException("Batch argument environment is too large.");
             environment.Add(key,value);
-            bool wrap=!quoted && (value.Length==0 || value.Any(char.IsWhiteSpace) ||
-                value.IndexOfAny(new[]{'&','|','<','>','^','(',')','%','!'})>=0);
+            // Batch positional parameters use cmd delimiters in addition to
+            // Windows argv whitespace. Keep a value containing comma, semicolon
+            // or equals intact even if it has no shell operators or spaces.
+            bool wrap=!quoted && (value.Any(char.IsWhiteSpace) ||
+                value.IndexOfAny(new[]{'&','|','<','>','^','(',')','%','!',',',';','='})>=0);
             var reference="%"+key+"%";
             return wrap ? "\""+reference+"\"" : reference;
         },shellSyntax:true);
