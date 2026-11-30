@@ -65,4 +65,18 @@ public class PlacementCoordinatorTests
             Assert.True(PlacementCoordinator.Supersede(key,newer));
         Assert.Null(PlacementCoordinator.Begin(key,older));
     }
+    [Fact] public void RecheckBeforeHelperLaunchRejectsSupersededRequest()
+    {
+        string key=Guid.NewGuid().ToString();
+        using var older=PlacementCoordinator.Register();
+        Assert.True(PlacementCoordinator.Supersede(key,older));
+        using (var newer=PlacementCoordinator.Register())
+        using (var lease=PlacementCoordinator.Begin(key,newer)!)
+        {
+            Assert.False(PlacementCoordinator.Supersede(key,older));
+            Assert.False(lease.Token.IsCancellationRequested);
+        }
+        // A newer completed request must still win until the older ticket ends.
+        Assert.False(PlacementCoordinator.Supersede(key,older));
+    }
 }

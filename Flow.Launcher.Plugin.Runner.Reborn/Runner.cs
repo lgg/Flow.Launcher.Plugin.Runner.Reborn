@@ -184,6 +184,15 @@ public class Runner : IPlugin, ISettingProvider
                     var helperStart = LaunchOptions.BuildHelper(helper, target?.Device, args.FileName,
                         args.Arguments, directory, moveExisting, command.HideConsoleWindow,args.BatchValues);
                     if (!EnsureCurrent(command)) return false;
+                    // File discovery and helper request serialization may have
+                    // taken time. A newer invocation must not be superseded by
+                    // this older request while it is still in our process.
+                    if (target!=null && !PlacementCoordinator.Supersede(placementKey,ticket))
+                    {
+                        helperStart=LaunchOptions.BuildHelper(helper,null,args.FileName,
+                            args.Arguments,directory,false,command.HideConsoleWindow,args.BatchValues);
+                        if (!EnsureCurrent(command)) return false;
+                    }
                     Process.Start(helperStart)?.Dispose();
                     return true;
                 }
