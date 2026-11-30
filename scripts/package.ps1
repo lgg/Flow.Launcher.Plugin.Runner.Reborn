@@ -11,7 +11,7 @@ try {
     & (Join-Path $PSScriptRoot 'build-provenance.ps1') -Verify
     $provenance = Get-Content -LiteralPath (Join-Path $root 'TestResults/build-provenance.json') -Raw | ConvertFrom-Json
     $coverage = Get-Content -LiteralPath (Join-Path $root 'TestResults/coverage-summary.json') -Raw | ConvertFrom-Json
-    if ($coverage.executedTests -lt 170 -or $coverage.passedTests -ne $coverage.executedTests -or $coverage.failedTests -ne 0) { throw 'Validated test summary is missing or incomplete' }
+    if ($coverage.executedTests -lt 178 -or $coverage.passedTests -ne $coverage.executedTests -or $coverage.failedTests -ne 0) { throw 'Validated test summary is missing or incomplete' }
     $builtHash = $provenance.pluginDllSha256
     dotnet publish Flow.Launcher.Plugin.Runner.Reborn/Flow.Launcher.Plugin.Runner.Reborn.csproj -c Release --no-build --no-restore --self-contained false -o $package
     if ($LASTEXITCODE -ne 0) { throw 'Plugin publish failed' }
@@ -51,8 +51,23 @@ try {
             if (!$seen.Add($name)) { throw "Duplicate ZIP entry: $name" }
             if ($name.StartsWith('/') -or $name.Contains(':') -or ($name.Split('/') -contains '..')) { throw "Unsafe ZIP path: $name" }
         }
-        foreach ($required in @('plugin.json',$manifest.ExecuteFileName,$manifest.IcoPath.Replace('\','/'),'PlacementHelper/RunnerReborn.PlacementHelper.exe','License.txt')) {
+        foreach ($required in @('plugin.json',$manifest.ExecuteFileName,$manifest.IcoPath.Replace('\','/'),'Images/globe.png','PlacementHelper/RunnerReborn.PlacementHelper.exe','PlacementHelper/RunnerReborn.PlacementHelper.dll','PlacementHelper/RunnerReborn.PlacementHelper.runtimeconfig.json','PlacementHelper/RunnerReborn.PlacementHelper.deps.json','License.txt')) {
             if (!$seen.Contains($required)) { throw "Required ZIP entry missing: $required" }
+        }
+        $expectedHashes = [ordered]@{
+            $manifest.ExecuteFileName = $builtHash
+            'PlacementHelper/RunnerReborn.PlacementHelper.dll' = $provenance.helperDllSha256
+            'PlacementHelper/RunnerReborn.PlacementHelper.exe' = $provenance.helperExeSha256
+        }
+        foreach ($path in $expectedHashes.Keys) {
+            $entry = @($archive.Entries | Where-Object { $_.FullName.Replace('\','/') -ceq $path })
+            if ($entry.Count -ne 1) { throw "Missing or ambiguous binary ZIP entry: $path" }
+            $stream = $entry[0].Open()
+            try {
+                $actualHash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash
+                if ($actualHash -ne $expectedHashes[$path]) { throw "Archived binary differs from validated build: $path" }
+            }
+            finally { $stream.Dispose() }
         }
         if ($seen.Contains('Flow.Launcher.Plugin.dll')) { throw 'Host SDK bundled in ZIP root' }
     }

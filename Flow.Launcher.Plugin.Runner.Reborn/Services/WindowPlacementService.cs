@@ -107,17 +107,16 @@ internal static class WindowPlacementService
             int root = launched?.Id ?? 0;
             long rootStart = launched == null ? 0 : Started(launched);
             string? expected = ExpectedWindowExecutable(executable);
-            // A protocol has no configured executable identity. Permit only a
-            // foreground new window owned by the exact process returned by the
-            // shell. Never infer existing browser or descendant ownership.
-            bool protocol=ExecutablePathResolver.IsUrl(executable);
+            // Documents, shortcuts and protocols do not identify their eventual
+            // shell handler. Only accept the exact newly started foreground root.
+            bool shellAssociation=RequiresExactShellRoot(executable);
             if (root == 0 && expected == null)
             { Report("Window placement unavailable for this shell launch."); return; }
             var seenChildren = new Dictionary<int, long>();
             var timer = Stopwatch.StartNew();
             Window? Observe()
             {
-                if (root != 0 && rootStart != 0 && ProcessParents() is { } parents)
+                if (!shellAssociation && root != 0 && rootStart != 0 && ProcessParents() is { } parents)
                 {
                     var liveStarts=new Dictionary<int,long>();
                     long CurrentStart(int pid)
@@ -145,7 +144,7 @@ internal static class WindowPlacementService
                     IsTerminalAlias(executable) || ProcessHasExited(launched);
                 var ranked = SnapshotWindows().Where(w => !IsIntermediateConsole(w, executable))
                     .Select(w => (Window: w, Evidence: Evidence(w, snapshot, root, rootStart, seenChildren,
-                        expected, foreground, moveExisting,allowBroker,protocol))).Where(m => m.Evidence != MatchEvidence.None).ToArray();
+                        expected, foreground, moveExisting,allowBroker,shellAssociation))).Where(m => m.Evidence != MatchEvidence.None).ToArray();
                 return SelectBestCandidate(ranked, foreground);
 
             }
@@ -177,7 +176,7 @@ internal static class WindowPlacementService
         LaunchOptions.IsBatch(executable) && string.Equals(window.ClassName, "ConsoleWindowClass", StringComparison.Ordinal);
 
     internal static MatchEvidence Evidence(Window w, LaunchSnapshot snapshot, int root, long rootStart,
-        IReadOnlyDictionary<int, long> children, string? expected, IntPtr foreground, bool moveExisting, bool allowBroker = true, bool protocol = false)
+        IReadOnlyDictionary<int, long> children, string? expected, IntPtr foreground, bool moveExisting, bool allowBroker = true, bool shellAssociation = false)
     {
         if (w.Handle == snapshot.Target.FlowWindow || w.Pid == Environment.ProcessId || w.Started == 0) return MatchEvidence.None;
         // A pre-existing hidden window becoming visible is not a new window. When the old
@@ -188,7 +187,7 @@ internal static class WindowPlacementService
         bool child = children.TryGetValue(w.Pid, out var time) && time == w.Started;
         bool exact = expected != null && MatchesExecutable(w.Path, expected, w.PackageFamily);
         bool activated = w.Handle == foreground && foreground != snapshot.Foreground;
-        if (protocol)
+        if (shellAssociation)
             return isNew && sameProcess && rootStart>=snapshot.CapturedAt && activated
                 ? MatchEvidence.NewRoot : MatchEvidence.None;
         if (isNew)
@@ -218,6 +217,15 @@ internal static class WindowPlacementService
     internal static Window? SelectCandidate(Window[] eligible, IntPtr foreground) =>
         eligible.Length == 1 ? eligible[0] : eligible.FirstOrDefault(w => w.Handle == foreground);
 
+    internal static bool RequiresExactShellRoot(string path)
+    {
+        if (ExecutablePathResolver.IsUrl(path)) return true;
+        if (LaunchOptions.IsBatch(path)) return false;
+        var extension=Path.GetExtension(path);
+        return !extension.Equals(".exe",StringComparison.OrdinalIgnoreCase) &&
+            !extension.Equals(".com",StringComparison.OrdinalIgnoreCase);
+    }
+
     internal static string? ExpectedWindowExecutable(string path)
     {
         if (ExecutablePathResolver.IsUrl(path)) return null;
@@ -225,7 +233,7 @@ internal static class WindowPlacementService
         var terminal=TerminalAliasFamily(path);
         if (terminal!=null) return terminal;
         if (name.Equals("taskmgr.exe", StringComparison.OrdinalIgnoreCase) && string.Equals(path, Path.Combine(Environment.SystemDirectory, "Taskmgr.exe"), StringComparison.OrdinalIgnoreCase)) return Path.Combine(Environment.SystemDirectory, "Taskmgr.exe");
-        return Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase) ? path : null;
+        return RequiresExactShellRoot(path) || LaunchOptions.IsBatch(path) ? null : path;
     }
 
     internal static bool MatchesExecutable(string? actual, string expected, string? packageFamily = null)

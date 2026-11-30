@@ -158,4 +158,17 @@ public class WindowPlacementTests
         Assert.Equal(WindowPlacementService.MatchEvidence.None,
             WindowPlacementService.Evidence(child,Snapshot(),Root,1000,new Dictionary<int,long>{{Other,1100}},null,child.Handle,true,true,true));
     }
+    [Theory]
+    [InlineData(@"C:\folder\document.pdf",true)]
+    [InlineData(@"C:\folder\app.lnk",true)]
+    [InlineData(@"C:\folder\script.ps1",true)]
+    [InlineData("https://example.com",true)]
+    [InlineData(@"C:\folder\app.exe",false)]
+    [InlineData(@"C:\folder\app.com",false)]
+    [InlineData(@"C:\folder\script.cmd",false)]
+    public void ShellAssociationsRequireStricterRootEvidence(string path,bool expected)
+        => Assert.Equal(expected,WindowPlacementService.RequiresExactShellRoot(path));
+
+    [Fact] public void NativeComExecutableHasAnExplicitIdentity()
+        => Assert.Equal(@"C:\folder\app.com",WindowPlacementService.ExpectedWindowExecutable(@"C:\folder\app.com"));
 }
