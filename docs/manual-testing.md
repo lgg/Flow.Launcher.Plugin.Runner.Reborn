@@ -65,3 +65,9 @@ Run only after a successful automated validation and using its packaged artifact
 - [ ] Open a local Explorer folder while another network folder is offline; verify unrelated network paths are not probed during ranking. Verify cloaked windows are skipped when the Shell exposes them.
 - [ ] Launch a document or shortcut through Shell; verify existing unrelated handler windows are not moved.
 - [ ] Verify the self-contained helper runtime inventory and archive-entry SHA-256 checks on the authorized runner.
+
+## Launch boundary audit follow-up
+
+- [ ] Use an Explorer directory containing a literal percent-delimited environment-variable name and launch an explicit relative fixture. Confirm the original directory is used.
+- [ ] Select an icon with a percent-delimited filename and verify it is copied correctly; check a file-URI working directory.
+- [ ] Change/delete a command during slow launch preparation and verify the old command is not started when the final freshness check detects the change.

@@ -20,3 +20,5 @@ Baseline: `05cc42837eeed03b2e97027e477fc4b8d9ba7f30`. Source-only follow-up on d
 ## Decisions and remaining verification
 
 A local imported icon is copied only from a lexically contained source-profile relative path; this is not a filesystem sandbox or a reparse-point security boundary. Missing/inaccessible references are reported and not silently considered copied. Network-backed icons remain references and are not automatically decoded. Shell-associated files can only relocate an exact newly launched foreground root window; existing handlers and ambiguous descendants are not moved. Explorer discovery no longer probes every candidate directory; the selected directory is validated by the launch worker. Actual WPF virtualization, COM behavior, image codecs, shell handler identity, archive entry names, self-contained runtime layout, Win32/UAC and mixed-DPI behavior require Windows verification. The next verification gate remains the explicitly authorized Windows self-hosted runner.
+
+Subsequent review: [literal paths and launch boundary audit](pre-ci-launch-boundary-audit.md).
