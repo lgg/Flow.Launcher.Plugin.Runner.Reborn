@@ -78,7 +78,23 @@ internal static class CommandArguments
         catch (FormatException) { return 0; }
     }
 
-    private static (string Text, int Count) Expand(string template, string[] terms)
+    public static bool HasWildcard(string? template)
+    {
+        if (string.IsNullOrEmpty(template)) return false;
+        try { return Expand(template, Array.Empty<string>()).Wildcard; }
+        catch (FormatException) { return false; }
+    }
+
+    public static int Rank(string? template, int termCount)
+    {
+        if (HasWildcard(template)) return 10;
+        var count = Count(template);
+        if (count == termCount) return 50;
+        if (termCount > count) return 1;
+        return Math.Max(11, 50 - (count - termCount));
+    }
+
+    private static (string Text, int Count, bool Wildcard) Expand(string template, string[] terms)
     {
         var output = new StringBuilder();
         bool quoted = false, wildcard = false;
@@ -92,6 +108,9 @@ internal static class CommandArguments
             {
                 if (i + 1 < template.Length && template[i + 1] == '{')
                 { output.Append('{'); i++; continue; }
+                // Static script/JSON braces are not positional placeholders. Preserve them.
+                if (i + 1 == template.Length || (!char.IsAsciiDigit(template[i + 1]) && template[i + 1] != '*'))
+                { output.Append(c); continue; }
                 int end = template.IndexOf('}', i + 1);
                 if (end < 0) throw new FormatException("Unclosed placeholder.");
                 string token = template.Substring(i + 1, end - i - 1);
@@ -131,12 +150,11 @@ internal static class CommandArguments
             }
             else if (c == '}')
             {
-                if (i + 1 >= template.Length || template[i + 1] != '}')
-                    throw new FormatException("Unexpected closing brace.");
-                output.Append('}'); i++;
+                if (i + 1 < template.Length && template[i + 1] == '}') i++;
+                output.Append('}');
             }
             else output.Append(c);
         }
-        return (output.ToString(), wildcard ? Math.Max(20, maximum + 1) : maximum + 1);
+        return (output.ToString(), maximum + 1, wildcard);
     }
 }

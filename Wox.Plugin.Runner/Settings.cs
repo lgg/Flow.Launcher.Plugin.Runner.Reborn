@@ -23,22 +23,13 @@ namespace Wox.Plugin.Runner
 
         public bool UnlimitedTerms
         {
-          get { return ArgumentsFormat != null && ArgumentsFormat.Contains("{*}"); }
+          get { return CommandArguments.HasWildcard(ArgumentsFormat); }
         }
 
         public int TermsCount
         {
             get
             {
-                if (ArgumentsFormat == null) return 0;
-
-                // arbitrarily high count for correctish ordering
-                if (UnlimitedTerms)
-                {
-                  return 20;
-                }
-
-                // return the number of {} terms
                 return CommandArguments.Count(ArgumentsFormat);
             }
         }

@@ -23,13 +23,22 @@ internal static class ExecutablePathResolver
 
     public static string? Resolve(string? path)
     {
+        try { return ResolveCore(path); }
+        catch (ArgumentException) { return null; }
+        catch (NotSupportedException) { return null; }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
+
+    private static string? ResolveCore(string? path)
+    {
         var candidate = Normalize(path);
         if (string.IsNullOrWhiteSpace(candidate)) return null;
         if (IsUrl(candidate)) return candidate;
         if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri) && uri.IsFile && candidate.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
             candidate = uri.LocalPath;
         // Never resolve an unqualified executable from the plugin host's mutable working directory.
-        if ((Path.IsPathFullyQualified(candidate) || !string.IsNullOrEmpty(Path.GetDirectoryName(candidate))) && File.Exists(candidate))
+        if (Path.IsPathFullyQualified(candidate) && File.Exists(candidate))
             return Path.GetFullPath(candidate);
         if (Path.IsPathRooted(candidate) || !string.IsNullOrEmpty(Path.GetDirectoryName(candidate))) return null;
         var extensions = Path.HasExtension(candidate) ? Array.Empty<string>() :

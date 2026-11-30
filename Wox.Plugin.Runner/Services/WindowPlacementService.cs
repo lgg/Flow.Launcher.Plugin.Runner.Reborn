@@ -57,7 +57,8 @@ internal static class WindowPlacementService
         // Query actions normally run on the UI thread. Never use another application's foreground monitor.
         IntPtr Find()
         {
-            var main = app.MainWindow;
+            var main = app.Windows.OfType<System.Windows.Window>().FirstOrDefault(window =>
+                window.GetType().FullName == "Flow.Launcher.MainWindow") ?? app.MainWindow;
             return main == null ? IntPtr.Zero : new WindowInteropHelper(main).Handle;
         }
         return app.Dispatcher.CheckAccess() ? Find() : app.Dispatcher.Invoke(Find);
@@ -87,7 +88,7 @@ internal static class WindowPlacementService
             {
                 await Task.Delay(150).ConfigureAwait(false);
                 var parents = ProcessParents();
-                if (root != 0 && rootStart != 0)
+                if (root != 0 && rootStart != 0 && !PidWasReused(root, rootStart))
                 {
                     foreach (var child in parents.Keys)
                     {
@@ -103,20 +104,9 @@ internal static class WindowPlacementService
                     }
                 }
                 var foreground = GetForegroundWindow();
-                var eligible = SnapshotWindows().Where(w =>
-                {
-                    if (w.Handle == snapshot.Target.FlowWindow || w.Pid == Environment.ProcessId) return false;
-                    bool isNew = !snapshot.Before.TryGetValue(w.Handle, out var old) || old.Pid != w.Pid || old.Started != w.Started;
-                    bool sameProcess = w.Pid == root && rootStart != 0 && w.Started == rootStart;
-                    bool child = seenChildren.TryGetValue(w.Pid, out var time) && time == w.Started;
-                    bool exact = expected != null && MatchesExecutable(w.Path, expected);
-                    // Shell/broker handoffs must have exact executable identity; an existing window
-                    // is eligible only when the launch actually activated it.
-                    if (isNew) return sameProcess || child || (exact && w.Handle == foreground && foreground != snapshot.Foreground);
-                    return moveExisting && w.Handle == foreground && foreground != snapshot.Foreground && (sameProcess || exact);
-                }).ToArray();
-                candidate = eligible.Length == 1 ? eligible[0] :
-                    eligible.FirstOrDefault(w => w.Handle == foreground);
+                var eligible = SnapshotWindows().Where(w => IsEligible(w, snapshot, root, rootStart, seenChildren,
+                    expected, foreground, moveExisting)).ToArray();
+                candidate = SelectCandidate(eligible, foreground);
                 if (candidate == null) { previous = IntPtr.Zero; stable = 0; continue; }
                 stable = candidate.Handle == previous ? stable + 1 : 1;
                 previous = candidate.Handle;
@@ -133,16 +123,32 @@ internal static class WindowPlacementService
         finally { launched?.Dispose(); }
     }
 
-    private static string? ExpectedWindowExecutable(string path)
+    internal static bool IsEligible(Window w, LaunchSnapshot snapshot, int root, long rootStart,
+        IReadOnlyDictionary<int, long> children, string? expected, IntPtr foreground, bool moveExisting)
+    {
+        if (w.Handle == snapshot.Target.FlowWindow || w.Pid == Environment.ProcessId || w.Started == 0) return false;
+        bool isNew = !snapshot.Before.TryGetValue(w.Handle, out var old) || old.Pid != w.Pid || old.Started != w.Started;
+        bool sameProcess = w.Pid == root && rootStart != 0 && w.Started == rootStart;
+        bool child = children.TryGetValue(w.Pid, out var time) && time == w.Started;
+        bool exact = expected != null && MatchesExecutable(w.Path, expected);
+        bool activated = w.Handle == foreground && foreground != snapshot.Foreground;
+        if (isNew) return sameProcess || child || (exact && activated);
+        return moveExisting && activated && (sameProcess || exact);
+    }
+
+    internal static Window? SelectCandidate(Window[] eligible, IntPtr foreground) =>
+        eligible.Length == 1 ? eligible[0] : eligible.FirstOrDefault(w => w.Handle == foreground);
+
+    internal static string? ExpectedWindowExecutable(string path)
     {
         if (ExecutablePathResolver.IsUrl(path)) return null;
         var name = Path.GetFileName(path);
         if (name.Equals("wt.exe", StringComparison.OrdinalIgnoreCase)) return "terminal-package";
-        if (name.Equals("taskmgr.exe", StringComparison.OrdinalIgnoreCase)) return Path.Combine(Environment.SystemDirectory, "Taskmgr.exe");
+        if (name.Equals("taskmgr.exe", StringComparison.OrdinalIgnoreCase) && string.Equals(path, Path.Combine(Environment.SystemDirectory, "Taskmgr.exe"), StringComparison.OrdinalIgnoreCase)) return Path.Combine(Environment.SystemDirectory, "Taskmgr.exe");
         return Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase) ? path : null;
     }
 
-    private static bool MatchesExecutable(string? actual, string expected)
+    internal static bool MatchesExecutable(string? actual, string expected)
     {
         if (string.IsNullOrEmpty(actual)) return false;
         if (expected == "terminal-package")
@@ -154,6 +160,17 @@ internal static class WindowPlacementService
                    parent.StartsWith(packages + "Microsoft.WindowsTerminalPreview_", StringComparison.OrdinalIgnoreCase);
         }
         return string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool PidWasReused(int pid, long expected)
+    {
+        try
+        {
+            using var current = Process.GetProcessById(pid);
+            long actual = Started(current);
+            return actual != 0 && actual != expected;
+        }
+        catch (ArgumentException) { return false; }
     }
 
     private static long Started(Process p)
@@ -186,7 +203,7 @@ internal static class WindowPlacementService
         var result = new List<Window>();
         EnumWindows((hwnd, _) =>
         {
-            if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GwOwner) != IntPtr.Zero || !GetWindowRect(hwnd, out var rect)
+            if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GwOwner) != IntPtr.Zero || (GetWindowLong(hwnd, -20) & 0x08000080) != 0 || !GetWindowRect(hwnd, out var rect)
                 || rect.Right <= rect.Left || rect.Bottom <= rect.Top) return true;
             if (DwmGetWindowAttribute(hwnd, 14, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
             GetWindowThreadProcessId(hwnd, out uint pid);
@@ -219,7 +236,7 @@ internal static class WindowPlacementService
         return result;
     }
 
-    private static bool DescendsFrom(int pid, int root, Dictionary<int, int> parents)
+    internal static bool DescendsFrom(int pid, int root, Dictionary<int, int> parents)
     {
         var visited = new HashSet<int>();
         while (parents.TryGetValue(pid, out int parent) && parent != 0 && visited.Add(pid))
@@ -334,6 +351,7 @@ internal static class WindowPlacementService
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowProc proc, IntPtr data);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(IntPtr hwnd, int index);
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
     [DllImport("user32.dll")] private static extern bool GetWindowPlacement(IntPtr hwnd, ref Placement placement);

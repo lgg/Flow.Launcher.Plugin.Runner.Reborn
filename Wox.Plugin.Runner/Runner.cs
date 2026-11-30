@@ -68,10 +68,10 @@ public class Runner : IPlugin, ISettingProvider
             results = Settings.Commands.Where(c => c != null && string.Equals(c.Shortcut, shortcut, StringComparison.OrdinalIgnoreCase))
                 .Select(c => new Result
                 {
-                    Score = 50 + (terms.Length <= c.TermsCount ? terms.Length - c.TermsCount : -50),
+                    Score = CommandArguments.Rank(c.ArgumentsFormat, terms.Length),
                     Title = terms.Length > 0
-                        ? $"{c.Description} → {string.Join(" ", terms)}"
-                        : c.Description,
+                        ? $"{(string.IsNullOrWhiteSpace(c.Description) ? c.Shortcut : c.Description)} → {string.Join(" ", terms)}"
+                        : (string.IsNullOrWhiteSpace(c.Description) ? c.Shortcut : c.Description),
                     SubTitle = terms.Length > 0
                         ? $"[{c.Shortcut}] Run with arguments: {string.Join(" ", terms)}"
                         : $"[{c.Shortcut}] {GetPathPreview(c.Path)}",
