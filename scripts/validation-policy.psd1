@@ -1,4 +1,4 @@
 @{
     # Minimum number of source-defined xUnit cases for the current roadmap.
-    MinimumExpectedTests = 256
+    MinimumExpectedTests = 257
 }

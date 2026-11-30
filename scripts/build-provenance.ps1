@@ -4,9 +4,10 @@ $root = Split-Path -Parent $PSScriptRoot
 $provenance = Join-Path $root 'TestResults/build-provenance.json'
 $plugin = Join-Path $root 'Output/Release/Flow.Launcher.Plugin.Runner.Reborn/Flow.Launcher.Plugin.Runner.Reborn.dll'
 $testCopy = Join-Path $root 'RunnerReborn.Tests/bin/Release/net9.0-windows10.0.19041.0/Flow.Launcher.Plugin.Runner.Reborn.dll'
+$testAssembly = Join-Path $root 'RunnerReborn.Tests/bin/Release/net9.0-windows10.0.19041.0/Flow.Launcher.Plugin.Runner.Reborn.Tests.dll'
 $helper = Join-Path $root 'RunnerReborn.PlacementHelper/bin/Release/net10.0-windows/win-x64/RunnerReborn.PlacementHelper.dll'
 $helperExe = Join-Path $root 'RunnerReborn.PlacementHelper/bin/Release/net10.0-windows/win-x64/RunnerReborn.PlacementHelper.exe'
-foreach ($file in @($plugin,$testCopy,$helper,$helperExe)) {
+foreach ($file in @($plugin,$testCopy,$testAssembly,$helper,$helperExe)) {
     if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Required build output not found: $file" }
 }
 $head = (git -C $root rev-parse HEAD).Trim()
@@ -18,6 +19,7 @@ $current = [ordered]@{
     commit = $head
     pluginDllSha256 = $pluginHash
     testDllSha256 = $testHash
+    testAssemblySha256 = (Get-FileHash -LiteralPath $testAssembly -Algorithm SHA256).Hash
     helperDllSha256 = (Get-FileHash -LiteralPath $helper -Algorithm SHA256).Hash
     helperExeSha256 = (Get-FileHash -LiteralPath $helperExe -Algorithm SHA256).Hash
     runId = $env:GITHUB_RUN_ID

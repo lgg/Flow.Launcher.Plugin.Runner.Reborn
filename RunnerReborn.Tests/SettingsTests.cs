@@ -1,5 +1,8 @@
 using System;
 using System.Text.Json;
+using System.IO;
+using System.Threading;
+using System.Runtime.ExceptionServices;
 using Xunit;
 using Flow.Launcher.Plugin.Runner.Reborn;
 using Flow.Launcher.Plugin.Runner.Reborn.Services;
@@ -227,5 +230,43 @@ public class SettingsTests
         Assert.Equal(3,displays.Count);
         Assert.Equal("Saved display unavailable — OFFLINE",displays[1].Label);
         Assert.Equal("Saved display unavailable — offline",displays[2].Label);
+    }
+    [Fact] public void ImportRetainsFilteredEditedCommandAndSelection()
+    {
+        ExceptionDispatchInfo? failure=null;
+        var thread=new Thread(()=>
+        {
+            var previous=Runner.Settings;
+            string path=System.IO.Path.Combine(System.IO.Path.GetTempPath(),Guid.NewGuid()+".json");
+            try
+            {
+                Runner.Settings=new Settings();
+                Runner.Settings.Commands.Add(new Command{Shortcut="t",Path="wt.exe",Description="Original"});
+                var vm=new RunnerSettingsViewModel(null!);
+                vm.LoadCommands();
+                vm.SearchText="Original";
+                var command=Assert.Single(vm.Commands!);
+                vm.SelectedCommand=command;
+                command.Description="Renamed";
+                Assert.True(vm.FilteredCommands!.Contains(command));
+                File.WriteAllText(path,"[{\"Shortcut\":\"d\",\"Path\":\"taskmgr.exe\"}]");
+                Assert.Equal(1,vm.ImportCommands(path).Imported);
+                Assert.Same(command,vm.SelectedCommand);
+                Assert.True(vm.FilteredCommands!.Contains(command));
+                Assert.True(vm.HasUnsavedChanges);
+                Assert.True(command.IsDirty);
+                vm.SearchText="Other";
+                Assert.False(vm.FilteredCommands!.Contains(command));
+                vm.DiscardChanges();
+                Assert.False(vm.HasUnsavedChanges);
+                Assert.Equal("Original",Assert.Single(vm.Commands!).Description);
+            }
+            catch(Exception ex) { failure=ExceptionDispatchInfo.Capture(ex); }
+            finally { Runner.Settings=previous; File.Delete(path); }
+        }) {IsBackground=true};
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(15)),"STA settings fixture timed out");
+        failure?.Throw();
     }
 }

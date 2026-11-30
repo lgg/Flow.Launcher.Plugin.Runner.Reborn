@@ -82,7 +82,10 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
                 _subscribed.Clear();
             }
             _commands = value;
-            _editedFilteredCommand=null;
+            // Import replaces the collection but retains the existing command
+            // instances. Keep a pinned edit visible until the search changes.
+            if (_editedFilteredCommand!=null && value?.Contains(_editedFilteredCommand)!=true)
+                _editedFilteredCommand=null;
             _filtered=value==null ? null : new ListCollectionView(value) {Filter=MatchesFilter};
             if (_commands != null)
             {
@@ -330,7 +333,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             // refresh work on every item of a potentially large import.
             var selection=SelectedCommand;
             Commands=new ObservableCollection<CommandViewModel>(Commands.Concat(additions));
-            if (selection!=null && _filtered?.Contains(selection)==true) SelectedCommand=selection;
+            SelectedCommand=selection!=null && _filtered?.Contains(selection)==true ? selection : null;
             RebuildDisplayChoices();
             RefreshDirtyState();
         }

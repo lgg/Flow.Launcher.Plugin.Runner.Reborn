@@ -164,7 +164,13 @@ public partial class RunnerSettings
         var oldIndex = _viewModel.Commands.IndexOf(droppedData);
         var newIndex = _viewModel.Commands.IndexOf(targetData);
 
-        if (oldIndex != newIndex) { _viewModel.MoveCommand(oldIndex, newIndex); _viewModel.SelectedCommand = droppedData; }
+        // A drop from another settings panel or a removed item has no valid
+        // source index. Never select a command outside this panel's collection.
+        if (oldIndex<0 || newIndex<0 || oldIndex==newIndex) return;
+        _viewModel.MoveCommand(oldIndex,newIndex);
+        _viewModel.SelectedCommand=droppedData;
+        e.Handled=true;
+        e.Effects=DragDropEffects.Move;
     }
 
     private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
