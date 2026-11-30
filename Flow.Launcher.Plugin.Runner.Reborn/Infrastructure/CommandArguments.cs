@@ -65,25 +65,7 @@ internal static class CommandArguments
         value.Length == 0 || value.Any(char.IsWhiteSpace) || value.Contains('"')
             ? "\"" + EscapeQuoted(value, true) + "\"" : value;
 
-    // Adjacent literal backslashes must not escape the opening quote of a
-    // generated argument (for example C:\{0} where {0} contains a space).
-    private static void AppendArgument(StringBuilder output, string value)
-    {
-        var encoded = Quote(value);
-        if (encoded.StartsWith('"'))
-        {
-            int trailing = 0;
-            for (int i = output.Length - 1; i >= 0 && output[i] == '\\'; i--) trailing++;
-            output.Append('\\',trailing);
-        }
-        output.Append(encoded);
-    }
-
-    private static bool FollowedByQuote(string template, int index)
-    {
-        while (index < template.Length && template[index] == '\\') index++;
-        return index < template.Length && template[index] == '"';
-    }
+    internal const int MaximumCommandLineLength = 32767;
 
     public static string Format(string? template, IEnumerable<string>? terms)
     {
@@ -116,35 +98,106 @@ internal static class CommandArguments
 
     private static (string Text, int Count, bool Wildcard) Expand(string template, string[] terms)
     {
+        if (template.Length > MaximumCommandLineLength || terms.Any(t => t.Length > MaximumCommandLineLength))
+            throw new FormatException("Command line exceeds the Windows length limit.");
+
         var output = new StringBuilder();
         bool quoted = false, wildcard = false;
-        int maximum = -1, slashes = 0;
+        int maximum = -1;
+        int rawSlashes = 0, valueSlashes = 0;
+
+        void CheckLength()
+        {
+            if (output.Length > MaximumCommandLineLength)
+                throw new FormatException("Expanded command line exceeds the Windows length limit.");
+        }
+
+        // Raw template escapes are retained. A value's backslashes, however, must
+        // be doubled before a subsequent quote to keep them literal.
+        void Raw(char ch)
+        {
+            if (ch == '\\') { rawSlashes++; output.Append(ch); return; }
+            if (ch == '"')
+            {
+                output.Append('\\',valueSlashes);
+                if (rawSlashes % 2 == 0) quoted = !quoted;
+            }
+            output.Append(ch);
+            rawSlashes = valueSlashes = 0;
+        }
+
+        void Value(string value)
+        {
+            // The template's slash run before a nonempty placeholder is literal,
+            // not an escape of a quote introduced by the placeholder.
+            if (value.Length != 0)
+            {
+                valueSlashes += rawSlashes;
+                rawSlashes = 0;
+            }
+
+            if (quoted)
+            {
+                foreach (char ch in value)
+                {
+                    if (ch == '\\') { output.Append(ch); valueSlashes++; continue; }
+                    if (ch == '"') output.Append('\\',valueSlashes + 1);
+                    output.Append(ch);
+                    valueSlashes = rawSlashes = 0;
+                }
+            }
+            else
+            {
+                string encoded = Quote(value);
+                if (encoded.StartsWith('"'))
+                {
+                    output.Append('\\',valueSlashes + rawSlashes);
+                    output.Append(encoded);
+                    valueSlashes = rawSlashes = 0;
+                }
+                else
+                {
+                    output.Append(encoded);
+                    foreach (char ch in encoded)
+                    {
+                        if (ch == '\\') valueSlashes++;
+                        else valueSlashes = rawSlashes = 0;
+                    }
+                }
+            }
+            CheckLength();
+        }
+
         for (int i = 0; i < template.Length; i++)
         {
             char c = template[i];
-            if (c == '"' && slashes % 2 == 0) quoted = !quoted;
-            slashes = c == '\\' ? slashes + 1 : 0;
             if (c == '{')
             {
                 if (i + 1 < template.Length && template[i + 1] == '{')
-                { output.Append('{'); i++; continue; }
-                // Static script/JSON braces are not positional placeholders. Preserve them.
+                { Raw('{'); i++; continue; }
+                // Static script/JSON braces are not positional placeholders.
                 if (i + 1 == template.Length || (!char.IsAsciiDigit(template[i + 1]) && template[i + 1] != '*'))
-                { output.Append(c); continue; }
+                { Raw(c); continue; }
                 int end = template.IndexOf('}', i + 1);
                 if (end < 0) throw new FormatException("Unclosed placeholder.");
                 string token = template.Substring(i + 1, end - i - 1);
-                bool closes = FollowedByQuote(template,end + 1);
                 if (token == "*")
                 {
                     wildcard = true;
-                    if (quoted) output.Append(EscapeQuoted(string.Join(" ",terms),closes));
+                    if (quoted)
+                    {
+                        for (int j = 0; j < terms.Length; j++)
+                        {
+                            if (j != 0) Value(" ");
+                            Value(terms[j]);
+                        }
+                    }
                     else
                     {
                         for (int j = 0; j < terms.Length; j++)
                         {
-                            if (j != 0) output.Append(' ');
-                            AppendArgument(output,terms[j]);
+                            if (j != 0) Raw(' ');
+                            Value(terms[j]);
                         }
                     }
                 }
@@ -152,38 +205,35 @@ internal static class CommandArguments
                 {
                     int separator = token.IndexOfAny(new[] { ',', ':' });
                     string indexText = separator < 0 ? token : token.Substring(0, separator);
-                    if (!int.TryParse(indexText, NumberStyles.None, CultureInfo.InvariantCulture, out int index)
-                        || index > 1024)
+                    if (!int.TryParse(indexText, NumberStyles.None, CultureInfo.InvariantCulture, out int index) || index > 1024)
                         throw new FormatException("Invalid positional placeholder.");
                     maximum = Math.Max(maximum, index);
                     string value = index < terms.Length ? terms[index] : "";
-                    // Preserve composite alignment/format syntax without allocating an array by index.
                     if (separator >= 0)
                     {
                         string suffix = token.Substring(separator);
                         if (suffix.StartsWith(","))
                         {
                             var alignmentText = suffix.Substring(1).Split(':')[0].Trim();
-                            if (!int.TryParse(alignmentText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int alignment) || alignment < -4096 || alignment > 4096)
+                            if (!int.TryParse(alignmentText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int alignment) ||
+                                alignment < -4096 || alignment > 4096)
                                 throw new FormatException("Invalid alignment.");
                         }
                         value = string.Format(CultureInfo.InvariantCulture, "{0" + suffix + "}", value);
                     }
-                    if (index < terms.Length || value.Length > 0)
-                    {
-                        if (quoted) output.Append(EscapeQuoted(value,closes));
-                        else AppendArgument(output,value);
-                    }
+                    if (index < terms.Length || value.Length > 0) Value(value);
                 }
                 i = end;
             }
             else if (c == '}')
             {
                 if (i + 1 < template.Length && template[i + 1] == '}') i++;
-                output.Append('}');
+                Raw('}');
             }
-            else output.Append(c);
+            else Raw(c);
+            CheckLength();
         }
+        // A trailing backslash without a following quote remains literal.
         return (output.ToString(), maximum + 1, wildcard);
     }
 }

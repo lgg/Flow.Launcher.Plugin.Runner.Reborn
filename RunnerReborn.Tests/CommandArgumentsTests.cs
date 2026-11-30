@@ -78,4 +78,21 @@ public class CommandArgumentsTests
         var formatted=CommandArguments.Format(@"C:\{*}",new[]{"two words","other"});
         Assert.Equal(new[]{@"C:\two words","other"},CommandArguments.Parse(formatted));
     }
+    [Fact] public void AdjacentQuotedPlaceholdersPreserveSlashBeforeQuote()
+    {
+        var formatted=CommandArguments.Format("\"{0}{1}\"",new[]{@"C:\folder\","\"suffix"});
+        Assert.Equal(new[]{@"C:\folder\"+"\"suffix"},CommandArguments.Parse(formatted));
+    }
+
+    [Fact] public void EmptyPlaceholderDoesNotLosePreviousTrailingSlash()
+    {
+        var formatted=CommandArguments.Format("\"{0}{1}\"",new[]{@"C:\folder\"});
+        Assert.Equal(new[]{@"C:\folder\"},CommandArguments.Parse(formatted));
+    }
+
+    [Fact] public void BoundsExpansionSize()
+    {
+        Assert.Throws<FormatException>(()=>CommandArguments.Format("{0,4096}{0,4096}{0,4096}{0,4096}{0,4096}{0,4096}{0,4096}{0,4096}",new[]{"a"}));
+        Assert.Throws<FormatException>(()=>CommandArguments.Format("{*}",new[]{new string('x',32768)}));
+    }
 }

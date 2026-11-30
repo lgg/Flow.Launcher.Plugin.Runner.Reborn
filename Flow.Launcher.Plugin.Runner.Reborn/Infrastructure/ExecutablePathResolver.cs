@@ -17,7 +17,8 @@ internal static class ExecutablePathResolver
         if (text.Length >= 2 && text[0] == '"' && text[^1] == '"') text = text[1..^1];
         // Percent-encoded URL text is not an environment-variable path.
         // Leave an already absolute non-file URI untouched.
-        return IsUrl(text) ? text : Environment.ExpandEnvironmentVariables(text);
+        return IsUrl(text) || (text.StartsWith("file:",StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(text,UriKind.Absolute,out _))
+            ? text : Environment.ExpandEnvironmentVariables(text);
     }
 
     public static bool IsUrl(string path) =>
