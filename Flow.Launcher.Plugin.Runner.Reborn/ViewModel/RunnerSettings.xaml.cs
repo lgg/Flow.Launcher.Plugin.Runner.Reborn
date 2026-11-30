@@ -11,9 +11,9 @@ using DragEventArgs = System.Windows.DragEventArgs;
 using DragDropEffects = System.Windows.DragDropEffects;
 using ListBox = System.Windows.Controls.ListBox;
 using MouseEventArgs = System.Windows.Input.MouseEventArgs;
-using Wox.Plugin.Runner.Infrastructure;
+using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
-namespace Wox.Plugin.Runner.ViewModel;
+namespace Flow.Launcher.Plugin.Runner.Reborn.ViewModel;
 
 /// <summary>
 ///     Interaction logic for RunnerSettings.xaml

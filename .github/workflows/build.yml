@@ -16,11 +16,11 @@ jobs:
         with:
           dotnet-version: 9.0.x
       - name: Restore
-        run: dotnet restore Wox.Plugin.Runner.sln
+        run: dotnet restore Flow.Launcher.Plugin.Runner.Reborn.sln
       - name: Build
-        run: dotnet build Wox.Plugin.Runner.sln --no-restore -c Release
+        run: dotnet build Flow.Launcher.Plugin.Runner.Reborn.sln --no-restore -c Release
       - name: Test and coverage
-        run: dotnet test Wox.Plugin.Runner.sln --no-build -c Release --collect "XPlat Code Coverage" --logger trx --results-directory TestResults
+        run: dotnet test Flow.Launcher.Plugin.Runner.Reborn.sln --no-build -c Release --collect "XPlat Code Coverage" --logger trx --results-directory TestResults
       - uses: actions/upload-artifact@v4
         if: always()
         with:

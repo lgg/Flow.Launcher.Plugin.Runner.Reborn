@@ -1,11 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Windows.Media;
-using Wox.Plugin.Runner.Services;
+using Flow.Launcher.Plugin.Runner.Reborn.Services;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
-namespace Wox.Plugin.Runner.ViewModel;
+namespace Flow.Launcher.Plugin.Runner.Reborn.ViewModel;
 
 public sealed class CommandViewModel : INotifyPropertyChanged
 {

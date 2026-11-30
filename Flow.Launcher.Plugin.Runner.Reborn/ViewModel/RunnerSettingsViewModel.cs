@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using Wox.Plugin.Runner.Services;
+using Flow.Launcher.Plugin.Runner.Reborn.Services;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
@@ -9,9 +9,9 @@ using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Flow.Launcher.Plugin;
 using JetBrains.Annotations;
-using Wox.Plugin.Runner.Infrastructure;
+using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
-namespace Wox.Plugin.Runner.ViewModel;
+namespace Flow.Launcher.Plugin.Runner.Reborn.ViewModel;
 
 public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 {
