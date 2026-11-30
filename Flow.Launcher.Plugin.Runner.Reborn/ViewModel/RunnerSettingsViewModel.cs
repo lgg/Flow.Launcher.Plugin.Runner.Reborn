@@ -20,20 +20,31 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     private bool _hasUnsavedChanges;
     private string _searchText = string.Empty;
     private CommandViewModel? _selectedCommand;
-    public IReadOnlyList<DisplayChoice> Displays
+    private IReadOnlyList<DisplayChoice> _nativeDisplays = Array.Empty<DisplayChoice>();
+    private IReadOnlyList<DisplayChoice> _displays = Array.Empty<DisplayChoice>();
+    public IReadOnlyList<DisplayChoice> Displays => _displays;
+
+    public void RefreshDisplays()
     {
-        get
-        {
-            var displays = WindowPlacementService.Displays().ToList();
-            displays.Insert(0,new DisplayChoice("","No display selected — primary fallback"));
-            var selected = SelectedCommand?.MonitorDevice;
-            if (!string.IsNullOrWhiteSpace(selected) &&
-                !displays.Any(d=>string.Equals(d.Id,selected,StringComparison.OrdinalIgnoreCase)))
-                displays.Add(new DisplayChoice(selected,"Saved display unavailable — primary fallback"));
-            return displays;
-        }
+        _nativeDisplays = WindowPlacementService.Displays();
+        RebuildDisplayChoices();
     }
-    public void RefreshDisplays() => OnPropertyChanged(nameof(Displays));
+
+    private void RebuildDisplayChoices()
+    {
+        var displays = _nativeDisplays.ToList();
+        displays.Insert(0,new DisplayChoice("","No display selected — primary fallback"));
+        foreach (var id in (Commands?.Select(c=>c.MonitorDevice) ?? Enumerable.Empty<string>())
+            .Where(id=>!string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!displays.Any(d=>string.Equals(d.Id,id,StringComparison.OrdinalIgnoreCase)))
+                displays.Add(new DisplayChoice(id,"Saved display unavailable — "+id));
+        }
+        // Avoid replacing ItemsSource for every selected command or keystroke.
+        if (_displays.SequenceEqual(displays)) return;
+        _displays=displays;
+        OnPropertyChanged(nameof(Displays));
+    }
 
     public RunnerSettingsViewModel(PluginInitContext context)
     {
@@ -88,7 +99,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         set
         {
             if (_searchText == value) return;
-            _searchText = value;
+            _searchText = value ?? "";
             OnPropertyChanged();
             OnPropertyChanged(nameof(FilteredCommands));
         }
@@ -103,7 +114,6 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             _selectedCommand = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(CommandIsSelected));
-            RefreshDisplays();
         }
     }
 
@@ -156,11 +166,13 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             foreach (CommandViewModel cmd in e.OldItems)
                 cmd.PropertyChanged -= Command_PropertyChanged;
         OnPropertyChanged(nameof(FilteredCommands));
+        RebuildDisplayChoices();
     }
 
     private void Command_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         RefreshDirtyState();
+        if (e.PropertyName == nameof(CommandViewModel.MonitorDevice)) RebuildDisplayChoices();
     }
 
     private void RefreshDirtyState()
@@ -258,18 +270,21 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
     public string? LegacySettingsFile => SettingsMigration.FindLegacyFile(_context?.CurrentPluginMetadata.PluginSettingsDirectoryPath);
 
-    public int ImportCommands(string path)
+    public sealed record ImportSummary(int Imported,int Duplicates,int Invalid);
+
+    public ImportSummary ImportCommands(string path)
     {
-        if (Commands == null) return 0;
-        var imported = SettingsMigration.Read(path);
+        if (Commands == null) return new(0,0,0);
+        var imported = SettingsMigration.ReadForImport(path);
         var count = 0;
-        foreach (var command in imported)
+        var duplicates=0;
+        foreach (var command in imported.Commands)
         {
-            if (Commands.Any(c => SettingsMigration.SameForImport(c.GetCommand(), command))) continue;
+            if (Commands.Any(c => SettingsMigration.SameForImport(c.GetCommand(),command))) { duplicates++; continue; }
             Commands.Add(new CommandViewModel(command));
             count++;
         }
-        return count;
+        return new(count,duplicates,imported.SkippedInvalid);
     }
 
     public void DiscardChanges()

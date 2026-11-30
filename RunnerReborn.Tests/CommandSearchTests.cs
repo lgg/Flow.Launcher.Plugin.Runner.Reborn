@@ -43,4 +43,8 @@ public class CommandSearchTests
         Assert.Equal("ta",CommandSearch.AutoComplete("",C("ta")));
         Assert.Equal("r ta ",CommandSearch.AutoComplete("r",C("ta","{*}")));
     }
+    [Fact] public void AutocompleteKeepsExistingArgumentsIncludingExplicitEmpty()
+    {
+        Assert.Equal("r ta \"two words\" \"\"",CommandSearch.AutoComplete("r",C("ta","{*}"),new[]{"two words",""}));
+    }
 }

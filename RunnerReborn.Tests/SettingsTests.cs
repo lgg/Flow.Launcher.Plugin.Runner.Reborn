@@ -101,4 +101,32 @@ public class SettingsTests
         Assert.Equal(PlacementMode.SystemDefault,command.WindowPlacement);
         Assert.Equal(CommandIconMode.Automatic,command.IconMode);
     }
+    [Fact] public void ImportReportsSkippedIncompleteEntries()
+    {
+        var result=SettingsMigration.ParseForImport("""[null,{"Shortcut":"t","Path":"wt.exe"},{"Shortcut":"bad","Path":""}]""");
+        Assert.Single(result.Commands);
+        Assert.Equal(2,result.SkippedInvalid);
+    }
+
+    [Fact] public void SavedVerificationDoesNotIgnoreInvalidExtraEntries()
+    {
+        string path=System.IO.Path.Combine(System.IO.Path.GetTempPath(),Guid.NewGuid()+".json");
+        try
+        {
+            var expected=new[]{new Command {Shortcut="t",Path="wt.exe"}};
+            System.IO.File.WriteAllText(path,"["+JsonSerializer.Serialize(expected[0])+",null]");
+            Assert.False(SettingsMigration.VerifySaved(path,expected));
+        }
+        finally { System.IO.File.Delete(path); }
+    }
+
+    [Fact] public void ViewModelNormalizesBaselineAndUsesShortcutAsFallback()
+    {
+        var vm=new CommandViewModel(new Command {Shortcut="t",Path="wt.exe",Description=null!});
+        Assert.Equal("t",vm.DisplayText);
+        vm.Description="Terminal";
+        vm.Description="";
+        Assert.False(vm.IsDirty);
+        Assert.Equal("t",vm.DisplayText);
+    }
 }

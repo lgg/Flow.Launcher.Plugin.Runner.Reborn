@@ -106,8 +106,8 @@ public partial class RunnerSettings
         if (dialog.ShowDialog() != true) return;
         try
         {
-            var count = _viewModel.ImportCommands(dialog.FileName);
-            MessageBox.Show($"Imported {count} commands. Review and save to apply.", "Plugin Runner Reborn");
+            var summary = _viewModel.ImportCommands(dialog.FileName);
+            MessageBox.Show($"Imported {summary.Imported} commands; skipped {summary.Duplicates} identical and {summary.Invalid} incomplete entries. Review all imported commands and save to apply.", "Plugin Runner Reborn");
         }
         catch (Exception ex) { MessageBox.Show(ex.Message, "Import failed"); }
     }

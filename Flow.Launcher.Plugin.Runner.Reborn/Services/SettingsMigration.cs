@@ -10,13 +10,33 @@ internal static class SettingsMigration
 {
     private static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true };
 
-    public static List<Command> Read(string path)
+    private const int MaxSettingsBytes = 8 * 1024 * 1024;
+
+    private static string ReadText(string path)
     {
-        if (new FileInfo(path).Length > 8 * 1024 * 1024) throw new InvalidDataException("Settings file is too large.");
-        return Parse(File.ReadAllText(path));
+        using var stream = new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+        if (stream.Length > MaxSettingsBytes) throw new InvalidDataException("Settings file is too large.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
     }
 
-    public static List<Command> Parse(string json)
+    public static List<Command> Read(string path) => Parse(ReadText(path));
+
+    internal sealed record ImportResult(List<Command> Commands,int SkippedInvalid);
+
+    internal static ImportResult ReadForImport(string path) => ParseForImport(ReadText(path));
+
+    public static List<Command> Parse(string json) => ParseForImport(json).Commands;
+
+    internal static ImportResult ParseForImport(string json)
+    {
+        var raw = Deserialize(json);
+        var valid = raw.Where(c => c != null && !string.IsNullOrWhiteSpace(c.Shortcut) &&
+            !string.IsNullOrWhiteSpace(c.Path)).Select(c => Normalize(c!)).ToList();
+        return new(valid,raw.Count-valid.Count);
+    }
+
+    private static List<Command?> Deserialize(string json)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
@@ -24,11 +44,10 @@ internal static class SettingsMigration
             !root.EnumerateObject().Any(p => p.Name.Equals("Commands", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("This file does not contain Runner commands.");
         var commands = root.ValueKind == JsonValueKind.Array
-            ? JsonSerializer.Deserialize<List<Command>>(json, Options)
-            : JsonSerializer.Deserialize<Settings>(json, Options)?.Commands?.ToList();
+            ? JsonSerializer.Deserialize<List<Command?>>(json, Options)
+            : JsonSerializer.Deserialize<Settings>(json, Options)?.Commands?.Cast<Command?>().ToList();
         if (commands == null) throw new InvalidDataException("No commands found.");
-        return commands.Where(c => c != null && !string.IsNullOrWhiteSpace(c.Shortcut) &&
-            !string.IsNullOrWhiteSpace(c.Path)).Select(Normalize).ToList();
+        return commands;
     }
 
     internal static Command Normalize(Command command)
@@ -65,7 +84,9 @@ internal static class SettingsMigration
     {
         try
         {
-            var actual = Read(path);
+            // Do not filter or normalize the persisted payload: otherwise an extra
+            // invalid entry or incorrect enum could be mistaken for a successful save.
+            var actual = Deserialize(ReadText(path));
             return actual.Count == expected.Count && actual.Zip(expected, SameCommand).All(equal => equal);
         }
         catch (InvalidDataException) { return false; }

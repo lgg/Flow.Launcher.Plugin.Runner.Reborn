@@ -41,7 +41,7 @@ public class Runner : IPlugin, ISettingProvider
         {
             var command = m.Command;
             var description = string.IsNullOrWhiteSpace(command.Description) ? command.Shortcut : command.Description;
-            var withArguments = m.Exact && m.Terms.Length > 0;
+            var withArguments = m.Terms.Length > 0;
             return new Result
             {
                 Score = m.Score,
@@ -49,7 +49,7 @@ public class Runner : IPlugin, ISettingProvider
                 SubTitle = withArguments
                     ? $"[{command.Shortcut}] Run with arguments: {string.Join(" ", m.Terms)}"
                     : $"[{command.Shortcut}] {GetPathPreview(command.Path)}",
-                AutoCompleteText = CommandSearch.AutoComplete(query.ActionKeyword, command),
+                AutoCompleteText = CommandSearch.AutoComplete(query.ActionKeyword,command,m.Terms),
                 AsyncAction = _ => RunCommandAsync(command, m.Terms),
                 IcoPath = CommandIconService.Resolve(command)
             };

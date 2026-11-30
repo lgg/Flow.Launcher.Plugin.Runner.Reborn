@@ -27,9 +27,11 @@ internal static class CommandSearch
             .Where(m => m.Score > 0).OrderByDescending(m => m.Score).ToArray();
     }
 
-    public static string AutoComplete(string? keyword, Command command)
+    public static string AutoComplete(string? keyword, Command command, string[]? terms = null)
     {
-        var suffix = string.IsNullOrEmpty(command.ArgumentsFormat) ? "" : " ";
-        return string.IsNullOrWhiteSpace(keyword) ? command.Shortcut + suffix : keyword + " " + command.Shortcut + suffix;
+        string prefix=string.IsNullOrWhiteSpace(keyword) ? command.Shortcut : keyword + " " + command.Shortcut;
+        if (terms is {Length:>0})
+            return prefix+" "+string.Join(" ",terms.Select(CommandArguments.Quote));
+        return prefix+(string.IsNullOrEmpty(command.ArgumentsFormat) ? "" : " ");
     }
 }

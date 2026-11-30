@@ -32,7 +32,6 @@ public sealed class CommandViewModel : INotifyPropertyChanged
 
     public CommandViewModel(Command command)
     {
-        Command = command;
         _description = command.Description ?? "";
         _shortcut = command.Shortcut ?? "";
         _path = command.Path ?? "";
@@ -45,6 +44,7 @@ public sealed class CommandViewModel : INotifyPropertyChanged
         _moveExistingWindow = command.MoveExistingWindow;
         _iconMode = Enum.IsDefined(command.IconMode) ? command.IconMode : CommandIconMode.Automatic;
         _customIconPath = command.CustomIconPath ?? "";
+        Command = GetCommand();
     }
 
     private Command Command { get; set; }
@@ -52,31 +52,31 @@ public sealed class CommandViewModel : INotifyPropertyChanged
     public string Description
     {
         get => _description;
-        set => SetField(ref _description, value);
+        set => SetField(ref _description, value ?? "");
     }
 
     public string Shortcut
     {
         get => _shortcut;
-        set => SetField(ref _shortcut, value);
+        set => SetField(ref _shortcut, value ?? "");
     }
 
     public string Path
     {
         get => _path;
-        set => SetField(ref _path, value);
+        set => SetField(ref _path, value ?? "");
     }
 
     public string WorkingDirectory
     {
         get => _workingDirectory;
-        set => SetField(ref _workingDirectory, value);
+        set => SetField(ref _workingDirectory, value ?? "");
     }
 
     public string ArgumentsFormat
     {
         get => _argumentsFormat;
-        set => SetField(ref _argumentsFormat, value);
+        set => SetField(ref _argumentsFormat, value ?? "");
     }
 
     public bool RunAsAdministrator
@@ -118,7 +118,7 @@ public sealed class CommandViewModel : INotifyPropertyChanged
     public string CustomIconPath
     {
         get => _customIconPath;
-        set => SetField(ref _customIconPath, value);
+        set => SetField(ref _customIconPath, value ?? "");
     }
 
     public sealed record PlacementChoice(PlacementMode Value, string Label);
@@ -152,7 +152,7 @@ public sealed class CommandViewModel : INotifyPropertyChanged
 
     public string DirtyIndicator => IsDirty ? "● " : "";
 
-    public string DisplayText => $"{DirtyIndicator}{Description}";
+    public string DisplayText => DirtyIndicator + (!string.IsNullOrWhiteSpace(Description) ? Description : !string.IsNullOrWhiteSpace(Shortcut) ? Shortcut : "(New command)");
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
@@ -166,11 +166,11 @@ public sealed class CommandViewModel : INotifyPropertyChanged
         field = value;
         OnPropertyChanged(propertyName);
         CheckDirty();
-        if (propertyName == nameof(Description)) OnPropertyChanged(nameof(DisplayText));
+        if (propertyName == nameof(Description) || propertyName == nameof(Shortcut)) OnPropertyChanged(nameof(DisplayText));
         if (propertyName == nameof(WindowPlacement))
         { OnPropertyChanged(nameof(CanMoveExisting)); OnPropertyChanged(nameof(CanPickMonitor)); }
         if (propertyName == nameof(IconMode)) OnPropertyChanged(nameof(CanPickIcon));
-        if (propertyName == nameof(IconMode) || propertyName == nameof(CustomIconPath) || propertyName == nameof(Path))
+        if (propertyName == nameof(IconMode) || propertyName == nameof(CustomIconPath) || propertyName == nameof(Path) || propertyName == nameof(WorkingDirectory))
             OnPropertyChanged(nameof(IconPreview));
     }
 
