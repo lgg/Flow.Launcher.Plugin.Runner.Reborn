@@ -120,7 +120,7 @@ This project is derived from Jesse Barocio's [original Wox Runner](https://githu
 
 Window placement is best-effort for executable and batch targets. For URL/protocol, shortcut and document launches, relocation is limited to a newly activated window owned by the exact newly started process returned by Windows Shell; existing browser windows and unrelated handlers are not moved. Superseded in-process invocations omit the native Terminal positioning hint where cancellation is detected before launch; already issued launch/Win32 requests cannot be recalled.
 
-Latest source review: [pre-CI convergence and severity review](docs/pre-ci-convergence-audit.md).
+Latest source review: [pre-CI counterexample and failure-path audit](docs/pre-ci-counterexample-audit.md).
 
 When importing a configuration from another Reborn profile, local relative icon assets are resolved beside the imported Settings.json and copied into the current profile. Missing or inaccessible relative assets are reported; network-backed assets are not copied automatically.
 

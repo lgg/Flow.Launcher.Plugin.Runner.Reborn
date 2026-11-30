@@ -80,3 +80,5 @@ Run only after a successful automated validation and using its packaged artifact
 - [ ] Load a controlled invalid configuration and verify invalid commands are rejected before launch preparation.
 
 - [ ] Browse to an executable and working directory with a literal percent-delimited name; change the corresponding environment variable and verify the chosen paths remain unchanged. Verify ordinary browse paths and manual environment-variable templates still work.
+
+- [ ] Verify missing quoted path segments, adjacent quoted spans with missing arguments and explicitly empty values against a controlled argv fixture. Confirm a failed window snapshot does not retain an injected Terminal position hint.
