@@ -99,4 +99,11 @@ public class WindowPlacementTests
         Assert.False(WindowPlacementService.MatchesExecutable(@"D:\unknown\WindowsTerminal.exe","terminal-package","Unrelated_123"));
         Assert.False(WindowPlacementService.MatchesExecutable(@"D:\WindowsApps\Microsoft.WindowsTerminal_123\helper.exe","terminal-package","Microsoft.WindowsTerminal_8wekyb3d8bbwe"));
     }
+    [Fact] public void OrdinaryLiveRootDoesNotUseLooseForegroundMatch()
+    {
+        var other=new WindowPlacementService.Window(new IntPtr(2),Other,1000,@"C:\app.exe");
+        var snapshot=Snapshot();
+        Assert.Equal(WindowPlacementService.MatchEvidence.None,WindowPlacementService.Evidence(other,snapshot,Root,1000,NoChildren,@"C:\app.exe",other.Handle,true,false));
+        Assert.Equal(WindowPlacementService.MatchEvidence.NewActivation,WindowPlacementService.Evidence(other,snapshot,Root,1000,NoChildren,@"C:\app.exe",other.Handle,true,true));
+    }
 }

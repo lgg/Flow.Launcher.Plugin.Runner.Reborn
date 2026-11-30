@@ -17,7 +17,7 @@ foreach ($file in $trxFiles) {
     $passed += [int]$c.passed
     $failed += [int]$c.failed
 }
-if ($executed -le 0 -or $passed -le 0 -or $failed -ne 0) { throw 'Tests did not complete successfully.' }
+if ($executed -le 0 -or $passed -ne $executed -or $executed -ne $total -or $failed -ne 0) { throw 'Tests did not complete successfully.' }
 
 [xml]$report = Get-Content -LiteralPath $coverageFiles[0].FullName -Raw
 $root = $report.DocumentElement

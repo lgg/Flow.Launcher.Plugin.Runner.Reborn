@@ -46,12 +46,8 @@ internal static class LaunchOptions
         string arguments, string? workingDirectory, bool moveExisting, bool hideConsole)
     {
         var info = new ProcessStartInfo(helper) { UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(helper) ?? "" };
-        info.ArgumentList.Add(monitor ?? "");
-        info.ArgumentList.Add(executable);
-        info.ArgumentList.Add(arguments);
-        info.ArgumentList.Add(workingDirectory ?? "");
-        info.ArgumentList.Add(moveExisting ? "1" : "0");
-        info.ArgumentList.Add(hideConsole ? "1" : "0");
+        var request = new HelperLaunchRequest(monitor ?? "",executable,arguments,workingDirectory ?? "",moveExisting,hideConsole);
+        foreach (var value in request.ToArguments()) info.ArgumentList.Add(value);
         return info;
     }
 }

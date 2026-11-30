@@ -14,23 +14,20 @@ internal static class Program
     {
         try
         {
-            if (args.Length != 6 || !Path.IsPathFullyQualified(args[1]) ||
-                !File.Exists(args[1]) || (args[4] != "0" && args[4] != "1") ||
-                (args[5] != "0" && args[5] != "1"))
-                throw new ArgumentException("Invalid launch request.");
+            var request = HelperLaunchRequest.Parse(args);
 
-            var start = LaunchOptions.Build(args[1], args[2], Directory.Exists(args[3]) ? args[3] : null,
-                elevate: false, hideConsole: args[5] == "1");
-            if (string.IsNullOrEmpty(args[0]))
+            var start = LaunchOptions.Build(request.Executable,request.Arguments,Directory.Exists(request.WorkingDirectory) ? request.WorkingDirectory : null,
+                elevate: false,hideConsole: request.HideConsole);
+            if (string.IsNullOrEmpty(request.Monitor))
             {
                 Process.Start(start)?.Dispose();
                 return 0;
             }
-            var target = new WindowPlacementService.Target(args[0], IntPtr.Zero);
+            var target = new WindowPlacementService.Target(request.Monitor,IntPtr.Zero);
             var snapshot = WindowPlacementService.BeforeLaunch(target);
             var process = Process.Start(start);
             string? warning = null;
-            await WindowPlacementService.PlaceAsync(snapshot, process, args[1], args[4] == "1",
+            await WindowPlacementService.PlaceAsync(snapshot,process,request.Executable,request.MoveExisting,
                 message => warning = message);
             if (warning != null)
                 MessageBox(IntPtr.Zero, warning + "\nThe application may already be running.", "Plugin Runner Reborn", 0x30);

@@ -68,6 +68,7 @@ internal static class SettingsMigration
             var actual = Read(path);
             return actual.Count == expected.Count && actual.Zip(expected, SameCommand).All(equal => equal);
         }
+        catch (InvalidDataException) { return false; }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
         catch (JsonException) { return false; }
@@ -79,16 +80,19 @@ internal static class SettingsMigration
     {
         if (!string.IsNullOrWhiteSpace(currentSettingsDirectory))
         {
-            var parent = Path.GetDirectoryName(currentSettingsDirectory);
+            var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(currentSettingsDirectory));
             if (!string.IsNullOrWhiteSpace(parent))
             {
                 var sibling = Path.Combine(parent, "Wox.Plugin.Runner", "Settings.json");
                 if (File.Exists(sibling)) return sibling;
+                var older = Path.Combine(parent,"Wox.Plugin.Runner","Settings","commands.json");
+                if (File.Exists(older)) return older;
             }
         }
         var standard = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "FlowLauncher", "Settings", "Plugins", "Wox.Plugin.Runner", "Settings.json");
         if (File.Exists(standard)) return standard;
-        return null;
+        var legacyWox = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Wox.Plugin.Runner","commands.json");
+        return File.Exists(legacyWox) ? legacyWox : null;
     }
 }

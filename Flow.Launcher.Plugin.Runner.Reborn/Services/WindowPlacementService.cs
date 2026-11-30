@@ -124,9 +124,13 @@ internal static class WindowPlacementService
                     }
                 }
                 var foreground = GetForegroundWindow();
+                // Only use loose executable/activation correlation for a real shell/broker
+                // hand-off, not while a newly started ordinary root process is still alive.
+                bool allowBroker = root == 0 || rootStart == 0 || rootStart < snapshot.CapturedAt ||
+                    IsTerminalAlias(executable) || ProcessHasExited(launched);
                 var ranked = SnapshotWindows().Where(w => !IsIntermediateConsole(w, executable))
                     .Select(w => (Window: w, Evidence: Evidence(w, snapshot, root, rootStart, seenChildren,
-                        expected, foreground, moveExisting))).Where(m => m.Evidence != MatchEvidence.None).ToArray();
+                        expected, foreground, moveExisting,allowBroker))).Where(m => m.Evidence != MatchEvidence.None).ToArray();
                 return SelectBestCandidate(ranked, foreground);
 
             }
@@ -150,7 +154,7 @@ internal static class WindowPlacementService
         LaunchOptions.IsBatch(executable) && string.Equals(window.ClassName, "ConsoleWindowClass", StringComparison.Ordinal);
 
     internal static MatchEvidence Evidence(Window w, LaunchSnapshot snapshot, int root, long rootStart,
-        IReadOnlyDictionary<int, long> children, string? expected, IntPtr foreground, bool moveExisting)
+        IReadOnlyDictionary<int, long> children, string? expected, IntPtr foreground, bool moveExisting, bool allowBroker = true)
     {
         if (w.Handle == snapshot.Target.FlowWindow || w.Pid == Environment.ProcessId || w.Started == 0) return MatchEvidence.None;
         // A pre-existing hidden window becoming visible is not a new window. When the old
@@ -166,9 +170,9 @@ internal static class WindowPlacementService
             if (sameProcess && (rootStart >= snapshot.CapturedAt || activated)) return MatchEvidence.NewRoot;
             if (child && w.Started >= snapshot.CapturedAt && (expected == null || exact || activated))
                 return MatchEvidence.NewDescendant;
-            if (exact && activated) return MatchEvidence.NewActivation;
+            if (allowBroker && exact && activated) return MatchEvidence.NewActivation;
         }
-        else if (moveExisting && ((sameProcess && w.Handle == foreground) || (exact && activated)))
+        else if (moveExisting && ((sameProcess && w.Handle == foreground) || (allowBroker && exact && activated)))
             return MatchEvidence.ExistingActivation;
         return MatchEvidence.None;
     }
@@ -212,6 +216,14 @@ internal static class WindowPlacementService
                    parent.StartsWith(packages + "Microsoft.WindowsTerminalPreview_", StringComparison.OrdinalIgnoreCase);
         }
         return !string.IsNullOrEmpty(actual) && string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool ProcessHasExited(Process? process)
+    {
+        if (process == null) return true;
+        try { return process.HasExited; }
+        catch (InvalidOperationException) { return false; }
+        catch (System.ComponentModel.Win32Exception) { return false; }
     }
 
     private static bool PidWasReused(int pid, long expected)
@@ -397,7 +409,7 @@ internal static class WindowPlacementService
             ? entry.Id : device;
     }
 
-    private static Point CursorPoint() { GetCursorPos(out var p); return p; }
+    private static Point CursorPoint() { if (!GetPhysicalCursorPos(out var p)) GetCursorPos(out p); return p; }
 
     private static IntPtr ResolveMonitor(string? device)
     {
@@ -485,6 +497,7 @@ internal static class WindowPlacementService
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(Point point, uint flags);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point point);
+    [DllImport("user32.dll")] private static extern bool GetPhysicalCursorPos(out Point point);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
     [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, EnumMonitorProc proc, IntPtr data);
     [DllImport("user32.dll")] private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
