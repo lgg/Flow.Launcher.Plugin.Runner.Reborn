@@ -100,7 +100,7 @@ internal static class CommandArguments
                 throw new FormatException("Expanded command line exceeds the Windows length limit.");
             values.Add((value,missing));
             return token;
-        }).Text;
+        },maximumExpandedLength:MaximumCommandLineLength*40).Text;
         if (values.Count==0) return marked;
 
         static bool WindowsSeparator(char c) => c is ' ' or '\t';
@@ -203,7 +203,7 @@ internal static class CommandArguments
         return new(expanded.Text,environment);
     }
 
-    private static (string Text, int Count, bool Wildcard) Expand(string template, string[] terms,Func<string,bool,bool,string>? substitute=null,bool shellSyntax=false)
+    private static (string Text, int Count, bool Wildcard) Expand(string template, string[] terms,Func<string,bool,bool,string>? substitute=null,bool shellSyntax=false,int maximumExpandedLength=MaximumCommandLineLength)
     {
         if (template.IndexOf('\0')>=0 || terms.Any(t=>t.IndexOf('\0')>=0))
             throw new FormatException("Command lines cannot contain a NUL character.");
@@ -218,7 +218,9 @@ internal static class CommandArguments
 
         void CheckLength()
         {
-            if (output.Length>MaximumCommandLineLength) throw new FormatException("Expanded command line exceeds the Windows length limit.");
+            // Format uses bounded opaque markers, which can be larger than
+            // the actual argv. Only the final renderer enforces the OS limit.
+            if (output.Length>maximumExpandedLength) throw new FormatException("Expanded argument template is too long.");
         }
 
         void Raw(char ch)

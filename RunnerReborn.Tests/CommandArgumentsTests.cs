@@ -142,4 +142,10 @@ public class CommandArgumentsTests
         Assert.Equal(new[]{""},CommandArguments.Parse(CommandArguments.Format("\"{0}\"",null)));
         Assert.Equal(new[]{""},CommandArguments.Parse(CommandArguments.Format("\"{*}\"",null)));
     }
+    [Fact] public void InternalMarkersDoNotConsumeTheFinalCommandLineLimit()
+    {
+        var template=string.Concat(System.Linq.Enumerable.Repeat("{0}",7000));
+        Assert.Equal("",CommandArguments.Format(template,null));
+        Assert.Equal(new string('x',7000),CommandArguments.Format(template,new[]{"x"}));
+    }
 }
