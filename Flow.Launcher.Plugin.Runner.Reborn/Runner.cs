@@ -133,8 +133,9 @@ public class Runner : IPlugin, ISettingProvider
         try
         {
             var target = WindowPlacementService.Capture(command);
-            var args = GetProcessArguments(command, terms);
-            return await Task.Run(() => RunCommand(command, args, target));
+            string? explorer = string.Equals(ExecutablePathResolver.Normalize(command.WorkingDirectory), "{explorer}", StringComparison.OrdinalIgnoreCase)
+                ? ExplorerPathsService.GetOpenExplorerPaths().FirstOrDefault() : null;
+            return await Task.Run(() => RunCommand(command, GetProcessArguments(command, terms, explorer), target));
         }
         catch (FormatException ex)
         {
@@ -163,7 +164,7 @@ public class Runner : IPlugin, ISettingProvider
                 return false;
             }
 
-            if (!ExecutablePathResolver.CanResolve(args.FileName))
+            if (!args.IsResolved)
             {
                 Context.API.ShowMsg("Error: File Not Found",
                     $"The file does not exist:\n{args.FileName}\n\n" +
@@ -173,54 +174,35 @@ public class Runner : IPlugin, ISettingProvider
                 return false;
             }
 
-            var startInfo = new ProcessStartInfo(args.FileName, args.Arguments)
+            string? directory = Directory.Exists(args.WorkingDirectory) ? args.WorkingDirectory : null;
+            if (directory == null && !string.IsNullOrWhiteSpace(args.WorkingDirectory))
             {
-                UseShellExecute = true
-            };
-
-            if (command.RunAsAdministrator)
-                startInfo.Verb = "runas";
-
-            // Working directory if set via settings will be args.WorkingDirectory.
-            // If not set (e.g. when the command path is a URL), args.WorkingDirectory will be
-            // empty and the process simply runs from the application's directory.
-            if (Directory.Exists(args.WorkingDirectory))
-            {
-                startInfo.WorkingDirectory = args.WorkingDirectory;
-            }
-            else if (!string.IsNullOrWhiteSpace(args.WorkingDirectory))
-            {
-                // Only warn when a working directory was actually resolved but does not exist on disk.
                 Context.API.ShowMsg("Error: Working Directory Not Found",
-                    $"The working directory does not exist:\n{args.WorkingDirectory}\n\n" +
-                    $"The command will run from the application's directory instead.");
+                    $"The working directory does not exist:\n{args.WorkingDirectory}\n\nUsing the executable's directory when available.");
                 Context.API.LogWarn(nameof(Runner), $"Working directory not found: {args.WorkingDirectory}");
+                if (!ExecutablePathResolver.IsUrl(args.FileName))
+                {
+                    var fallback = Path.GetDirectoryName(args.FileName);
+                    if (Directory.Exists(fallback)) directory = fallback;
+                }
             }
-
-            var extension = ExecutablePathResolver.IsUrl(args.FileName) ? "" : Path.GetExtension(args.FileName);
-            if (command.HideConsoleWindow && (extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase)
-                || extension.Equals(".bat", StringComparison.OrdinalIgnoreCase)))
-                startInfo.WindowStyle = ProcessWindowStyle.Hidden;
-
-            if (target != null && command.RunAsAdministrator && !ExecutablePathResolver.IsUrl(args.FileName))
+            bool hiddenBatch = command.HideConsoleWindow && LaunchOptions.IsBatch(args.FileName);
+            if (command.RunAsAdministrator && (target != null || hiddenBatch) && !ExecutablePathResolver.IsUrl(args.FileName))
             {
-                // One explicit UAC prompt, then the helper launches and moves only the requested app.
+                // One explicit UAC prompt; the helper launches only the configured target.
                 var helper = Path.Combine(Path.GetDirectoryName(typeof(Runner).Assembly.Location)!,
                     "PlacementHelper", "RunnerReborn.PlacementHelper.exe");
                 if (File.Exists(helper))
                 {
-                    var helperStart = new ProcessStartInfo(helper) { UseShellExecute = true, Verb = "runas" };
-                    helperStart.ArgumentList.Add(target.Device);
-                    helperStart.ArgumentList.Add(args.FileName);
-                    helperStart.ArgumentList.Add(args.Arguments);
-                    helperStart.ArgumentList.Add(startInfo.WorkingDirectory ?? "");
-                    helperStart.ArgumentList.Add(command.MoveExistingWindow ? "1" : "0");
-                    helperStart.ArgumentList.Add(command.HideConsoleWindow ? "1" : "0");
+                    var helperStart = LaunchOptions.BuildHelper(helper, target?.Device, args.FileName,
+                        args.Arguments, directory, command.MoveExistingWindow, command.HideConsoleWindow);
                     Process.Start(helperStart)?.Dispose();
                     return true;
                 }
-                Context.API.LogWarn(nameof(Runner), "Elevated placement helper missing; attempting ordinary window placement.");
+                Context.API.LogWarn(nameof(Runner), "Elevated placement helper missing; using direct elevated launch.");
             }
+            var startInfo = LaunchOptions.Build(args.FileName, args.Arguments, directory,
+                command.RunAsAdministrator, command.HideConsoleWindow);
             var snapshot = target == null ? null : WindowPlacementService.BeforeLaunch(target);
             var launched = Process.Start(startInfo);
             if (snapshot != null)
@@ -278,21 +260,24 @@ public class Runner : IPlugin, ISettingProvider
         return true;
     }
 
-    private ProcessArguments GetProcessArguments(Command c, IEnumerable<string>? terms)
+    private ProcessArguments GetProcessArguments(Command c, IEnumerable<string>? terms, string? explorer)
     {
-        var executable = ExecutablePathResolver.Resolve(c.Path) ?? ExecutablePathResolver.Normalize(c.Path);
+        var resolved = ExecutablePathResolver.Resolve(c.Path);
+        var executable = resolved ?? ExecutablePathResolver.Normalize(c.Path);
         return new ProcessArguments
         {
             FileName = executable,
+            IsResolved = resolved != null,
             Arguments = CommandArguments.Format(c.ArgumentsFormat, terms),
             WorkingDirectory = ExecutablePathResolver.WorkingDirectory(c.WorkingDirectory, executable,
-                () => ExplorerPathsService.GetOpenExplorerPaths().FirstOrDefault())
+                () => explorer)
         };
     }
 
     private sealed class ProcessArguments
     {
         public string FileName { get; init; } = "";
+        public bool IsResolved { get; init; }
         public string Arguments { get; init; } = "";
         public string? WorkingDirectory { get; init; }
     }

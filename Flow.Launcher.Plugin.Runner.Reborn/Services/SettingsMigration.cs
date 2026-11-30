@@ -31,7 +31,8 @@ internal static class SettingsMigration
             !string.IsNullOrWhiteSpace(c.Path)).ToList();
     }
 
-    public static bool SameCommand(Command a, Command b) =>
+    public static bool SameCommand(Command? a, Command? b) =>
+        a != null && b != null &&
         string.Equals(a.Shortcut, b.Shortcut, StringComparison.OrdinalIgnoreCase) &&
         a.Description == b.Description && a.Path == b.Path && a.ArgumentsFormat == b.ArgumentsFormat &&
         a.RunAsAdministrator == b.RunAsAdministrator && a.WorkingDirectory == b.WorkingDirectory &&

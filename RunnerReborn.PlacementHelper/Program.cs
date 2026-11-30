@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Flow.Launcher.Plugin.Runner.Reborn.Services;
+using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
 internal static class Program
 {
@@ -18,12 +19,13 @@ internal static class Program
                 (args[5] != "0" && args[5] != "1"))
                 throw new ArgumentException("Invalid launch request.");
 
-            var start = new ProcessStartInfo(args[1], args[2]) { UseShellExecute = true };
-            if (Directory.Exists(args[3])) start.WorkingDirectory = args[3];
-            var ext = Path.GetExtension(args[1]);
-            if (args[5] == "1" && (ext.Equals(".cmd", StringComparison.OrdinalIgnoreCase) ||
-                ext.Equals(".bat", StringComparison.OrdinalIgnoreCase)))
-                start.WindowStyle = ProcessWindowStyle.Hidden;
+            var start = LaunchOptions.Build(args[1], args[2], Directory.Exists(args[3]) ? args[3] : null,
+                elevate: false, hideConsole: args[5] == "1");
+            if (string.IsNullOrEmpty(args[0]))
+            {
+                Process.Start(start)?.Dispose();
+                return 0;
+            }
             var target = new WindowPlacementService.Target(args[0], IntPtr.Zero);
             var snapshot = WindowPlacementService.BeforeLaunch(target);
             var process = Process.Start(start);

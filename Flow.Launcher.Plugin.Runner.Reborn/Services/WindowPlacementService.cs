@@ -37,7 +37,7 @@ internal static class WindowPlacementService
 
     public static Target? Capture(Command command)
     {
-        if (command.WindowPlacement == PlacementMode.SystemDefault) return null;
+        if (!Enum.IsDefined(command.WindowPlacement) || command.WindowPlacement == PlacementMode.SystemDefault) return null;
         var flow = GetFlowWindow();
         var handle = command.WindowPlacement switch
         {
@@ -93,11 +93,12 @@ internal static class WindowPlacementService
                 var parents = ProcessParents();
                 if (root != 0 && rootStart != 0 && !PidWasReused(root, rootStart))
                 {
+                    var knownParents = seenChildren.Where(known => !PidWasReused(known.Key, known.Value)).Select(known => known.Key).ToArray();
                     foreach (var child in parents.Keys)
                     {
                         if (child == root || seenChildren.ContainsKey(child)) continue;
                         bool related = DescendsFrom(child, root, parents) ||
-                            seenChildren.Any(known => !PidWasReused(known.Key, known.Value) && DescendsFrom(child, known.Key, parents));
+                            knownParents.Any(known => DescendsFrom(child, known, parents));
                         if (!related) continue;
                         try
                         {

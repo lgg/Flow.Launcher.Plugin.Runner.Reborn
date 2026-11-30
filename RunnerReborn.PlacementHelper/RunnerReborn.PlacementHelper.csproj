@@ -11,6 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Services/WindowPlacementService.cs" Link="WindowPlacementService.cs" />
+    <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Infrastructure/LaunchOptions.cs" Link="LaunchOptions.cs" />
     <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Infrastructure/ExecutablePathResolver.cs" Link="ExecutablePathResolver.cs" />
   </ItemGroup>
 </Project>
