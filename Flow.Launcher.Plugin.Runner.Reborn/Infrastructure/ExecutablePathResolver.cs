@@ -248,9 +248,19 @@ internal static class ExecutablePathResolver
         var executableDirectory = IsUrl(executable) ? null : Path.GetDirectoryName(executable);
         if (string.IsNullOrWhiteSpace(path)) return executableDirectory;
         if (Path.IsPathFullyQualified(path)) return path;
-        if (!Path.IsPathRooted(path) && !string.IsNullOrWhiteSpace(executableDirectory) &&
+        // A non-file URI is not a relative filesystem directory. Keep it
+        // intact for the unavailable-directory diagnostic, not as a fabricated
+        // path underneath the executable's directory.
+        if (!IsUrl(path) && !Path.IsPathRooted(path) && !string.IsNullOrWhiteSpace(executableDirectory) &&
             Path.IsPathFullyQualified(executableDirectory))
-            return Path.GetFullPath(path,executableDirectory);
+        {
+            // Path.GetFullPath can throw for invalid or overlong combined
+            // paths. Preserve the requested value so SelectWorkingDirectory
+            // can report the failure and apply the documented fallback.
+            try { return Path.GetFullPath(path,executableDirectory); }
+            catch (Exception ex) when (ex is ArgumentException or IOException or
+                NotSupportedException or UnauthorizedAccessException or SecurityException) { }
+        }
         return path; // Caller treats a remaining non-absolute directory as unavailable.
     }
 }

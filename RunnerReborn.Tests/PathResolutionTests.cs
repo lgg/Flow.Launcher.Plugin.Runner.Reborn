@@ -279,4 +279,27 @@ public class PathResolutionTests
         const string path="C:\\folder\\name\u00a0";
         Assert.Equal(path,ExecutablePathResolver.Normalize(ExecutablePathResolver.FormatSelectedPath(path)));
     }
+    [Fact] public void OverlongRelativeWorkingDirectoryFallsBackWithoutAbortingLaunch()
+    {
+        const string executable=@"C:\app\tool.exe";
+        string requested=new string('x',65536);
+        var directory=ExecutablePathResolver.WorkingDirectory(requested,executable,()=>null);
+        Assert.Equal(requested,directory);
+        Assert.Equal(@"C:\app",LaunchOptions.SelectWorkingDirectory(executable,directory,
+            value=>value==@"C:\app",out bool unavailable));
+        Assert.True(unavailable);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/folder")]
+    [InlineData("shell:Downloads")]
+    public void NonFileUriWorkingDirectoryIsReportedWithoutInventingLocalPath(string requested)
+    {
+        const string executable=@"C:\app\tool.exe";
+        var directory=ExecutablePathResolver.WorkingDirectory(requested,executable,()=>null);
+        Assert.Equal(requested,directory);
+        Assert.Equal(@"C:\app",LaunchOptions.SelectWorkingDirectory(executable,directory,
+            value=>value==@"C:\app",out bool unavailable));
+        Assert.True(unavailable);
+    }
 }
