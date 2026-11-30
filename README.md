@@ -1,66 +1,119 @@
+# Plugin Runner Reborn
 
-This is a port of the Wox plugin [Runner](https://github.com/jessebarocio/Wox.Plugin.Runner) created by Jesse Barocio (@jessebarocio), and based on the work from the [fork](https://github.com/CrazyCoder/Wox.Plugin.Runner) by Serge Baranov (@CrazyCoder).
+<img src="Flow.Launcher.Plugin.Runner.Reborn/Images/reborn.png" width="64" alt="Plugin Runner Reborn">
 
-This port is intended to be used for [Flow Launcher](https://github.com/Flow-Launcher/Flow.Launcher). It will not work for Wox.
+Custom command shortcuts, advanced argument handling and per-command multi-monitor window placement for [Flow Launcher](https://github.com/Flow-Launcher/Flow.Launcher).
 
-**New with this port:** 
+**Development status:** v3.0.0 is an unreleased source-code version. Build, automated tests, packaging and real Windows verification are pending. Follow [roadmap #1](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/issues/1). The plugin is not yet listed in the Plugin Store.
 
-- Use {*} flag in your setting argument to allow infinite arguments passed through the query window. For this to work the setting argument needs to end with `{*}`
+## Features
 
-- Use {0} in your setting argument to pass just one argument. For this to work the setting argument needs to end with `{0}`, e.g. `-p {0}`. You can also specify multiple additional arguments e.g. `-h {0} -p {1}` with query `r shortcut1 myremotecomp 22`, this will pass the arguments in as `-h myremotecomp -p 22`.
+- Launch desktop apps, executables from PATH, registered URLs and scripts with short aliases.
+- Choose administrator execution per command using standard Windows UAC.
+- Select a monitor for each application; optionally relocate an existing app window.
+- Pass Windows-quoted arguments, zero-based positional placeholders and wildcard arguments.
+- Configure working directory, including the foreground File Explorer folder.
+- Hide intermediate batch consoles without requesting that the target GUI window be hidden.
+- Select automatic, custom or default icons, with a preview and portable stored icon assets.
+- Import the original Runner configuration without modifying the source file.
 
-- Use the currently open file explorer window as the working directory for various commands. For example `code .` would open current folder in VSCode
+## Compatibility
 
-**Installation**
+Target: Flow Launcher **2.1.4 or later**, Windows 10/11 x64. The plugin aligns with Flow's .NET 9 host and SDK 5.3.2; a standalone elevated helper targets .NET 10 LTS and ships its own runtime. The older Flow 1.x host is not targeted by v3.0.0. Windows 10 22H2 compatibility is a validation requirement, not yet a tested claim. .NET 9 reached end of Microsoft support on 2026-11-10; the in-process plugin cannot switch to .NET 10 until the host supports it. The separate helper can be kept on an LTS runtime independently.
 
-To use this plugin, from your Flow Launcher search `pm install runner`
+## Installation (after validation and release)
 
-**Important:**
+- From the official store, once approved: `pm install Plugin Runner Reborn`.
+- Before store approval: `pm install <URL or local path to Flow.Launcher.Plugin.Runner.Reborn.zip>` using an approved [release](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/releases).
+- Do not treat the development branch as a verified binary release.
 
-The original Wox plugin saves its setting file (commands.json) in `%localappdata%\Wox.Plugin.Runner`, so to keep using the same commands you had, you need to move that file manually to the location above inside the `Wox.Plugin.Runner\Settings` folder after installing.
+## Migrate from Plugin Runner
 
-Changes contained in this port:
+1. Back up the existing Runner settings before uninstalling anything.
+2. Install Reborn alongside the original, then open Reborn's settings and choose **Import**.
+3. The file picker attempts to find the original `Wox.Plugin.Runner/Settings.json`. For a standard installation, look under `%APPDATA%\FlowLauncher\Settings\Plugins\Wox.Plugin.Runner\Settings.json`. For portable Flow, look under its `UserData\Settings\Plugins\Wox.Plugin.Runner` directory.
+4. Select the JSON file (both the legacy commands array and the Commands object are understood). Review imported entries and Save. Duplicate identical commands are skipped; distinct commands sharing an alias are retained.
+5. Configure Reborn's action keyword in Flow (default `r`). If the old plugin used a global/empty action keyword, reproduce that Flow setting manually. Disable the old plugin to avoid duplicate results before enabling the same keyword globally.
+6. Keep the backup until real-world verification is complete. Missing files are preserved and reported, not removed; update paths on the new machine as needed. The old settings file is never overwritten by import.
 
-- Upgraded to .Net 5
-- Changed Wox's plugin library to Flow's plugin library
-- Removed MvvmLightLibs library
-- Changed the location of the setting file commands.json
-- Remove obsolete Runner.Configurator
+The independent plugin ID is `B84A2F8D94C7428FADB32642E1805B61`. This is not an in-place update of the upstream plugin.
 
-Below are the changes from @CrazyCoder.
+## Configure commands
 
--------------------
-# Wox.Plugin.Runner
+Open Flow settings → Plugins → Plugin Runner Reborn. Add or select a command, configure its shortcut and execution settings, and save with the button or Ctrl+S.
 
-A plugin that allows you to create simple command shortcuts in [Wox](http://getwox.com).
+| Shortcut | Executable/path | Arguments | Administrator | Placement |
+| --- | --- | --- | --- | --- |
+| t | wt.exe | -w new | No | Same monitor as Flow Launcher |
+| ta | wt.exe | -w new | Yes | Same monitor as Flow Launcher |
+| d | taskmgr.exe | | No | Same monitor as Flow Launcher |
+| da | taskmgr.exe | | Yes | Same monitor as Flow Launcher |
+| g | https://google.com | | No | System default |
+| gh | https://github.com | | No | System default |
 
-![Demo](demo.gif)
+With keyword `r`, type `r t`. With the global action keyword, type `t`. These are example settings, not commands added automatically. Existing aliases, including user-configured URLs or other apps, are preserved by migration.
 
-## This fork changes
+### Window Placement
 
-This fork merges the changes from 2 other forks:
-* Working directory support comes from [@mars888](https://github.com/mars888/Wox.Plugin.Runner).
-* Support for correctly passing arguments when using global pattern (`*`) is by [@slav](https://github.com/slav/Wox.Plugin.Runner). For some reason it didn't work properly for me, so I had to fix it.
-* A bug where arguments were not saved in the original version is fixed
-* An icon from the configured command will be displayed instead of the fixed Runner icon
+| Mode | Behavior |
+| --- | --- |
+| System default | Leave all window positioning to Windows (default for old and new commands). |
+| Same monitor as Flow Launcher | Capture the actual launcher window before starting the application. |
+| Monitor with mouse cursor | Use the monitor under the cursor when the command is selected. |
+| Primary monitor | Use the Windows primary display. |
+| Specific monitor | Select a display; refresh the picker when topology changes. |
 
-## Configuration
+Display interface identities are preferred over display numbers. If the selected monitor cannot be found, Reborn falls back to the primary display. Window relocation preserves the window state and size where practical, clamps oversized windows to the destination work area, and checks whether the window reached the selected monitor. It does not intentionally focus other windows.
 
-Configure the plugin in the Wox Settings window. Each item has four settings:
+Enable **Move existing window if already running** for commands that activate an existing single-instance app. Reborn correlates candidates using process identity, creation time, child relationships, window handles, foreground activation and known app-broker identities. Ambiguous matches are skipped rather than guessing. Discovery is bounded to approximately eight seconds. Windows Terminal app aliases and Task Manager have special consideration; no application-specific guarantee is made before manual verification.
 
-* Description - the human-readable command name that shows up in the Wox command list.
-* Shortcut - the shortcut or alias you want to use.
-* Path - the path to the program, or script you want to run.
-* Working dir - directory where to start the process, Path program directory is used when empty
-* Arguments - the arguments format to use when launching the program or script. This is a [.NET format string](https://msdn.microsoft.com/en-us/library/txafckwd.aspx).
+### Administrator execution
 
-## Examples
+If **Run as Administrator** is enabled for a command with placement or hidden batch-console behavior, Reborn asks Windows to elevate a narrow standalone helper. It launches only the supplied executable and uses the same bounded window discovery logic. It does not accept arbitrary window handles, run a persistent privileged service, change UAC, store credentials or elevate the whole launcher. The UAC dialog may identify the helper rather than the final application. With System default and no hidden batch requirement, ordinary elevated launch is retained.
 
-The following sets up a shortcut that opens a remote desktop session:
+If the helper is missing, the plugin logs a warning and falls back to direct elevation. Applications which self-elevate even without the administrator setting, such as some Task Manager configurations, can refuse movement across integrity boundaries. Reborn never silently elevates those commands; use an explicitly configured administrator command if appropriate. Canceling UAC leaves the command unexecuted. A different admin account, protected windows, brokered processes or applications enforcing their own placement can limit behavior.
 
-* Description - `Remote Desktop`
-* Shortcut - `rdp`
-* Path - `mstsc`
-* Arguments - `/v:{0}`
+### Working directories and paths
 
-Now all I need to do is type in `r rdp myserver`, hit enter, and a remote desktop session would be launched.
+Full paths can be quoted; environment variables are expanded. Bare executable names are resolved through trusted absolute system/PATH directories and PATHEXT. Registered URL/protocol commands use Windows shell execution. Relative executable paths are not searched against Flow's mutable current directory; use a full path or a PATH entry. A blank working directory uses the resolved executable's folder when possible. `{explorer}` selects the foremost filesystem Explorer location, falling back to the executable directory if none is found. An unavailable configured directory produces a warning and a safe fallback.
+
+### Arguments
+
+Use double quotes for a single argument containing spaces. Windows-style backslash/quote escaping is supported; apostrophes remain literal.
+
+| Arguments template | Query after shortcut | Effect |
+| --- | --- | --- |
+| `-h {0} -p {1}` | `"my server" 22` | Two positional values |
+| `{*}` | `hello "two words"` | Forward all terms separately |
+| `"{*}"` | `hello world` | Join all terms into one quoted argument |
+| `/play "{0}"` | `https://example.com/video` | Preserve URL as one value |
+| `{0} {1}` | `hello` | Missing second value expands to empty text |
+
+Indexing starts at zero. Missing unquoted placeholders expand to no text; a placeholder inside literal quotes leaves an empty quoted argument. The plugin does not infer which adjacent switches should be omitted. For a switch requiring a value, provide it or use a separate template with the same shortcut; exact argument count is preferred, then a matching finite template, then wildcard. Explicit empty input `""` remains an empty argument. Literal static script braces are allowed; double braces escape placeholder-like literals. Invalid positional expressions produce a clear error.
+
+Shell-specific programs (cmd, PowerShell, scripts) have their own escaping rules; command templates are user-defined shell commands, not a safe way to interpolate untrusted external input.
+
+### Hide console and icons
+
+**Hide console window** applies to .cmd/.bat paths. A no-console cmd process is used for standard launches and through the elevated helper for administrator launches; other GUI applications and terminal executables are not hidden by this setting. Programs that deliberately create their own console are outside this guarantee.
+
+Choose Automatic, Custom or Default icon. Browse accepts PNG, ICO and EXE; executable icons are extracted to PNG. Browsed icons are copied into the plugin settings directory under Icons with content-based filenames, so they survive plugin updates. Backup the Icons directory together with Settings.json. A missing custom icon falls back to the Reborn icon. Absolute or environment-expanded paths may also be entered manually.
+
+## Troubleshooting
+
+- Wrong monitor: select the desired placement mode, refresh display selection, and enable existing-window relocation if appropriate. Check Flow's logs for placement diagnostics.
+- No window moved: verify the command starts a visible desktop app; protected/ambiguous/brokered windows may be skipped.
+- Task Manager or elevated Terminal: test both ordinary and explicit administrator commands; do not bypass UAC.
+- Missing executable: check the resolved path and PATH; for Windows Terminal ensure the app execution alias is enabled.
+- Old and new commands both appear: disable the original Runner or give the plugins different action keywords.
+- Command does not launch: check the argument template, working directory and Windows error shown by the launcher.
+
+## Development and release
+
+See [development and release gates](docs/development.md), [manual verification](docs/manual-testing.md), [changelog](CHANGELOG.md) and [Plugin Store submission draft](docs/plugin-store-manifest.json). GitHub Actions are manually dispatched and restricted to an explicitly authorized dedicated Windows self-hosted runner. No automatic builds or publications from pushes or pull requests.
+
+## Credits and license
+
+MIT licensed; see [License.txt](License.txt). Independent fork maintained by [@lgg](https://github.com/lgg).
+
+This project is derived from Jesse Barocio's [original Wox Runner](https://github.com/jessebarocio/Wox.Plugin.Runner), Serge Baranov's [fork](https://github.com/CrazyCoder/Wox.Plugin.Runner), and jjw24's [Flow Launcher port](https://github.com/jjw24/Wox.Plugin.Runner). Thanks to @mars888, @slav, @nachmore, @stefnotch, @Nxtmaster10 and other upstream contributors. Upstream PRs [58](https://github.com/jjw24/Wox.Plugin.Runner/pull/58), [60](https://github.com/jjw24/Wox.Plugin.Runner/pull/60), [61](https://github.com/jjw24/Wox.Plugin.Runner/pull/61) and [62](https://github.com/jjw24/Wox.Plugin.Runner/pull/62) were reviewed and their ideas adapted independently in this fork. Original MIT copyright and Git history are retained.

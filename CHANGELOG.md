@@ -8,6 +8,6 @@
 - Per-command batch console visibility (upstream #29 / PR #62) and custom icons (upstream #44).
 - Per-command monitor selection and opt-in existing window relocation.
 - Explicit JSON import of original Runner settings; original settings are not modified.
-- Updated Flow Launcher SDK and .NET target; manual-only self-hosted validation and packaging.
+- Updated Flow Launcher SDK and .NET target; .NET 10 LTS standalone elevated helper; manual-only self-hosted validation, packaging and explicitly authorized release from the verified artifact.
 
 This release has not yet been built or tested. Do not distribute it as a verified release until the roadmap validation gates pass.

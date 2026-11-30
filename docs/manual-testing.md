@@ -1,0 +1,36 @@
+# Manual verification checklist (pending)
+
+Run only after a successful automated validation and using its packaged artifact. Test on Windows 10 22H2 x64 and Windows 11 x64 with Flow Launcher 2.1.4 or later. Record OS/Flow/plugin versions, monitor topology and actual results.
+
+## Migration and settings
+
+- [ ] Back up original Runner settings; install Reborn with a unique ID and check visible name, author, version and links.
+- [ ] Import the old JSON, verify all aliases (t, ta, d, da, h, c, g, gh) and argument/admin/workdir values. Verify duplicate aliases with different arguments are retained.
+- [ ] Disable original Runner; set global keyword if desired; verify no duplicate results.
+- [ ] Save multiple edits, reopen settings, restart Flow, change a saved field back, test Ctrl+S, search, add/delete, drag reorder and unsaved-change handling.
+- [ ] Check automatic/PNG/ICO/EXE/default icons, preview, portable Icons directory, missing custom icon fallback and path expansion.
+
+## Launching and arguments
+
+- [ ] Launch bare wt.exe/taskmgr.exe, quoted full paths, %ENV% paths, URLs and registered app protocols.
+- [ ] Verify explicit directory with spaces, quoted C:\, blank fallback, nonexistent folder warning and {explorer}.
+- [ ] Verify uppercase aliases, quoted paths/empty arguments, embedded quotes, trailing backslashes, positional/wildcard/missing arguments and duplicate shortcut ranking.
+- [ ] Verify normal and elevated .cmd/.bat launching a GUI app; enabling Hide console window should not hide the GUI, disabling preserves normal console behavior.
+- [ ] Verify cancellation of UAC (including non-English Windows); no target launch and no false success.
+
+## Window placement
+
+- [ ] For t and ta with -w new, start Flow on each available monitor; Terminal appears on that monitor.
+- [ ] For d and da, repeat with Task Manager initially closed and initially running; verify normal vs explicitly elevated behavior.
+- [ ] Test Happ (h), Notepad, another ordinary GUI app, delayed startup and a batch launcher that starts a child GUI.
+- [ ] Exercise System default, Same monitor as Flow Launcher, mouse, primary and specific display; test cursor on a different display from Flow.
+- [ ] Test existing-window option on/off, multiple existing windows, minimized/maximized windows, mixed DPI, negative coordinates, smaller work areas and disconnected/reconnected display.
+- [ ] Check no unrelated windows moved, no launcher UI hangs, and bounded timeout for programs without visible windows.
+- [ ] Verify helper UAC, cancellation, behavior if missing, different account limitations and diagnostics. Verify Flow itself remains unelevated.
+- [ ] Verify c/g/gh and URL launches retain original behavior.
+
+## Release/install
+
+- [ ] Validate ZIP root manifest and DLL, icon, helper files and MIT license; install directly through Flow and verify independent settings.
+- [ ] Verify update/reinstall retains commands and icons; uninstalling Reborn does not delete the original plugin's data.
+- [ ] After release and store approval, verify listing, icon, maintainer, installation, repository link and automatic update path.

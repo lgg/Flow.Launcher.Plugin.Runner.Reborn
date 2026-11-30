@@ -1,4 +1,3 @@
-﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 16
 VisualStudioVersion = 16.0.30128.74
@@ -8,6 +7,7 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{687211DD-FAAC-44A8-B25D-2EDD64E80991}"
 	ProjectSection(SolutionItems) = preProject
 		README.md = README.md
+		CHANGELOG.md = CHANGELOG.md
 	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "RunnerReborn.PlacementHelper", "RunnerReborn.PlacementHelper\RunnerReborn.PlacementHelper.csproj", "{E942B5A4-7404-4550-9D81-E7F0A32D3A1B}"

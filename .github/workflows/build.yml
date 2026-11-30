@@ -9,24 +9,33 @@ jobs:
   validate:
     if: ${{ vars.REBORN_CI_AUTHORIZED == 'true' }}
     runs-on: [self-hosted, Windows, X64, runner-reborn-ci]
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: |
+            9.0.x
+            10.0.x
       - name: Restore
         run: dotnet restore Flow.Launcher.Plugin.Runner.Reborn.sln
       - name: Build
         run: dotnet build Flow.Launcher.Plugin.Runner.Reborn.sln --no-restore -c Release
       - name: Test and coverage
-        run: dotnet test Flow.Launcher.Plugin.Runner.Reborn.sln --no-build -c Release --collect "XPlat Code Coverage" --logger trx --results-directory TestResults
+        run: dotnet test RunnerReborn.Tests/RunnerReborn.Tests.csproj --no-build -c Release --collect "XPlat Code Coverage" --logger trx --results-directory TestResults
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: runner-reborn-test-results
           path: TestResults/
+          if-no-files-found: warn
+      - name: Package only after successful tests
+        shell: pwsh
+        run: ./scripts/package.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: runner-reborn-build
-          path: Output/Release/Flow.Launcher.Plugin.Runner.Reborn/
+          name: runner-reborn-validated-package
+          path: |
+            Flow.Launcher.Plugin.Runner.Reborn.zip
+            artifact-metadata.json
+          if-no-files-found: error
