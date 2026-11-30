@@ -24,6 +24,10 @@ This is a third source-only audit, following the original implementation review 
 - Verified that master and reborn-v3 have manual-only workflows, dedicated self-hosted Windows x64 labels and authorization gates, with no push/pull_request trigger or hosted fallback.
 - After synchronizing master ancestry GitHub reported PR #2 mergeable, no conflict, and zero Actions runs. The PR remains a draft; master is unchanged by this audit.
 
+## Subsequent audit
+
+The [boundary and regression audit](pre-ci-boundary-audit.md) records eight further finding groups and the current 160 prepared test cases. The counts above describe this audit's own snapshot.
+
 ## Remaining verification and decisions
 
 - No compilation, test execution, coverage measurement, packaging, workflow dispatch, PR merge or release occurred. Code inspection cannot establish build/runtime correctness.

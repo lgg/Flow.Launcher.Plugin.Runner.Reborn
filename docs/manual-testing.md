@@ -45,3 +45,9 @@ Run only after a successful automated validation and using its packaged artifact
 - [ ] Attempt an invalid/failed settings save; verify search still uses the last confirmed settings and the draft remains editable.
 - [ ] Launch the same app rapidly from different monitors while an older invocation is resolving an Explorer path; verify no stale in-process placement takes precedence.
 - [ ] Verify adjacent quoted positional values, visible/static batch commands and elevated batch commands on the dedicated Windows setup.
+
+## Boundary audit follow-up
+
+- [ ] Use a controlled test directory containing a same-named fixture and verify a bare system command still resolves to System32; explicit relative paths remain supported.
+- [ ] Change/delete a command while a prior query result is retained; verify stale results request a new search instead of launching the old target.
+- [ ] Verify a hidden/cloaked or closed candidate is skipped if its state changes before relocation, and test the behavior of windows that move themselves after startup.
