@@ -88,4 +88,31 @@ public class LaunchOptionsTests
         Assert.Null(LaunchOptions.SelectWorkingDirectory(@"C:\app\tool.exe",null,_=>false,out unavailable));
         Assert.False(unavailable);
     }
+    [Fact] public void BatchUncDirectoryUsesLocalExecutableDirectoryWithoutProbingShare()
+    {
+        var selected=LaunchOptions.SelectWorkingDirectory(@"C:\app\tool.cmd",@"\\server\share",
+            dir=>{Assert.Equal(@"C:\app",dir);return true;},out bool unavailable);
+        Assert.True(unavailable);
+        Assert.Equal(@"C:\app",selected);
+    }
+
+    [Fact] public void UncBatchWithoutLocalWorkingDirectoryFailsExplicitly()
+    {
+        Assert.Throws<InvalidOperationException>(()=>LaunchOptions.SelectWorkingDirectory(
+            @"\\server\share\tool.cmd",null,_=>throw new Exception("UNC must not be probed"),out _));
+        Assert.Throws<InvalidOperationException>(()=>LaunchOptions.Build(
+            @"C:\tool.cmd","",@"\\server\share",false,true));
+        Assert.Throws<InvalidOperationException>(()=>LaunchOptions.BuildHelper(
+            @"C:\helper.exe",null,@"C:\tool.cmd","",@"\\server\share",false,true));
+    }
+
+    [Fact] public void UncBatchWithMappedDriveAndGuiWithUncDirectoryAreSupported()
+    {
+        Assert.Equal(@"Z:\work",LaunchOptions.SelectWorkingDirectory(
+            @"\\server\share\tool.cmd",@"Z:\work",_=>true,out bool unavailable));
+        Assert.False(unavailable);
+        Assert.Equal(@"\\server\share",LaunchOptions.SelectWorkingDirectory(
+            @"C:\app.exe",@"\\server\share",_=>true,out unavailable));
+        Assert.False(unavailable);
+    }
 }

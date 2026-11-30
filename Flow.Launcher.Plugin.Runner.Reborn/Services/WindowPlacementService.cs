@@ -255,7 +255,8 @@ internal static class WindowPlacementService
             return (stable && parent.StartsWith(packages+"Microsoft.WindowsTerminal_",StringComparison.OrdinalIgnoreCase)) ||
                    (preview && parent.StartsWith(packages+"Microsoft.WindowsTerminalPreview_",StringComparison.OrdinalIgnoreCase));
         }
-        return !string.IsNullOrEmpty(actual) && string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
+        return !string.IsNullOrEmpty(actual) && string.Equals(
+            ExecutablePathResolver.ExecutableIdentity(actual),ExecutablePathResolver.ExecutableIdentity(expected),StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool ProcessHasExited(Process? process)
@@ -557,13 +558,14 @@ internal static class WindowPlacementService
         finally { if (previousContext != IntPtr.Zero) SetThreadDpiAwarenessContext(previousContext); }
     }
 
-    internal static string PlacementKey(string path) => IsTerminalAlias(path) ? "terminal-package" : path;
+    internal static string PlacementKey(string path) => IsTerminalAlias(path) ? "terminal-package" : ExecutablePathResolver.ExecutableIdentity(path);
 
     internal static bool IsTerminalAlias(string path) => TerminalAliasFamily(path)!=null;
 
     internal static string? TerminalAliasFamily(string path)
     {
         if (ExecutablePathResolver.IsUrl(path)) return null;
+        path=ExecutablePathResolver.ExecutableIdentity(path);
         var aliases=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Microsoft","WindowsApps");
         if (string.Equals(path,Path.Combine(aliases,"wt.exe"),StringComparison.OrdinalIgnoreCase)) return "terminal-package";
         if (string.Equals(path,Path.Combine(aliases,"Microsoft.WindowsTerminal_8wekyb3d8bbwe","wt.exe"),StringComparison.OrdinalIgnoreCase)) return "terminal-stable";

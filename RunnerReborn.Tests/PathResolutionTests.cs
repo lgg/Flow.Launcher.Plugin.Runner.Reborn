@@ -252,4 +252,13 @@ public class PathResolutionTests
         const string path=@"C:\Apps\%TEMP%\tool.exe";
         Assert.Equal(path,ExecutablePathResolver.UnquoteLiteralPath("\""+path+"\""));
     }
+    [Theory]
+    [InlineData(@"\\server\share",true)]
+    [InlineData(@"\\?\UNC\server\share",true)]
+    [InlineData(@"//server/share",true)]
+    [InlineData(@"/\server\share",true)]
+    [InlineData(@"\\?\C:\local",false)]
+    [InlineData(@"Z:\mapped",false)]
+    public void UncPathClassificationDoesNotRejectMappedDrive(string path,bool expected)
+        => Assert.Equal(expected,ExecutablePathResolver.IsUncPath(path));
 }

@@ -148,10 +148,10 @@ public class Runner : IPlugin, ISettingProvider
                 Directory.Exists,out bool directoryUnavailable);
             if (directoryUnavailable)
             {
-                Context.API.ShowMsg("Error: Working Directory Not Found",
-                    $"The working directory does not exist:\n{args.WorkingDirectory}\n\n"+
+                Context.API.ShowMsg("Working Directory Unavailable",
+                    $"The working directory is unavailable or unsupported by the command:\n{args.WorkingDirectory}\n\n"+
                     (directory!=null ? $"Using: {directory}" : "Windows will use its default working directory."));
-                Context.API.LogWarn(nameof(Runner),$"Working directory not found: {args.WorkingDirectory}");
+                Context.API.LogWarn(nameof(Runner),$"Working directory unavailable or unsupported: {args.WorkingDirectory}");
             }
             var placementKey=WindowPlacementService.PlacementKey(args.FileName);
             bool batch=LaunchOptions.IsBatch(args.FileName);

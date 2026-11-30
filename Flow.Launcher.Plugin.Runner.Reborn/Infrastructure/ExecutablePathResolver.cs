@@ -140,6 +140,33 @@ internal static class ExecutablePathResolver
         return null;
     }
 
+    // Only collapse extended prefixes for ordinary paths whose segments do
+    // not depend on the extended namespace's literal dot/space semantics.
+    // This is a comparison key, never a replacement for the launch path.
+    internal static string ExecutableIdentity(string path)
+    {
+        if (IsUrl(path) || path.Contains('/')) return path;
+        string? ordinary=null;
+        if (path.StartsWith(@"\\?\UNC\",StringComparison.OrdinalIgnoreCase))
+            ordinary=@"\\"+path[8..];
+        else if (path.StartsWith(@"\\?\",StringComparison.Ordinal) && path.Length>=7 &&
+            char.IsAsciiLetter(path[4]) && path[5]==':' && path[6]=='\\')
+            ordinary=path[4..];
+        if (ordinary==null) return path;
+        var segments=ordinary.StartsWith(@"\\",StringComparison.Ordinal) ?
+            ordinary[2..].Split('\\') : ordinary[3..].Split('\\');
+        return segments.Any(part=>part.Length==0 || part.EndsWith('.') || part.EndsWith(' ')) ?
+            path : ordinary;
+    }
+
+    internal static bool IsUncPath(string path)
+    {
+        static bool Slash(char ch)=>ch is '\\' or '/';
+        if (path.StartsWith(@"\\?\UNC\",StringComparison.OrdinalIgnoreCase)) return true;
+        if (path.StartsWith(@"\\?\",StringComparison.Ordinal) || path.StartsWith(@"\\.\",StringComparison.Ordinal)) return false;
+        return path.Length>=2 && Slash(path[0]) && Slash(path[1]);
+    }
+
     internal static bool IsRemotePath(string path)
     {
         // Extended DOS paths still name a local or mapped drive, not a UNC share.
@@ -147,7 +174,7 @@ internal static class ExecutablePathResolver
         if (path.StartsWith(@"\\?\",StringComparison.Ordinal) && path.Length>=7 &&
             char.IsAsciiLetter(path[4]) && path[5]==':' && path[6]=='\\')
             path=path[4..];
-        if (path.StartsWith(@"\\",StringComparison.Ordinal) || path.StartsWith("//",StringComparison.Ordinal)) return true;
+        if (IsUncPath(path) || path.StartsWith(@"\\",StringComparison.Ordinal)) return true;
         var root=Path.GetPathRoot(path);
         return !string.IsNullOrEmpty(root) && GetDriveType(root)==4; // DRIVE_REMOTE
     }

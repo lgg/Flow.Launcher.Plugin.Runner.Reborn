@@ -126,7 +126,7 @@ When importing a configuration from another Reborn profile, local relative icon 
 
 Explorer-derived working directories and selected icon files are treated as literal paths, including percent-delimited filename text. Configured working directories also accept local file URIs.
 
-If a requested working directory is unavailable, the launcher and elevated helper prefer the accessible target directory, then Windows' default directory behavior; an unavailable requested directory is reported. Elevated batch launch parameters are checked before UAC.
+If a requested working directory is unavailable, the launcher and elevated helper prefer the accessible target directory, then Windows' default directory behavior; an unavailable requested directory is reported. cmd.exe does not support UNC current directories: a batch command uses an accessible local target directory if possible and reports the fallback; when no such directory is available, specify an accessible local or mapped drive directory instead. A UNC batch file can still be launched from a valid drive-based directory. Elevated batch launch parameters are checked before UAC.
 
 The executable and directory browse dialogs preserve selected literal filenames containing percent signs using file URIs. Manually entered path templates retain environment-variable expansion.
 

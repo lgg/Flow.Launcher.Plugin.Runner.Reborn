@@ -19,7 +19,7 @@ internal static class Program
             var directory=LaunchOptions.SelectWorkingDirectory(request.Executable,request.WorkingDirectory,
                 Directory.Exists,out bool directoryUnavailable);
             if (directoryUnavailable)
-                MessageBox(IntPtr.Zero,"The requested working directory is unavailable to the elevated process.\n"+
+                MessageBox(IntPtr.Zero,"The requested working directory is unavailable or unsupported by the elevated command.\n"+
                     (directory!=null ? "Using: "+directory : "Windows will use its default working directory."),
                     "Plugin Runner Reborn",0x30);
             var start=LaunchOptions.Build(request.Executable,request.Arguments,directory,

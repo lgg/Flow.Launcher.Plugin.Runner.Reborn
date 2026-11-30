@@ -37,6 +37,8 @@ internal static class LaunchOptions
         if ((long)CommandArguments.Quote(executable).Length+arguments.Length+2>CommandArguments.MaximumCommandLineLength)
             throw new FormatException("Command line, including the executable path, is too long.");
         bool batch=IsBatch(executable);
+        if (batch && workingDirectory!=null && ExecutablePathResolver.IsUncPath(workingDirectory))
+            throw new InvalidOperationException("cmd.exe does not support a UNC current directory. Configure a local or mapped drive directory.");
         bool hasValues=batchEnvironment is {Count:>0};
         BatchEnvironment.Validate(batchEnvironment);
         if (hasValues && (!batch || elevate))
@@ -55,13 +57,21 @@ internal static class LaunchOptions
     internal static string? SelectWorkingDirectory(string executable,string? requested,
         Func<string,bool> exists,out bool requestedUnavailable)
     {
-        requestedUnavailable=!string.IsNullOrWhiteSpace(requested) &&
-            (!Path.IsPathFullyQualified(requested) || !exists(requested));
-        if (!string.IsNullOrWhiteSpace(requested) && !requestedUnavailable) return requested;
+        bool batch=IsBatch(executable);
+        bool Usable(string? path)=>!string.IsNullOrWhiteSpace(path) && Path.IsPathFullyQualified(path) &&
+            (!batch || !ExecutablePathResolver.IsUncPath(path)) && exists(path);
+        bool requestedUsable=Usable(requested);
+        requestedUnavailable=!string.IsNullOrWhiteSpace(requested) && !requestedUsable;
+        if (requestedUsable) return requested;
         if (ExecutablePathResolver.IsUrl(executable)) return null;
         var fallback=Path.GetDirectoryName(executable);
-        return !string.IsNullOrWhiteSpace(fallback) && Path.IsPathFullyQualified(fallback) && exists(fallback)
-            ? fallback : null;
+        if (Usable(fallback)) return fallback;
+        // Never run a network batch from cmd's implicit Windows directory
+        // just because its intended UNC directory cannot be the current one.
+        if (batch && ((requested!=null && ExecutablePathResolver.IsUncPath(requested)) ||
+            (fallback!=null && ExecutablePathResolver.IsUncPath(fallback))))
+            throw new InvalidOperationException("cmd.exe cannot use the UNC working directory. Configure an accessible local or mapped drive directory for this batch command.");
+        return null;
     }
 
     private static string CmdExecutable => Path.Combine(Environment.SystemDirectory,"cmd.exe");

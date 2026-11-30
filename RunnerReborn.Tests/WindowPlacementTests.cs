@@ -227,4 +227,20 @@ public class WindowPlacementTests
             (_,_,_)=>throw new InvalidOperationException("optional hint failure")));
         Assert.Equal("-w new",start.Arguments);
     }
+    [Fact] public void ExtendedDosAndUncPathsUseSamePlacementIdentity()
+    {
+        Assert.True(WindowPlacementService.MatchesExecutable(@"C:\app\tool.exe",@"\\?\C:\app\tool.exe"));
+        Assert.True(WindowPlacementService.MatchesExecutable(@"\\server\share\tool.exe",@"\\?\UNC\server\share\tool.exe"));
+        Assert.Equal(WindowPlacementService.PlacementKey(@"C:\app\tool.exe"),
+            WindowPlacementService.PlacementKey(@"\\?\C:\app\tool.exe"));
+        Assert.False(WindowPlacementService.MatchesExecutable(@"C:\app\tool.exe",@"\\?\C:\app.\tool.exe"));
+    }
+
+    [Fact] public void ExtendedTerminalAliasRetainsPackageIdentity()
+    {
+        var path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Microsoft","WindowsApps","wt.exe");
+        Assert.Equal("terminal-package",WindowPlacementService.TerminalAliasFamily(@"\\?\"+path));
+        Assert.Equal("terminal-package",WindowPlacementService.PlacementKey(@"\\?\"+path));
+    }
 }
