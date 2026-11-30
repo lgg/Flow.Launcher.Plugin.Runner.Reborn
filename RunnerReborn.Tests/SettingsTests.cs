@@ -69,4 +69,36 @@ public class SettingsTests
         Assert.True(vm.CanPickMonitor);
         Assert.True(vm.CanPickIcon);
     }
+    [Fact] public void CaseOnlyEditIsNotTheSameSavedCommand()
+    {
+        var a = new Command { Shortcut="t", Path="wt.exe" };
+        var b = new Command { Shortcut="T", Path="wt.exe" };
+        Assert.False(SettingsMigration.SameCommand(a,b));
+        Assert.True(SettingsMigration.SameForImport(a,b));
+    }
+
+    [Fact] public void VerifySavedRequiresMatchingPayload()
+    {
+        string path=System.IO.Path.Combine(System.IO.Path.GetTempPath(),Guid.NewGuid()+".json");
+        try
+        {
+            var expected=new[]{new Command { Shortcut="t", Path="wt.exe", WindowPlacement=PlacementMode.FlowLauncher }};
+            Assert.False(SettingsMigration.VerifySaved(path,expected));
+            System.IO.File.WriteAllText(path,JsonSerializer.Serialize(expected));
+            Assert.True(SettingsMigration.VerifySaved(path,expected));
+            expected[0].WindowPlacement=PlacementMode.PrimaryMonitor;
+            Assert.False(SettingsMigration.VerifySaved(path,expected));
+            System.IO.File.WriteAllText(path,"{broken");
+            Assert.False(SettingsMigration.VerifySaved(path,expected));
+        }
+        finally { System.IO.File.Delete(path); }
+    }
+
+    [Fact] public void ImportNormalizesLegacyNullsAndUnknownModes()
+    {
+        var command=Assert.Single(SettingsMigration.Parse("""[{"Shortcut":"t","Path":"wt.exe","Description":null,"WindowPlacement":999,"IconMode":999}]"""));
+        Assert.Equal("",command.Description);
+        Assert.Equal(PlacementMode.SystemDefault,command.WindowPlacement);
+        Assert.Equal(CommandIconMode.Automatic,command.IconMode);
+    }
 }

@@ -1,0 +1,35 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
+
+internal static class CommandSearch
+{
+    internal sealed record Match(Command Command, int Score, string[] Terms, bool Exact);
+
+    // Flow's global ranking remains in the host; this layer preserves configured
+    // order for equal-scoring results and keeps the original query arguments.
+    public static IReadOnlyList<Match> Find(IEnumerable<Command> commands, string? search, Func<string,string,int> fuzzy)
+    {
+        var available = commands.Where(c => c != null && !string.IsNullOrWhiteSpace(c.Shortcut)).ToArray();
+        var parsed = CommandArguments.Parse(search);
+        if (parsed.Length == 0)
+            return available.Select(c => new Match(c,50,Array.Empty<string>(),false)).ToArray();
+        string shortcut = parsed[0];
+        if (string.IsNullOrWhiteSpace(shortcut)) return Array.Empty<Match>();
+        var terms = parsed[1..];
+        var exact = available.Where(c => string.Equals(c.Shortcut,shortcut,StringComparison.OrdinalIgnoreCase))
+            .Select(c => new Match(c,CommandArguments.Rank(c.ArgumentsFormat,terms.Length),terms,true))
+            .OrderByDescending(m => m.Score).ToArray();
+        if (exact.Length != 0) return exact;
+        return available.Select(c => new Match(c,fuzzy(shortcut,c.Shortcut),terms,false))
+            .Where(m => m.Score > 0).OrderByDescending(m => m.Score).ToArray();
+    }
+
+    public static string AutoComplete(string? keyword, Command command)
+    {
+        var suffix = string.IsNullOrEmpty(command.ArgumentsFormat) ? "" : " ";
+        return string.IsNullOrWhiteSpace(keyword) ? command.Shortcut + suffix : keyword + " " + command.Shortcut + suffix;
+    }
+}

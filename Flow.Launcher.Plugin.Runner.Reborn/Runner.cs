@@ -25,93 +25,38 @@ public class Runner : IPlugin, ISettingProvider
         Settings = context.API.LoadSettingJsonStorage<Settings>();
         CommandIconService.ConfigureStorage(context.CurrentPluginMetadata.PluginSettingsDirectoryPath);
         Settings.Commands ??= new System.Collections.ObjectModel.ObservableCollection<Command>();
+        for (int i = Settings.Commands.Count - 1; i >= 0; i--)
+        {
+            if (Settings.Commands[i] == null) Settings.Commands.RemoveAt(i);
+            else SettingsMigration.Normalize(Settings.Commands[i]);
+        }
         _viewModel = new RunnerSettingsViewModel(Context);
     }
 
     public List<Result> Query(Query query)
     {
-        List<Result> results;
-
-        var search = query.Search;
-        var splittedSearch = CommandArguments.Parse(search);
-
-        // triggers when an action keyword is set
-        // shows all possible plugin commands
-        if (splittedSearch.Length == 0)
+        var matches = CommandSearch.Find(Settings.Commands, query.Search,
+            (shortcut, alias) => Context.API.FuzzySearch(shortcut, alias).Score);
+        return matches.Select(m =>
         {
-            results = Settings.Commands.Where(c => c != null)
-                .Select(c =>
-                    new Result
-                    {
-                        Score = 50,
-                        Title = string.IsNullOrWhiteSpace(c.Description) ? c.Shortcut : c.Description,
-                        SubTitle = $"[{c.Shortcut}] {GetPathPreview(c.Path)}",
-                        AutoCompleteText = GetAutoCompleteText(query.ActionKeyword, c.Shortcut, !string.IsNullOrEmpty(c.ArgumentsFormat)),
-                        AsyncAction = _ => RunCommandAsync(c),
-                        IcoPath = CommandIconService.Resolve(c)
-                    })
-                .ToList();
-        }
-        // triggers when no action keyword is set
-        else
-        {
-            var shortcut = splittedSearch[0];
-
-            var terms = splittedSearch[1..];
-
-            // exact match found and shows to the user command is being run with arguments
-            // score gets a boost based on how close the number of terms match. For example, if you have 3
-            // identical keywords, each with a different number of parameters then they will be sorted based on
-            // closeness to the number of parameters the user has typed.
-            //
-            // for example if the user types `pt hello there`, then a {0} and {1} version will have the lowest ranking
-            // while the version with {2} will have the highest, followed by {3}, {4}...{*}.
-            results = Settings.Commands.Where(c => c != null && string.Equals(c.Shortcut, shortcut, StringComparison.OrdinalIgnoreCase))
-                .Select(c => new Result
-                {
-                    Score = CommandArguments.Rank(c.ArgumentsFormat, terms.Length),
-                    Title = terms.Length > 0
-                        ? $"{(string.IsNullOrWhiteSpace(c.Description) ? c.Shortcut : c.Description)} → {string.Join(" ", terms)}"
-                        : (string.IsNullOrWhiteSpace(c.Description) ? c.Shortcut : c.Description),
-                    SubTitle = terms.Length > 0
-                        ? $"[{c.Shortcut}] Run with arguments: {string.Join(" ", terms)}"
-                        : $"[{c.Shortcut}] {GetPathPreview(c.Path)}",
-                    AutoCompleteText = GetAutoCompleteText(query.ActionKeyword, c.Shortcut, !string.IsNullOrEmpty(c.ArgumentsFormat)),
-                    AsyncAction = _ => RunCommandAsync(c, terms),
-                    IcoPath = CommandIconService.Resolve(c)
-                })
-                .ToList();
-
-            // no exact match found, tries to find a fuzzy match against existing plugin commands
-            if (!results.Any()) results = FuzzySearchCommand(shortcut, terms, query.ActionKeyword);
-        }
-
-        return results;
-    }
-
-    public Control CreateSettingPanel()
-    {
-        return new RunnerSettings(_viewModel!);
-    }
-
-    private List<Result> FuzzySearchCommand(string shortcut, string[] terms, string actionKeyword)
-    {
-        return Settings.Commands.Where(c => c != null && !string.IsNullOrWhiteSpace(c.Shortcut)).Select(c => new Result
+            var command = m.Command;
+            var description = string.IsNullOrWhiteSpace(command.Description) ? command.Shortcut : command.Description;
+            var withArguments = m.Exact && m.Terms.Length > 0;
+            return new Result
             {
-                Score = Context.API.FuzzySearch(shortcut, c.Shortcut).Score,
-                Title = string.IsNullOrWhiteSpace(c.Description) ? c.Shortcut : c.Description,
-                SubTitle = $"[{c.Shortcut}] {GetPathPreview(c.Path)}",
-                AutoCompleteText = GetAutoCompleteText(actionKeyword, c.Shortcut, !string.IsNullOrEmpty(c.ArgumentsFormat)),
-                AsyncAction = _ => RunCommandAsync(c, terms),
-                IcoPath = CommandIconService.Resolve(c)
-            }).Where(r => r.Score > 0)
-            .ToList();
+                Score = m.Score,
+                Title = withArguments ? $"{description} → {string.Join(" ", m.Terms)}" : description,
+                SubTitle = withArguments
+                    ? $"[{command.Shortcut}] Run with arguments: {string.Join(" ", m.Terms)}"
+                    : $"[{command.Shortcut}] {GetPathPreview(command.Path)}",
+                AutoCompleteText = CommandSearch.AutoComplete(query.ActionKeyword, command),
+                AsyncAction = _ => RunCommandAsync(command, m.Terms),
+                IcoPath = CommandIconService.Resolve(command)
+            };
+        }).ToList();
     }
 
-    private static string GetAutoCompleteText(string actionKeyword, string shortcut, bool hasArguements) 
-        => string.IsNullOrWhiteSpace(actionKeyword)
-            ? $"{shortcut}{(hasArguements ? " " : string.Empty)}"
-            : $"{actionKeyword} {shortcut}{(hasArguements ? " " : string.Empty)}";
+    public Control CreateSettingPanel() => new RunnerSettings(_viewModel!);
 
     private static string GetPathPreview(string? path)
     {

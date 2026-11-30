@@ -28,17 +28,52 @@ internal static class SettingsMigration
             : JsonSerializer.Deserialize<Settings>(json, Options)?.Commands?.ToList();
         if (commands == null) throw new InvalidDataException("No commands found.");
         return commands.Where(c => c != null && !string.IsNullOrWhiteSpace(c.Shortcut) &&
-            !string.IsNullOrWhiteSpace(c.Path)).ToList();
+            !string.IsNullOrWhiteSpace(c.Path)).Select(Normalize).ToList();
     }
 
-    public static bool SameCommand(Command? a, Command? b) =>
+    internal static Command Normalize(Command command)
+    {
+        command.Shortcut ??= "";
+        command.Description ??= "";
+        command.Path ??= "";
+        command.WorkingDirectory ??= "";
+        command.ArgumentsFormat ??= "";
+        command.CustomIconPath ??= "";
+        command.MonitorDevice ??= "";
+        if (!Enum.IsDefined(command.WindowPlacement)) command.WindowPlacement = PlacementMode.SystemDefault;
+        if (!Enum.IsDefined(command.IconMode)) command.IconMode = CommandIconMode.Automatic;
+        return command;
+    }
+
+    // Saving/editing must preserve spelling and case; only import deduplication
+    // uses case-insensitive shortcuts because command matching is case-insensitive.
+    public static bool SameCommand(Command? a, Command? b) => Compare(a, b, StringComparison.Ordinal);
+    public static bool SameForImport(Command? a, Command? b) => Compare(a, b, StringComparison.OrdinalIgnoreCase);
+
+    private static bool Compare(Command? a, Command? b, StringComparison comparison) =>
         a != null && b != null &&
-        string.Equals(a.Shortcut, b.Shortcut, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(a.Shortcut, b.Shortcut, comparison) &&
         a.Description == b.Description && a.Path == b.Path && a.ArgumentsFormat == b.ArgumentsFormat &&
         a.RunAsAdministrator == b.RunAsAdministrator && a.WorkingDirectory == b.WorkingDirectory &&
         a.WindowPlacement == b.WindowPlacement && a.MonitorDevice == b.MonitorDevice &&
         a.MoveExistingWindow == b.MoveExistingWindow && a.HideConsoleWindow == b.HideConsoleWindow &&
         a.IconMode == b.IconMode && a.CustomIconPath == b.CustomIconPath;
+
+    // Flow 2.1.4's synchronous storage API logs and swallows I/O exceptions.
+    // Confirm the actual persisted payload before declaring the operation successful.
+    internal static bool VerifySaved(string path, IReadOnlyList<Command> expected)
+    {
+        try
+        {
+            var actual = Read(path);
+            return actual.Count == expected.Count && actual.Zip(expected, SameCommand).All(equal => equal);
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+        catch (JsonException) { return false; }
+        catch (ArgumentException) { return false; }
+        catch (NotSupportedException) { return false; }
+    }
 
     public static string? FindLegacyFile(string? currentSettingsDirectory)
     {

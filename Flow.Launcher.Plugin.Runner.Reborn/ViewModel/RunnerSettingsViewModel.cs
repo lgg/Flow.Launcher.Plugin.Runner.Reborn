@@ -5,6 +5,7 @@ using Flow.Launcher.Plugin.Runner.Reborn.Services;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
+using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Flow.Launcher.Plugin;
@@ -199,7 +200,14 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         var prior = Runner.Settings.Commands;
         var replacement = new ObservableCollection<Command>(Commands.Select(c => c.GetCommand()));
         Runner.Settings.Commands = replacement;
-        try { _context!.API.SaveSettingJsonStorage<Settings>(); }
+        try
+        {
+            _context!.API.SaveSettingJsonStorage<Settings>();
+            var directory = _context.CurrentPluginMetadata.PluginSettingsDirectoryPath;
+            if (string.IsNullOrWhiteSpace(directory) ||
+                !SettingsMigration.VerifySaved(Path.Combine(directory, "Settings.json"), replacement))
+                throw new IOException("Flow Launcher did not confirm the saved settings file. Changes remain unsaved; check the Flow logs and folder permissions.");
+        }
         catch (Exception ex)
         {
             Runner.Settings.Commands = prior;
@@ -244,7 +252,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         var count = 0;
         foreach (var command in imported)
         {
-            if (Commands.Any(c => SettingsMigration.SameCommand(c.GetCommand(), command))) continue;
+            if (Commands.Any(c => SettingsMigration.SameForImport(c.GetCommand(), command))) continue;
             Commands.Add(new CommandViewModel(command));
             count++;
         }

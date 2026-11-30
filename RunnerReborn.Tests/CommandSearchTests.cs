@@ -1,0 +1,46 @@
+using System;
+using System.Linq;
+using Xunit;
+using Flow.Launcher.Plugin.Runner.Reborn;
+using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
+
+namespace RunnerReborn.Tests;
+
+public class CommandSearchTests
+{
+    private static Command C(string alias,string template="") => new() { Shortcut=alias, ArgumentsFormat=template };
+    private static int NoFuzzy(string a,string b) => throw new InvalidOperationException("Fuzzy should not be called");
+
+    [Fact] public void CaseInsensitiveExactAndOriginalArguments()
+    {
+        var match=Assert.Single(CommandSearch.Find(new[]{C("Ta","{0}")},"TA \"two words\"",NoFuzzy));
+        Assert.True(match.Exact);
+        Assert.Equal("Ta",match.Command.Shortcut);
+        Assert.Equal(new[]{"two words"},match.Terms);
+        Assert.Equal(50,match.Score);
+    }
+    [Fact] public void BlankListsValidCommandsInOrder()
+    {
+        var commands=new[]{C("t"),C(""),C("da")};
+        Assert.Equal(new[]{"t","da"},CommandSearch.Find(commands," \t",NoFuzzy).Select(m=>m.Command.Shortcut));
+    }
+    [Fact] public void DuplicateAliasesRankByArgumentCountThenConfiguredOrder()
+    {
+        var two=C("g","{0} {1}"); var wildcard=C("g","{*}"); var one=C("G","{0}"); var otherOne=C("g","{0}");
+        var result=CommandSearch.Find(new[]{two,wildcard,one,otherOne},"g term",NoFuzzy);
+        Assert.Equal(new[]{one,otherOne,two,wildcard},result.Select(m=>m.Command));
+    }
+    [Fact] public void FuzzyFallbackRetainsArgumentsAndFiltersZeroScores()
+    {
+        var result=CommandSearch.Find(new[]{C("task"),C("terminal")},"tas hello",(query,alias)=>alias=="task"?75:0);
+        var match=Assert.Single(result);
+        Assert.False(match.Exact);
+        Assert.Equal(new[]{"hello"},match.Terms);
+        Assert.Equal(75,match.Score);
+    }
+    [Fact] public void AutocompleteForGlobalAndExplicitKeyword()
+    {
+        Assert.Equal("ta",CommandSearch.AutoComplete("",C("ta")));
+        Assert.Equal("r ta ",CommandSearch.AutoComplete("r",C("ta","{*}")));
+    }
+}

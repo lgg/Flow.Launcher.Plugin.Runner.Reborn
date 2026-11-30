@@ -33,7 +33,7 @@ public partial class RunnerSettings
         // Set the DataContext to the viewModel
         DataContext = this._viewModel;
 
-        this._viewModel.LoadCommands();
+        if (!this._viewModel.HasUnsavedChanges) this._viewModel.LoadCommands();
 
         // Enable drag-drop
         LbxCommands.AllowDrop = true;
@@ -55,6 +55,7 @@ public partial class RunnerSettings
             MessageBoxIcon.Warning);
 
         if (result == DialogResult.Yes) btnSaveChanges_Click(this, new RoutedEventArgs());
+        else _viewModel.DiscardChanges();
     }
 
     private void btnBrowsePath_Click(object sender, RoutedEventArgs e)
@@ -64,14 +65,15 @@ public partial class RunnerSettings
             DereferenceLinks = false
         };
         var result = dialog.ShowDialog();
-        if (result == true) TbPath.Text = dialog.FileName;
+        if (result == true && _viewModel.SelectedCommand != null) _viewModel.SelectedCommand.Path = dialog.FileName;
     }
 
     private void btnBrowseWorkDir_Click(object sender, RoutedEventArgs e)
     {
         using var dialog = new FolderBrowserDialog();
         dialog.Description = "Select working directory";
-        if (dialog.ShowDialog() == DialogResult.OK) TbWorkDir.Text = dialog.SelectedPath;
+        if (dialog.ShowDialog() == DialogResult.OK && _viewModel.SelectedCommand != null)
+            _viewModel.SelectedCommand.WorkingDirectory = dialog.SelectedPath;
     }
 
     private void btnSaveChanges_Click(object sender, RoutedEventArgs e)
