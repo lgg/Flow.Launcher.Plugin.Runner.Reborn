@@ -13,6 +13,9 @@ namespace Flow.Launcher.Plugin.Runner.Reborn.Services;
 internal static class CommandIconService
 {
     private const int MaxImageBytes = 16 * 1024 * 1024;
+    private const int MaximumIconPixels=4096*4096;
+    private const int StoredIconSize=512;
+    private static readonly ConcurrentDictionary<(string Path,string Directory),(long Expires,string Icon)> AutomaticCache = new();
     private static string? _storageDirectory;
     private static readonly ConcurrentDictionary<string, (long Length, long WriteTicks, bool Valid)> Validation =
         new(StringComparer.OrdinalIgnoreCase);
@@ -21,6 +24,7 @@ internal static class CommandIconService
     {
         _storageDirectory = directory;
         Validation.Clear();
+        AutomaticCache.Clear();
     }
 
     public const string DefaultIcon = "Images/reborn.png";
@@ -31,12 +35,19 @@ internal static class CommandIconService
         if (command.IconMode == CommandIconMode.Default) return DefaultIcon;
         if (command.IconMode == CommandIconMode.Custom)
             return ResolveCustom(command.CustomIconPath) ?? DefaultIcon;
-        var path = ExecutablePathResolver.Resolve(command.Path,command.WorkingDirectory);
-        return path != null && File.Exists(path) ? path :
-            path != null && ExecutablePathResolver.IsUrl(path) ? "Images/globe.png" : DefaultIcon;
+        var key=(command.Path ?? "",command.WorkingDirectory ?? "");
+        long now=Environment.TickCount64;
+        if (AutomaticCache.TryGetValue(key,out var cached) && now<cached.Expires) return cached.Icon;
+        // Search results must not wait on offline UNC paths or network PATH entries.
+        // Actual command execution always resolves again with remote access allowed.
+        var path=ExecutablePathResolver.Resolve(command.Path,command.WorkingDirectory,allowRemote:false);
+        string icon=path==null ? DefaultIcon : ExecutablePathResolver.IsUrl(path) ? "Images/globe.png" : path;
+        if (AutomaticCache.Count>=256) AutomaticCache.Clear();
+        AutomaticCache[key]=(now+15000,icon);
+        return icon;
     }
 
-    private static string? FindCustomPath(string? configured)
+    private static string? FindCustomPath(string? configured,bool allowRemote)
     {
         try
         {
@@ -51,7 +62,7 @@ internal static class CommandIconService
                 if (!path.StartsWith(root,StringComparison.OrdinalIgnoreCase)) return null;
             }
             var ext = Path.GetExtension(path).ToLowerInvariant();
-            return (ext == ".png" || ext == ".ico" || ext == ".exe") && File.Exists(path) ? path : null;
+            return (ext == ".png" || ext == ".ico" || ext == ".exe") && (allowRemote || !ExecutablePathResolver.IsRemotePath(path)) && File.Exists(path) ? path : null;
         }
         catch (ArgumentException) { return null; }
         catch (NotSupportedException) { return null; }
@@ -61,7 +72,7 @@ internal static class CommandIconService
 
     public static string? ResolveCustom(string? configured)
     {
-        var path = FindCustomPath(configured);
+        var path = FindCustomPath(configured,allowRemote:false);
         if (path == null) return null;
         try
         {
@@ -82,29 +93,29 @@ internal static class CommandIconService
 
     public static string StoreIcon(string path)
     {
-        var source = ResolveCustom(path) ?? throw new InvalidDataException("Choose a valid PNG, ICO or EXE file with a decodable icon.");
-        if (_storageDirectory == null) return source;
-        var icons = Path.Combine(_storageDirectory,"Icons");
+        var source=FindCustomPath(path,allowRemote:true)
+            ?? throw new InvalidDataException("Choose a valid PNG, ICO or EXE file.");
+        var bitmap=LoadImage(source,StoredIconSize)
+            ?? throw new InvalidDataException("The selected file has no valid, supported icon.");
+        if (_storageDirectory==null) return source;
+        var icons=Path.Combine(_storageDirectory,"Icons");
         Directory.CreateDirectory(icons);
-        var ext = Path.GetExtension(source).ToLowerInvariant();
-        byte[] data;
-        if (ext == ".exe")
-        {
-            var bitmap = LoadImage(source) ?? throw new InvalidDataException("No application icon could be extracted.");
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            using var stream = new MemoryStream();
-            encoder.Save(stream);
-            data = stream.ToArray();
-            ext = ".png";
-        }
-        else
-        {
-            if (new FileInfo(source).Length > MaxImageBytes) throw new InvalidDataException("Icon exceeds 16 MB.");
-            data = File.ReadAllBytes(source);
-        }
+        // Store a normalized, bounded PNG, not a second read of potentially changed
+        // source bytes. This also strips unnecessary ICO frames and image metadata.
+        var encoder=new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var buffer=new MemoryStream();
+        encoder.Save(buffer);
+        byte[] data=buffer.ToArray();
+        const string ext=".png";
         var name = Convert.ToHexString(SHA256.HashData(data)) + ext;
         var destination = Path.Combine(icons,name);
+        if (File.Exists(destination) && new FileInfo(destination).Length==data.Length)
+        {
+            using var existing=File.OpenRead(destination);
+            if (CryptographicOperations.FixedTimeEquals(SHA256.HashData(existing),SHA256.HashData(data)))
+                return Path.Combine("Icons",name);
+        }
         // Repair a corrupt cached asset without ever exposing a partially written image.
         var temp = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -124,27 +135,50 @@ internal static class CommandIconService
         return LoadImage(path) ?? LoadImage(Path.Combine(PluginDirectory,DefaultIcon));
     }
 
-    private static BitmapSource? LoadImage(string path)
+    private static bool ValidSize(BitmapSource frame) =>
+        frame.PixelWidth>0 && frame.PixelHeight>0 && frame.PixelWidth<=4096 && frame.PixelHeight<=4096 &&
+        (long)frame.PixelWidth*frame.PixelHeight<=MaximumIconPixels;
+
+    private static BitmapSource? LoadImage(string path,int maximumSize=StoredIconSize)
     {
         try
         {
             if (!File.Exists(path)) return null;
-            BitmapSource image;
+            BitmapSource Detach(BitmapSource frame)
+            {
+                if (!ValidSize(frame)) throw new InvalidDataException("Icon dimensions exceed the limit.");
+                double scale=Math.Min(1d,(double)maximumSize/Math.Max(frame.PixelWidth,frame.PixelHeight));
+                BitmapSource scaled=scale<1d ? new TransformedBitmap(frame,new ScaleTransform(scale,scale)) : frame;
+                var converted=scaled.Format==PixelFormats.Bgra32 ? scaled :
+                    new FormatConvertedBitmap(scaled,PixelFormats.Bgra32,null,0);
+                int stride=checked(converted.PixelWidth*4);
+                var pixels=new byte[checked(stride*converted.PixelHeight)];
+                converted.CopyPixels(pixels,stride,0);
+                var result=BitmapSource.Create(converted.PixelWidth,converted.PixelHeight,96,96,PixelFormats.Bgra32,null,pixels,stride);
+                result.Freeze();
+                return result;
+            }
+
             if (Path.GetExtension(path).Equals(".exe",StringComparison.OrdinalIgnoreCase))
             {
-                using var icon = System.Drawing.Icon.ExtractAssociatedIcon(path);
-                if (icon == null) return null;
-                image = Imaging.CreateBitmapSourceFromHIcon(icon.Handle,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());
+                using var icon=System.Drawing.Icon.ExtractAssociatedIcon(path);
+                if (icon==null) return null;
+                return Detach(Imaging.CreateBitmapSourceFromHIcon(icon.Handle,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions()));
             }
-            else
+
+            using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+            if (stream.Length>MaxImageBytes) return null;
+            // Inspect decoder frame metadata before materializing pixels.
+            var decoder=BitmapDecoder.Create(stream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnDemand);
+            if (decoder is not PngBitmapDecoder && decoder is not IconBitmapDecoder) return null;
+            if (decoder.Frames.Count==0 || decoder.Frames.Count>64) return null;
+            BitmapFrame? best=null;
+            foreach (var frame in decoder.Frames)
             {
-                if (new FileInfo(path).Length > MaxImageBytes) return null;
-                using var stream = File.OpenRead(path);
-                image = BitmapFrame.Create(stream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
-                if ((long)image.PixelWidth * image.PixelHeight > 4096L * 4096L) return null;
+                if (!ValidSize(frame)) return null;
+                if (best==null || (long)frame.PixelWidth*frame.PixelHeight>(long)best.PixelWidth*best.PixelHeight) best=frame;
             }
-            image.Freeze();
-            return image;
+            return best==null ? null : Detach(best);
         }
         catch (Exception) { return null; }
     }

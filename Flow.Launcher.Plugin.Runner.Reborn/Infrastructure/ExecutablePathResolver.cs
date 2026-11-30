@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
@@ -29,9 +30,9 @@ internal static class ExecutablePathResolver
     public static bool CanResolve(string? path, string? workingDirectory = null) =>
         Resolve(path, workingDirectory) != null;
 
-    public static string? Resolve(string? path, string? workingDirectory = null)
+    public static string? Resolve(string? path, string? workingDirectory = null, bool allowRemote = true)
     {
-        try { return ResolveCore(path, workingDirectory); }
+        try { return ResolveCore(path, workingDirectory,allowRemote); }
         catch (ArgumentException) { return null; }
         catch (NotSupportedException) { return null; }
         catch (IOException) { return null; }
@@ -48,7 +49,7 @@ internal static class ExecutablePathResolver
         return extensions.Length == 0 ? DefaultExtensions.ToArray() : extensions;
     }
 
-    private static string? ResolveCore(string? path, string? workingDirectory)
+    private static string? ResolveCore(string? path, string? workingDirectory,bool allowRemote)
     {
         var candidate = Normalize(path);
         if (string.IsNullOrWhiteSpace(candidate)) return null;
@@ -60,6 +61,7 @@ internal static class ExecutablePathResolver
 
         string? Find(string full)
         {
+            if (!allowRemote && IsRemotePath(full)) return null;
             if (File.Exists(full)) return Path.GetFullPath(full);
             foreach (var extension in extensions)
                 if (File.Exists(full + extension)) return Path.GetFullPath(full + extension);
@@ -90,7 +92,7 @@ internal static class ExecutablePathResolver
         }
         // ShellExecute also honors Windows App Paths registrations. Resolve the file first
         // so validation, launch and application identity all use the same path.
-        return FindRegisteredApp(candidate);
+        return FindRegisteredApp(candidate,allowRemote);
     }
 
     private static IEnumerable<string> SearchDirectories() =>
@@ -99,7 +101,7 @@ internal static class ExecutablePathResolver
             .Concat(new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps") })
             .Select(Normalize).Where(Path.IsPathFullyQualified).Distinct(StringComparer.OrdinalIgnoreCase);
 
-    private static string? FindRegisteredApp(string name)
+    private static string? FindRegisteredApp(string name,bool allowRemote)
     {
         if (!Path.HasExtension(name)) name += ".exe";
         if (!Path.GetExtension(name).Equals(".exe", StringComparison.OrdinalIgnoreCase)) return null;
@@ -111,7 +113,7 @@ internal static class ExecutablePathResolver
                 using var root = RegistryKey.OpenBaseKey(hive,view);
                 using var key = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\" + name);
                 var value = Normalize(key?.GetValue(null) as string);
-                if (Path.IsPathFullyQualified(value) && File.Exists(value)) return Path.GetFullPath(value);
+                if (Path.IsPathFullyQualified(value) && (allowRemote || !IsRemotePath(value)) && File.Exists(value)) return Path.GetFullPath(value);
             }
             catch (SecurityException) { }
             catch (UnauthorizedAccessException) { }
@@ -120,6 +122,16 @@ internal static class ExecutablePathResolver
         }
         return null;
     }
+
+    internal static bool IsRemotePath(string path)
+    {
+        if (path.StartsWith(@"\\",StringComparison.Ordinal) || path.StartsWith("//",StringComparison.Ordinal)) return true;
+        var root=Path.GetPathRoot(path);
+        return !string.IsNullOrEmpty(root) && GetDriveType(root)==4; // DRIVE_REMOTE
+    }
+
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]
+    private static extern uint GetDriveType(string rootPath);
 
     public static string? WorkingDirectory(string? configured, string executable, Func<string?> explorer)
     {
