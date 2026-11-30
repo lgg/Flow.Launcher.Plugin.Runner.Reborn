@@ -12,38 +12,47 @@ internal static class CommandArguments
     // An unfinished double-quoted group is accepted while the user is typing.
     public static string[] Parse(string? input)
     {
-        var result = new List<string>();
-        if (string.IsNullOrWhiteSpace(input)) return result.ToArray();
-        var i = 0;
-        while (i < input.Length)
+        if (string.IsNullOrWhiteSpace(input)) return Array.Empty<string>();
+        var result=new List<string>();
+        int i=0;
+        while (i<input.Length)
         {
-            while (i < input.Length && char.IsWhiteSpace(input[i])) i++;
-            if (i == input.Length) break;
-            var value = new StringBuilder();
-            bool quoted = false;
-            while (i < input.Length && (quoted || !char.IsWhiteSpace(input[i])))
-            {
-                int slashes = 0;
-                while (i < input.Length && input[i] == '\\') { slashes++; i++; }
-                if (i < input.Length && input[i] == '"')
-                {
-                    value.Append('\\', slashes / 2);
-                    if (slashes % 2 != 0) value.Append('"');
-                    else if (quoted && i + 1 < input.Length && input[i + 1] == '"')
-                    { value.Append('"'); i++; }
-                    else quoted = !quoted;
-                    i++;
-                }
-                else
-                {
-                    value.Append('\\', slashes);
-                    if (i < input.Length && (quoted || !char.IsWhiteSpace(input[i])))
-                        value.Append(input[i++]);
-                }
-            }
-            result.Add(value.ToString());
+            while (i<input.Length && char.IsWhiteSpace(input[i])) i++;
+            if (i==input.Length) break;
+            result.Add(ReadArgument(input,ref i,char.IsWhiteSpace,out _));
         }
         return result.ToArray();
+    }
+
+    private static string ReadArgument(string input,ref int i,Func<char,bool> separator,out bool hadSyntaxQuote)
+    {
+        var value=new StringBuilder();
+        bool quoted=false;
+        hadSyntaxQuote=false;
+        while (i<input.Length && (quoted || !separator(input[i])))
+        {
+            int slashes=0;
+            while (i<input.Length && input[i]=='\\') { slashes++;i++; }
+            if (i<input.Length && input[i]=='"')
+            {
+                value.Append('\\',slashes/2);
+                if (slashes%2!=0) value.Append('"');
+                else
+                {
+                    hadSyntaxQuote=true;
+                    if (quoted && i+1<input.Length && input[i+1]=='"')
+                    { value.Append('"');i++; }
+                    else quoted=!quoted;
+                }
+                i++;
+            }
+            else
+            {
+                value.Append('\\',slashes);
+                if (i<input.Length && (quoted || !separator(input[i]))) value.Append(input[i++]);
+            }
+        }
+        return value.ToString();
     }
 
     private static string EscapeQuoted(string value, bool closingQuote)
@@ -67,10 +76,60 @@ internal static class CommandArguments
 
     internal const int MaximumCommandLineLength = 32767;
 
-    public static string Format(string? template, IEnumerable<string>? terms)
+    public static string Format(string? template,IEnumerable<string>? terms)
     {
         if (string.IsNullOrEmpty(template)) return "";
-        return Expand(template, terms?.ToArray() ?? Array.Empty<string>()).Text;
+        // Substitute opaque markers first, then render each affected argv token
+        // once. Independent quoted substitutions can otherwise produce adjacent
+        // closing/opening quotes that Windows interprets as a literal quote.
+        string marker="\uE000";
+        while (template.Contains(marker,StringComparison.Ordinal)) marker+="\uE000";
+        const char endMarker='\uE001';
+        var values=new List<string>();
+        var marked=Expand(template,terms?.ToArray() ?? Array.Empty<string>(),(value,_) =>
+        {
+            var token=marker+values.Count.ToString(CultureInfo.InvariantCulture)+endMarker;
+            values.Add(value);
+            return token;
+        }).Text;
+        if (values.Count==0) return marked;
+
+        static bool WindowsSeparator(char c) => c is ' ' or '\t';
+        var output=new StringBuilder();
+        int i=0;
+        while (i<marked.Length)
+        {
+            if (WindowsSeparator(marked[i])) { output.Append(marked[i++]); continue; }
+            int start=i;
+            var decoded=ReadArgument(marked,ref i,WindowsSeparator,out bool quoted);
+            if (!decoded.Contains(marker,StringComparison.Ordinal))
+            {
+                output.Append(marked,start,i-start);
+                continue;
+            }
+
+            var token=new StringBuilder();
+            int offset=0;
+            while (offset<decoded.Length)
+            {
+                int next=decoded.IndexOf(marker,offset,StringComparison.Ordinal);
+                if (next<0) { token.Append(decoded,offset,decoded.Length-offset);break; }
+                token.Append(decoded,offset,next-offset);
+                int numberStart=next+marker.Length;
+                int end=decoded.IndexOf(endMarker,numberStart);
+                if (end<0 || !int.TryParse(decoded.AsSpan(numberStart,end-numberStart),NumberStyles.None,CultureInfo.InvariantCulture,out int index) ||
+                    index<0 || index>=values.Count)
+                    throw new FormatException("Invalid argument marker.");
+                token.Append(values[index]);
+                if (token.Length>MaximumCommandLineLength) throw new FormatException("Expanded argument is too long.");
+                offset=end+1;
+            }
+            string literal=token.ToString();
+            output.Append(quoted ? "\""+EscapeQuoted(literal,true)+"\"" : Quote(literal));
+            if (output.Length>MaximumCommandLineLength) throw new FormatException("Expanded command line exceeds the Windows length limit.");
+        }
+        if (output.Length>MaximumCommandLineLength) throw new FormatException("Expanded command line exceeds the Windows length limit.");
+        return output.ToString();
     }
 
     public static int Count(string? template)
@@ -124,12 +183,12 @@ internal static class CommandArguments
                 value.IndexOfAny(new[]{'&','|','<','>','^','(',')','%','!'})>=0);
             var reference="%"+key+"%";
             return wrap ? "\""+reference+"\"" : reference;
-        });
+        },shellSyntax:true);
         BatchEnvironment.Validate(environment);
         return new(expanded.Text,environment);
     }
 
-    private static (string Text, int Count, bool Wildcard) Expand(string template, string[] terms,Func<string,bool,string>? batchValue=null)
+    private static (string Text, int Count, bool Wildcard) Expand(string template, string[] terms,Func<string,bool,string>? substitute=null,bool shellSyntax=false)
     {
         if (template.IndexOf('\0')>=0 || terms.Any(t=>t.IndexOf('\0')>=0))
             throw new FormatException("Command lines cannot contain a NUL character.");
@@ -139,74 +198,37 @@ internal static class CommandArguments
         var output = new StringBuilder();
         bool quoted = false, wildcard = false;
         int maximum = -1;
-        int rawSlashes = 0, valueSlashes = 0;
+        int rawSlashes=0;
+        bool escapedByCaret=false;
 
         void CheckLength()
         {
-            if (output.Length > MaximumCommandLineLength)
-                throw new FormatException("Expanded command line exceeds the Windows length limit.");
+            if (output.Length>MaximumCommandLineLength) throw new FormatException("Expanded command line exceeds the Windows length limit.");
         }
 
-        // Raw template escapes are retained. A value's backslashes, however, must
-        // be doubled before a subsequent quote to keep them literal.
         void Raw(char ch)
         {
-            if (ch == '\\') { rawSlashes++; output.Append(ch); return; }
-            if (ch == '"')
+            if (shellSyntax)
             {
-                if (batchValue==null) output.Append('\\',valueSlashes);
-                if (batchValue!=null || rawSlashes % 2 == 0) quoted = !quoted;
+                if (ch=='"' && !escapedByCaret) quoted=!quoted;
+                if (ch=='^' && !quoted && !escapedByCaret) escapedByCaret=true;
+                else escapedByCaret=false;
+            }
+            else
+            {
+                if (ch=='"' && rawSlashes%2==0) quoted=!quoted;
+                rawSlashes=ch=='\\' ? rawSlashes+1 : 0;
             }
             output.Append(ch);
-            rawSlashes = valueSlashes = 0;
         }
 
         void Value(string value)
         {
-            if (batchValue!=null)
-            {
-                output.Append(batchValue(value,quoted));
-                rawSlashes=valueSlashes=0;
-                CheckLength();
-                return;
-            }
-            // The template's slash run before a nonempty placeholder is literal,
-            // not an escape of a quote introduced by the placeholder.
-            if (value.Length != 0)
-            {
-                valueSlashes += rawSlashes;
-                rawSlashes = 0;
-            }
-
-            if (quoted)
-            {
-                foreach (char ch in value)
-                {
-                    if (ch == '\\') { output.Append(ch); valueSlashes++; continue; }
-                    if (ch == '"') output.Append('\\',valueSlashes + 1);
-                    output.Append(ch);
-                    valueSlashes = rawSlashes = 0;
-                }
-            }
-            else
-            {
-                string encoded = Quote(value);
-                if (encoded.StartsWith('"'))
-                {
-                    output.Append('\\',valueSlashes + rawSlashes);
-                    output.Append(encoded);
-                    valueSlashes = rawSlashes = 0;
-                }
-                else
-                {
-                    output.Append(encoded);
-                    foreach (char ch in encoded)
-                    {
-                        if (ch == '\\') valueSlashes++;
-                        else valueSlashes = rawSlashes = 0;
-                    }
-                }
-            }
+            if (shellSyntax && escapedByCaret)
+                throw new FormatException("A batch placeholder cannot directly follow an unescaped caret outside quotes.");
+            output.Append(substitute==null ? value : substitute(value,quoted));
+            rawSlashes=0;
+            escapedByCaret=false;
             CheckLength();
         }
 

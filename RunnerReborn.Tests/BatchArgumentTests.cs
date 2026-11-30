@@ -59,4 +59,10 @@ public class BatchArgumentTests
         Assert.Throws<FormatException>(()=>CommandArguments.FormatBatch("{0}",new[]{"a\0b"}));
         Assert.Throws<FormatException>(()=>LaunchOptions.Build(@"C:\tool.exe","a\0b",null,false,false));
     }
+    [Fact] public void EscapedOpeningQuoteCannotExposeDynamicMetacharacters()
+    {
+        Assert.Throws<FormatException>(()=>CommandArguments.FormatBatch("^{0}",new[]{"a&b"}));
+        var expansion=CommandArguments.FormatBatch("^\"{0}",new[]{"a&b"});
+        Assert.Equal("^\"\"%RUNNER_REBORN_ARG_0%\"",expansion.Arguments);
+    }
 }

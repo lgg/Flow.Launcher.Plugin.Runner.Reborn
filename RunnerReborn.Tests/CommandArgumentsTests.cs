@@ -102,4 +102,21 @@ public class CommandArgumentsTests
         Assert.Equal("{{script}}",CommandArguments.Format("{{script}}",null));
         Assert.Equal("{*} {0}",CommandArguments.Format("{{*}} {{0}}",new[]{"ignored"}));
     }
+    [Fact] public void AdjacentUnquotedSubstitutionsAreOneArgument()
+    {
+        Assert.Equal(new[]{"one twothree four"},CommandArguments.Parse(CommandArguments.Format("{0}{1}",new[]{"one two","three four"})));
+        Assert.Equal(new[]{"first value second"},CommandArguments.Parse(CommandArguments.Format("\"first \"{0}",new[]{"value second"})));
+        Assert.Equal(new[]{"one two suffix"},CommandArguments.Parse(CommandArguments.Format("{0}\" suffix\"",new[]{"one two"})));
+    }
+
+    [Fact] public void StaticTokensRemainByteForByteUnchanged()
+    {
+        const string prefix="--json \"{\\\"outer\\\":1}\"  ";
+        Assert.Equal(prefix+"\"two words\"",CommandArguments.Format(prefix+"{0}",new[]{"two words"}));
+    }
+
+    [Fact] public void MarkerLikeInputIsNotExpandedRecursively()
+    {
+        Assert.Equal(new[]{"\uE0000\uE001"},CommandArguments.Parse(CommandArguments.Format("{0}",new[]{"\uE0000\uE001"})));
+    }
 }
