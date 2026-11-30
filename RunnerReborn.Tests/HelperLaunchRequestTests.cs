@@ -33,4 +33,31 @@ public class HelperLaunchRequestTests
         Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(new[]{"display",@"C:\app.exe","","","2","0"},_=>true));
         Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(new[]{"display",@"C:\app.exe","","","0","x"},_=>true));
     }
+    [Fact] public void InvalidRequestCannotBeSerializedForElevation()
+    {
+        Assert.Throws<ArgumentException>(()=>new HelperLaunchRequest("a\0b",@"C:\tool.exe","","",false,false).ToArguments());
+        Assert.Throws<ArgumentException>(()=>new HelperLaunchRequest("",@"C:\tool.exe","x\0y","",false,false).ToArguments());
+        Assert.Throws<ArgumentException>(()=>new HelperLaunchRequest("",@"C:\tool.exe","","relative",false,false).ToArguments());
+        Assert.Throws<ArgumentException>(()=>new HelperLaunchRequest("","relative.exe","","",false,false).ToArguments());
+    }
+
+    [Fact] public void DuplicateBatchEnvironmentPropertiesAreRejected()
+    {
+        var args=new[]{"",@"C:\tool.cmd","","","0","0","{\"RUNNER_REBORN_ARG_0\":\"one\",\"RUNNER_REBORN_ARG_0\":\"two\"}"};
+        Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(args,_=>true));
+        args[6]="{\"RUNNER_REBORN_ARG_0\":\"one\",\"runner_reborn_arg_0\":\"two\"}";
+        Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(args,_=>true));
+    }
+
+    [Fact] public void NonBatchRequestCannotSerializeBatchEnvironment()
+    {
+        var values=new System.Collections.Generic.Dictionary<string,string>{{"RUNNER_REBORN_ARG_0","one"}};
+        Assert.Throws<ArgumentException>(()=>new HelperLaunchRequest("",@"C:\tool.exe","","",false,false,values).ToArguments());
+    }
+
+    [Fact] public void BatchEnvironmentVariableIndicesMustBeCanonical()
+    {
+        var values=new System.Collections.Generic.Dictionary<string,string>{{"RUNNER_REBORN_ARG_00","one"}};
+        Assert.Throws<FormatException>(()=>BatchEnvironment.Validate(values));
+    }
 }

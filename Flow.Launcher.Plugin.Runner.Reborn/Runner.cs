@@ -77,14 +77,17 @@ public class Runner : IPlugin, ISettingProvider
         return path.Substring(0, partLength) + "..." + path.Substring(path.Length - partLength);
     }
 
+    private static bool EnsureCurrent(Command command)
+    {
+        if (CommandSearch.IsCurrent(Volatile.Read(ref _activeCommands),command)) return true;
+        Context.API.ShowMsg("Command changed","This command was changed or removed. Search again to run its current configuration.");
+        return false;
+    }
+
     private async ValueTask<bool> RunCommandAsync(Command command, IEnumerable<string>? terms = null)
     {
         // Register invocation order and capture the monitor before any async preparation.
-        if (!CommandSearch.IsCurrent(Volatile.Read(ref _activeCommands),command))
-        {
-            Context.API.ShowMsg("Command changed","This search result uses a command that was changed or removed. Search again to run its current configuration.");
-            return false;
-        }
+        if (!EnsureCurrent(command)) return false;
         using var ticket=PlacementCoordinator.Register();
         try
         {
@@ -115,11 +118,7 @@ public class Runner : IPlugin, ISettingProvider
         {
             // Path resolution and Explorer discovery can take time. Recheck before
             // launching so an invalidated result cannot start an old target.
-            if (!CommandSearch.IsCurrent(Volatile.Read(ref _activeCommands),command))
-            {
-                Context.API.ShowMsg("Command changed","The command was changed while preparing the launch. Search again.");
-                return false;
-            }
+            if (!EnsureCurrent(command)) return false;
 
             // Validate that the file exists
             if (string.IsNullOrEmpty(args.FileName))
@@ -184,6 +183,7 @@ public class Runner : IPlugin, ISettingProvider
                 {
                     var helperStart = LaunchOptions.BuildHelper(helper, target?.Device, args.FileName,
                         arguments, directory, moveExisting, command.HideConsoleWindow,args.BatchValues);
+                    if (!EnsureCurrent(command)) return false;
                     Process.Start(helperStart)?.Dispose();
                     return true;
                 }
@@ -221,6 +221,7 @@ public class Runner : IPlugin, ISettingProvider
                 placementLease.Dispose();
                 placementLease=null;
             }
+            if (!EnsureCurrent(command)) return false;
             var launched = Process.Start(startInfo);
             if (snapshot != null)
             {

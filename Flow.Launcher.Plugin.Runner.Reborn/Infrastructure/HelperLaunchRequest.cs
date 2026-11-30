@@ -12,28 +12,51 @@ internal sealed record HelperLaunchRequest(string Monitor,string Executable,stri
 {
     internal string[] ToArguments()
     {
-        BatchEnvironment.Validate(BatchValues);
+        ValidateFields();
         var basic=new[]{Monitor,Executable,Arguments,WorkingDirectory,MoveExisting?"1":"0",HideConsole?"1":"0"};
         return BatchValues is {Count:>0} ? basic.Append(JsonSerializer.Serialize(BatchValues)).ToArray() : basic;
     }
 
+    private void ValidateFields()
+    {
+        if (Monitor.Length>1024 || Executable.Length>CommandArguments.MaximumCommandLineLength ||
+            Arguments.Length>CommandArguments.MaximumCommandLineLength ||
+            WorkingDirectory.Length>CommandArguments.MaximumCommandLineLength ||
+            new[]{Monitor,Executable,Arguments,WorkingDirectory}.Any(v=>v.IndexOf('\0')>=0) ||
+            !Path.IsPathFullyQualified(Executable) ||
+            (!string.IsNullOrEmpty(WorkingDirectory) && !Path.IsPathFullyQualified(WorkingDirectory)))
+            throw new ArgumentException("Invalid elevated launch request.");
+        if (BatchValues is {Count:>0} && !LaunchOptions.IsBatch(Executable))
+            throw new ArgumentException("Batch variables require a batch-file target.");
+        BatchEnvironment.Validate(BatchValues);
+    }
+
     internal static HelperLaunchRequest Parse(string[] args,Func<string,bool>? fileExists=null)
     {
-        fileExists ??= File.Exists;
-        if ((args.Length != 6 && args.Length != 7) || args[0].Length > 1024 ||
-            !Path.IsPathFullyQualified(args[1]) || !fileExists(args[1]) ||
-            (!string.IsNullOrEmpty(args[3]) && !Path.IsPathFullyQualified(args[3])) ||
-            (args[4] != "0" && args[4] != "1") || (args[5] != "0" && args[5] != "1"))
+        fileExists ??=File.Exists;
+        if ((args.Length!=6 && args.Length!=7) ||
+            (args[4]!="0" && args[4]!="1") || (args[5]!="0" && args[5]!="1"))
             throw new ArgumentException("Invalid elevated launch request.");
         Dictionary<string,string>? values=null;
         if (args.Length==7)
         {
-            if (args[6].Length>32767 || !LaunchOptions.IsBatch(args[1]))
+            if (args[6].Length>CommandArguments.MaximumCommandLineLength || !LaunchOptions.IsBatch(args[1]))
                 throw new ArgumentException("Invalid batch environment request.");
-            values=JsonSerializer.Deserialize<Dictionary<string,string>>(args[6])
-                ?? throw new ArgumentException("Invalid batch environment request.");
-            BatchEnvironment.Validate(values);
+            using var document=JsonDocument.Parse(args[6]);
+            if (document.RootElement.ValueKind!=JsonValueKind.Object)
+                throw new ArgumentException("Invalid batch environment request.");
+            values=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (property.Value.ValueKind!=JsonValueKind.String ||
+                    !values.TryAdd(property.Name,property.Value.GetString()!))
+                    throw new ArgumentException("Invalid or duplicate batch environment entry.");
+            }
         }
-        return new(args[0],args[1],args[2],args[3],args[4]=="1",args[5]=="1",values);
+        var request=new HelperLaunchRequest(args[0],args[1],args[2],args[3],args[4]=="1",args[5]=="1",values);
+        request.ValidateFields();
+        if (!fileExists(request.Executable)) throw new ArgumentException("Elevated launch target does not exist.");
+        return request;
     }
+
 }
