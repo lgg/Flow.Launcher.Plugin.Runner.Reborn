@@ -155,8 +155,17 @@ internal static class ExecutablePathResolver
         if (ordinary==null) return path;
         var segments=ordinary.StartsWith(@"\\",StringComparison.Ordinal) ?
             ordinary[2..].Split('\\') : ordinary[3..].Split('\\');
-        return segments.Any(part=>part.Length==0 || part.EndsWith('.') || part.EndsWith(' ')) ?
-            path : ordinary;
+        return segments.Any(part=>part.Length==0 || part.EndsWith('.') || part.EndsWith(' ') ||
+            part.IndexOfAny(Path.GetInvalidFileNameChars())>=0 || IsDosDeviceName(part)) ? path : ordinary;
+    }
+
+    private static bool IsDosDeviceName(string segment)
+    {
+        var stem=segment.Split('.')[0].TrimEnd(' ').ToUpperInvariant();
+        if (stem is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$") return true;
+        return stem.Length==4 && (stem.StartsWith("COM",StringComparison.Ordinal) ||
+            stem.StartsWith("LPT",StringComparison.Ordinal)) &&
+            stem[3] is >= '1' and <= '9' or '¹' or '²' or '³';
     }
 
     internal static bool IsUncPath(string path)

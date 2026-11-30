@@ -243,4 +243,10 @@ public class WindowPlacementTests
         Assert.Equal("terminal-package",WindowPlacementService.TerminalAliasFamily(@"\\?\"+path));
         Assert.Equal("terminal-package",WindowPlacementService.PlacementKey(@"\\?\"+path));
     }
+    [Theory]
+    [InlineData(@"\\?\C:\app\NUL.exe")]
+    [InlineData(@"\\?\C:\app\COM¹.exe")]
+    [InlineData(@"\\?\C:\app\file.exe:stream")]
+    public void LiteralExtendedDeviceOrStreamNameIsNotCollapsed(string path)
+        => Assert.Equal(path,ExecutablePathResolver.ExecutableIdentity(path));
 }
