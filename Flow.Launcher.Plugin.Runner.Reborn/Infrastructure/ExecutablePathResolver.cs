@@ -132,6 +132,32 @@ internal static class ExecutablePathResolver
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]
     private static extern uint GetDriveType(string rootPath);
 
+    // File dialogs return literal paths, whereas manually configured paths
+    // are templates. A file URI is the existing unambiguous representation
+    // for a literal path containing percent-delimited environment names.
+    internal static string FormatSelectedPath(string path)
+    {
+        if (!path.Contains('%')) return path;
+        string full=Path.GetFullPath(path);
+        // File dialogs normally return DOS or UNC paths. Extended-length
+        // paths that can be represented as file URIs use their DOS/UNC form.
+        if (full.StartsWith(@"\\?\UNC\",StringComparison.OrdinalIgnoreCase))
+            full=@"\\"+full[8..];
+        else if (full.StartsWith(@"\\?\",StringComparison.Ordinal))
+            full=full[4..];
+        static string EscapeSegments(string value) =>
+            string.Join("/",value.Split('\\').Select(Uri.EscapeDataString));
+        if (full.StartsWith(@"\\",StringComparison.Ordinal))
+        {
+            int separator=full.IndexOf('\\',2);
+            if (separator<0) throw new ArgumentException("Expected a complete UNC path.");
+            return "file://"+full[2..separator]+"/"+EscapeSegments(full[(separator+1)..]);
+        }
+        if (full.Length<3 || full[1]!=':' || full[2]!='\\')
+            throw new ArgumentException("Expected an absolute drive or UNC path.");
+        return "file:///"+full[..2]+"/"+EscapeSegments(full[3..]);
+    }
+
     internal static string NormalizeDirectory(string? configured)
     {
         var path=Normalize(configured);

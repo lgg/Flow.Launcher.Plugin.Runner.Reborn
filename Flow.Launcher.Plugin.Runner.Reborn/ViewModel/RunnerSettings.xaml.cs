@@ -66,7 +66,8 @@ public partial class RunnerSettings
             DereferenceLinks = false
         };
         var result = dialog.ShowDialog();
-        if (result == true && _viewModel.SelectedCommand != null) _viewModel.SelectedCommand.Path = dialog.FileName;
+        if (result == true && _viewModel.SelectedCommand != null)
+            _viewModel.SelectedCommand.Path=ExecutablePathResolver.FormatSelectedPath(dialog.FileName);
     }
 
     private void btnBrowseWorkDir_Click(object sender, RoutedEventArgs e)
@@ -74,7 +75,7 @@ public partial class RunnerSettings
         using var dialog = new FolderBrowserDialog();
         dialog.Description = "Select working directory";
         if (dialog.ShowDialog() == DialogResult.OK && _viewModel.SelectedCommand != null)
-            _viewModel.SelectedCommand.WorkingDirectory = dialog.SelectedPath;
+            _viewModel.SelectedCommand.WorkingDirectory=ExecutablePathResolver.FormatSelectedPath(dialog.SelectedPath);
     }
 
     private void btnSaveChanges_Click(object sender, RoutedEventArgs e)

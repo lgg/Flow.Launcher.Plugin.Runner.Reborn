@@ -160,4 +160,32 @@ public class PathResolutionTests
         }
         finally { directory.Delete(true); }
     }
+    [Fact] public void BrowsedExecutableAndDirectoryStayLiteralWhenEnvironmentChanges()
+    {
+        const string key="REBORN_PICKER_PATH_TEST";
+        var old=Environment.GetEnvironmentVariable(key);
+        var folder=Directory.CreateTempSubdirectory("reborn picker ");
+        try
+        {
+            var directory=Directory.CreateDirectory(Path.Combine(folder.FullName,"%"+key+"% #"));
+            var path=Path.Combine(directory.FullName,"tool%25.cmd");
+            File.WriteAllText(path,"@echo off");
+            var configuredPath=ExecutablePathResolver.FormatSelectedPath(path);
+            var configuredDirectory=ExecutablePathResolver.FormatSelectedPath(directory.FullName);
+            Environment.SetEnvironmentVariable(key,"other");
+            Assert.Equal(path,ExecutablePathResolver.Resolve(configuredPath),ignoreCase:true);
+            Assert.Equal(directory.FullName,ExecutablePathResolver.WorkingDirectory(configuredDirectory,path,()=>null),ignoreCase:true);
+            Assert.Equal(path,ExecutablePathResolver.Resolve(@".\tool%25.cmd",configuredDirectory),ignoreCase:true);
+        }
+        finally { Environment.SetEnvironmentVariable(key,old);folder.Delete(true); }
+    }
+
+    [Fact] public void SelectedUncPathRoundTripsWithoutAccessingShare()
+    {
+        const string path=@"\\server\share\%TEMP% #\tool.cmd";
+        Assert.Equal(path,ExecutablePathResolver.NormalizeDirectory(ExecutablePathResolver.FormatSelectedPath(path)),ignoreCase:true);
+    }
+
+    [Fact] public void OrdinarySelectedPathRetainsReadableDosForm()
+        => Assert.Equal(@"C:\Program Files\tool.exe",ExecutablePathResolver.FormatSelectedPath(@"C:\Program Files\tool.exe"));
 }

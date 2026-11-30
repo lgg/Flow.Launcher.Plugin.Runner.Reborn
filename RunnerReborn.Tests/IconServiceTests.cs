@@ -153,4 +153,31 @@ public class IconServiceTests
             }
         });
     }
+    [Fact] public void UnstoredSelectedIconKeepsLiteralPercentName()
+    {
+        Sta(()=>
+        {
+            const string key="REBORN_UNSTORED_ICON";
+            var old=Environment.GetEnvironmentVariable(key);
+            var folder=Directory.CreateTempSubdirectory("reborn icon reference ");
+            try
+            {
+                CommandIconService.ConfigureStorage(null);
+                Environment.SetEnvironmentVariable(key,"other");
+                var path=Path.Combine(folder.FullName,"%"+key+"%.png");
+                var bitmap=BitmapSource.Create(1,1,96,96,PixelFormats.Bgra32,null,new byte[]{0,0,255,255},4);
+                var encoder=new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using (var stream=File.Create(path)) encoder.Save(stream);
+                var configured=CommandIconService.StoreIcon(path);
+                Assert.Equal(path,CommandIconService.ResolveCustom(configured),ignoreCase:true);
+            }
+            finally
+            {
+                CommandIconService.ConfigureStorage(null);
+                Environment.SetEnvironmentVariable(key,old);
+                folder.Delete(true);
+            }
+        });
+    }
 }

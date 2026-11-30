@@ -51,7 +51,7 @@ internal static class CommandIconService
     {
         try
         {
-            var path=literal ? configured ?? "" : ExecutablePathResolver.Normalize(configured);
+            var path=literal ? configured ?? "" : ExecutablePathResolver.NormalizeDirectory(configured);
             if (string.IsNullOrEmpty(path)) return null;
             if (!Path.IsPathFullyQualified(path))
             {
@@ -97,7 +97,7 @@ internal static class CommandIconService
             ?? throw new InvalidDataException("Choose a valid PNG, ICO or EXE file.");
         var bitmap=LoadImage(source,StoredIconSize)
             ?? throw new InvalidDataException("The selected file has no valid, supported icon.");
-        if (_storageDirectory==null) return source;
+        if (_storageDirectory==null) return ExecutablePathResolver.FormatSelectedPath(source);
         var icons=Path.Combine(_storageDirectory,"Icons");
         Directory.CreateDirectory(icons);
         // Store a normalized, bounded PNG, not a second read of potentially changed
@@ -152,13 +152,13 @@ internal static class CommandIconService
     {
         if (command.IconMode!=CommandIconMode.Custom || string.IsNullOrWhiteSpace(command.CustomIconPath))
             return true;
-        var normalized=ExecutablePathResolver.Normalize(command.CustomIconPath);
+        var normalized=ExecutablePathResolver.NormalizeDirectory(command.CustomIconPath);
         if (Path.IsPathFullyQualified(normalized)) return true;
         var source=ImportedRelativeIconPath(settingsPath,command.CustomIconPath);
         if (source==null) return false;
         // Keep the source location if the file is absent/invalid, rather than
         // accidentally resolving the same relative name in another profile.
-        command.CustomIconPath=source;
+        command.CustomIconPath=ExecutablePathResolver.FormatSelectedPath(source);
         if (ExecutablePathResolver.IsRemotePath(source)) return false;
         try
         {
