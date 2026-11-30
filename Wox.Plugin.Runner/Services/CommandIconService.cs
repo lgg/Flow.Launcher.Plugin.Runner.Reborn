@@ -10,7 +10,7 @@ namespace Wox.Plugin.Runner.Services;
 
 internal static class CommandIconService
 {
-    public const string DefaultIcon = "Images/gear.png";
+    public const string DefaultIcon = "Images/reborn.png";
     public static string Resolve(Command command)
     {
         if (command.IconMode == CommandIconMode.Default) return DefaultIcon;

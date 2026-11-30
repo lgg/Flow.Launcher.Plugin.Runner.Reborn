@@ -7,7 +7,7 @@
   "Version": "3.0.0",
   "Language": "csharp",
   "Website": "https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn",
-  "IcoPath": "Images\\gear.png",
+  "IcoPath": "Images\\reborn.png",
   "ExecuteFileName": "Flow.Launcher.Plugin.Runner.Reborn.dll",
   "MinimumAppVersion": "2.1.4"
 }
