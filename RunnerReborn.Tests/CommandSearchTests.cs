@@ -52,4 +52,12 @@ public class CommandSearchTests
         var commands=new[]{C("t"),C("two words"),C("bad\0"),C("\"bad\"")};
         Assert.Single(CommandSearch.Find(commands,"",(a,b)=>0));
     }
+    [Fact] public void OldResultCannotRunRemovedOrChangedCommand()
+    {
+        var original=new Command{Shortcut="t",Path="wt.exe"};
+        Assert.True(CommandSearch.IsCurrent(new[]{new Command{Shortcut="t",Path="wt.exe"}},original));
+        Assert.False(CommandSearch.IsCurrent(Array.Empty<Command>(),original));
+        Assert.False(CommandSearch.IsCurrent(new[]{new Command{Shortcut="t",Path="wt.exe",RunAsAdministrator=true}},original));
+        Assert.False(CommandSearch.IsCurrent(new[]{new Command{Shortcut="t",Path="other.exe"}},original));
+    }
 }

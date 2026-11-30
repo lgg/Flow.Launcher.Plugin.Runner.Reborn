@@ -70,15 +70,14 @@ internal static class ExecutablePathResolver
 
         if (Path.IsPathFullyQualified(candidate)) return Find(candidate);
         if (Path.IsPathRooted(candidate)) return null; // Reject drive-relative paths such as C:foo.
-        // Relative executables may be resolved against an explicitly selected absolute folder,
-        // never against Flow Launcher's mutable current directory.
-        var directory = Normalize(workingDirectory);
-        if (Path.IsPathFullyQualified(directory))
+        // A working directory is not an implicit executable search directory.
+        // In particular, {explorer} may refer to an untrusted download folder.
+        // Require an explicit relative path such as .\\tool.exe to opt in.
+        if (candidate.Contains(Path.DirectorySeparatorChar) || candidate.Contains(Path.AltDirectorySeparatorChar))
         {
-            var inDirectory = Find(Path.GetFullPath(candidate, directory));
-            if (inDirectory != null) return inDirectory;
+            var directory=Normalize(workingDirectory);
+            return Path.IsPathFullyQualified(directory) ? Find(Path.GetFullPath(candidate,directory)) : null;
         }
-        if (!string.IsNullOrEmpty(Path.GetDirectoryName(candidate))) return null;
 
         foreach (var searchDirectory in SearchDirectories())
         {

@@ -46,7 +46,7 @@ jobs:
         run: ./scripts/build-provenance.ps1 -Verify
       - name: Summarize actual coverage and test count
         shell: pwsh
-        run: ./scripts/summarize-coverage.ps1 -MinimumExpectedTests 148
+        run: ./scripts/summarize-coverage.ps1 -MinimumExpectedTests 151
       - uses: actions/upload-artifact@v4
         if: always()
         with:

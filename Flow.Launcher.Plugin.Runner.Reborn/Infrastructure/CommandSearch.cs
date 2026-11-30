@@ -30,6 +30,11 @@ internal static class CommandSearch
             .Where(m => m.Score > 0).OrderByDescending(m => m.Score).ToArray();
     }
 
+    // Flow results/history may retain an action after settings have changed.
+    // Only execute a command that still matches a confirmed configuration.
+    internal static bool IsCurrent(IEnumerable<Command> commands,Command candidate) =>
+        commands.Any(command=>Services.SettingsMigration.SameCommand(command,candidate));
+
     public static string AutoComplete(string? keyword, Command command, string[]? terms = null)
     {
         string prefix=string.IsNullOrWhiteSpace(keyword) ? command.Shortcut : keyword + " " + command.Shortcut;

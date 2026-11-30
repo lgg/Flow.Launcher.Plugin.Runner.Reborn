@@ -101,4 +101,31 @@ public class PathResolutionTests
         Assert.False(ExecutablePathResolver.IsUrl("C:relative.exe"));
         Assert.Null(ExecutablePathResolver.Resolve("C:relative.exe"));
     }
+    [Fact] public void WorkingDirectoryCannotShadowSystemExecutable()
+    {
+        var folder=Directory.CreateTempSubdirectory("reborn shadow ");
+        try
+        {
+            string fake=Path.Combine(folder.FullName,"cmd.exe");
+            File.WriteAllText(fake,"not a real executable");
+            Assert.Equal(Path.Combine(Environment.SystemDirectory,"cmd.exe"),
+                ExecutablePathResolver.Resolve("cmd.exe",folder.FullName),ignoreCase:true);
+            Assert.Equal(fake,ExecutablePathResolver.Resolve(@".\cmd.exe",folder.FullName),ignoreCase:true);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact] public void BareNamesDoNotImplicitlySearchWorkingDirectory()
+    {
+        var folder=Directory.CreateTempSubdirectory("reborn untrusted ");
+        try
+        {
+            string name=Guid.NewGuid().ToString("N")+".cmd";
+            string path=Path.Combine(folder.FullName,name);
+            File.WriteAllText(path,"@echo off");
+            Assert.Null(ExecutablePathResolver.Resolve(name,folder.FullName));
+            Assert.Equal(path,ExecutablePathResolver.Resolve(@".\"+name,folder.FullName),ignoreCase:true);
+        }
+        finally { folder.Delete(true); }
+    }
 }

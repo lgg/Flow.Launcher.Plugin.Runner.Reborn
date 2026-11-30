@@ -80,6 +80,11 @@ public class Runner : IPlugin, ISettingProvider
     private async ValueTask<bool> RunCommandAsync(Command command, IEnumerable<string>? terms = null)
     {
         // Register invocation order and capture the monitor before any async preparation.
+        if (!CommandSearch.IsCurrent(Volatile.Read(ref _activeCommands),command))
+        {
+            Context.API.ShowMsg("Command changed","This search result uses a command that was changed or removed. Search again to run its current configuration.");
+            return false;
+        }
         using var ticket=PlacementCoordinator.Register();
         try
         {
@@ -108,7 +113,14 @@ public class Runner : IPlugin, ISettingProvider
         PlacementCoordinator.Lease? placementLease=null;
         try
         {
-            
+            // Path resolution and Explorer discovery can take time. Recheck before
+            // launching so an invalidated result cannot start an old target.
+            if (!CommandSearch.IsCurrent(Volatile.Read(ref _activeCommands),command))
+            {
+                Context.API.ShowMsg("Command changed","The command was changed while preparing the launch. Search again.");
+                return false;
+            }
+
             // Validate that the file exists
             if (string.IsNullOrEmpty(args.FileName))
             {
