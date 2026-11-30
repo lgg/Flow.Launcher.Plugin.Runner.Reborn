@@ -47,11 +47,11 @@ internal static class CommandIconService
         return icon;
     }
 
-    private static string? FindCustomPath(string? configured,bool allowRemote)
+    private static string? FindCustomPath(string? configured,bool allowRemote,bool literal=false)
     {
         try
         {
-            var path = ExecutablePathResolver.Normalize(configured);
+            var path=literal ? configured ?? "" : ExecutablePathResolver.Normalize(configured);
             if (string.IsNullOrEmpty(path)) return null;
             if (!Path.IsPathFullyQualified(path))
             {
@@ -93,7 +93,7 @@ internal static class CommandIconService
 
     public static string StoreIcon(string path)
     {
-        var source=FindCustomPath(path,allowRemote:true)
+        var source=FindCustomPath(path,allowRemote:true,literal:true)
             ?? throw new InvalidDataException("Choose a valid PNG, ICO or EXE file.");
         var bitmap=LoadImage(source,StoredIconSize)
             ?? throw new InvalidDataException("The selected file has no valid, supported icon.");
@@ -138,7 +138,7 @@ internal static class CommandIconService
             if (string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative) ||
                 ExecutablePathResolver.IsUrl(relative)) return null;
             var directory=Path.GetDirectoryName(Path.GetFullPath(settingsPath))!;
-            var root=Path.TrimEndingDirectorySeparator(directory)+Path.DirectorySeparatorChar;
+            var root=Path.EndsInDirectorySeparator(directory) ? directory : directory+Path.DirectorySeparatorChar;
             var full=Path.GetFullPath(relative,directory);
             if (!full.StartsWith(root,StringComparison.OrdinalIgnoreCase)) return null;
             return full;
@@ -154,7 +154,7 @@ internal static class CommandIconService
             return true;
         var normalized=ExecutablePathResolver.Normalize(command.CustomIconPath);
         if (Path.IsPathFullyQualified(normalized)) return true;
-        var source=ImportedRelativeIconPath(settingsPath,normalized);
+        var source=ImportedRelativeIconPath(settingsPath,command.CustomIconPath);
         if (source==null) return false;
         // Keep the source location if the file is absent/invalid, rather than
         // accidentally resolving the same relative name in another profile.

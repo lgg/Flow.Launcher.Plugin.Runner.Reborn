@@ -30,9 +30,9 @@ internal static class ExecutablePathResolver
     public static bool CanResolve(string? path, string? workingDirectory = null) =>
         Resolve(path, workingDirectory) != null;
 
-    public static string? Resolve(string? path, string? workingDirectory = null, bool allowRemote = true)
+    public static string? Resolve(string? path, string? workingDirectory = null, bool allowRemote = true, bool workingDirectoryIsLiteral = false)
     {
-        try { return ResolveCore(path, workingDirectory,allowRemote); }
+        try { return ResolveCore(path,workingDirectory,allowRemote,workingDirectoryIsLiteral); }
         catch (ArgumentException) { return null; }
         catch (NotSupportedException) { return null; }
         catch (IOException) { return null; }
@@ -49,7 +49,7 @@ internal static class ExecutablePathResolver
         return extensions.Length == 0 ? DefaultExtensions.ToArray() : extensions;
     }
 
-    private static string? ResolveCore(string? path, string? workingDirectory,bool allowRemote)
+    private static string? ResolveCore(string? path, string? workingDirectory,bool allowRemote,bool workingDirectoryIsLiteral)
     {
         var candidate = Normalize(path);
         if (string.IsNullOrWhiteSpace(candidate) || candidate.IndexOf('\0')>=0) return null;
@@ -75,7 +75,7 @@ internal static class ExecutablePathResolver
         // Require an explicit relative path such as .\\tool.exe to opt in.
         if (candidate.Contains(Path.DirectorySeparatorChar) || candidate.Contains(Path.AltDirectorySeparatorChar))
         {
-            var directory=Normalize(workingDirectory);
+            var directory=workingDirectoryIsLiteral ? workingDirectory ?? "" : NormalizeDirectory(workingDirectory);
             return Path.IsPathFullyQualified(directory) ? Find(Path.GetFullPath(candidate,directory)) : null;
         }
 
@@ -132,10 +132,17 @@ internal static class ExecutablePathResolver
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]
     private static extern uint GetDriveType(string rootPath);
 
+    internal static string NormalizeDirectory(string? configured)
+    {
+        var path=Normalize(configured);
+        return path.StartsWith("file:",StringComparison.OrdinalIgnoreCase) &&
+            Uri.TryCreate(path,UriKind.Absolute,out var uri) && uri.IsFile ? uri.LocalPath : path;
+    }
+
     public static string? WorkingDirectory(string? configured, string executable, Func<string?> explorer)
     {
-        var path = Normalize(configured);
-        if (string.Equals(path, "{explorer}", StringComparison.OrdinalIgnoreCase)) path = Normalize(explorer());
+        var path=NormalizeDirectory(configured);
+        if (string.Equals(path,"{explorer}",StringComparison.OrdinalIgnoreCase)) path=explorer() ?? "";
         var executableDirectory = IsUrl(executable) ? null : Path.GetDirectoryName(executable);
         if (string.IsNullOrWhiteSpace(path)) return executableDirectory;
         if (Path.IsPathFullyQualified(path)) return path;

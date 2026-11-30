@@ -126,4 +126,31 @@ public class IconServiceTests
         }
         finally { folder.Delete(true); }
     }
+    [Fact] public void BrowseUsesLiteralFileNameWithoutEnvironmentExpansion()
+    {
+        Sta(()=>
+        {
+            const string key="REBORN_LITERAL_ICON_TEST";
+            var old=Environment.GetEnvironmentVariable(key);
+            var folder=Directory.CreateTempSubdirectory("reborn literal icon ");
+            try
+            {
+                Environment.SetEnvironmentVariable(key,"different");
+                CommandIconService.ConfigureStorage(folder.FullName);
+                var path=Path.Combine(folder.FullName,"%"+key+"%.png");
+                var bitmap=BitmapSource.Create(1,1,96,96,PixelFormats.Bgra32,null,new byte[]{0,0,255,255},4);
+                var encoder=new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using (var stream=File.Create(path)) encoder.Save(stream);
+                var stored=CommandIconService.StoreIcon(path);
+                Assert.NotNull(CommandIconService.ResolveCustom(stored));
+            }
+            finally
+            {
+                CommandIconService.ConfigureStorage(null);
+                Environment.SetEnvironmentVariable(key,old);
+                folder.Delete(true);
+            }
+        });
+    }
 }

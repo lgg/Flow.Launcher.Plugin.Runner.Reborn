@@ -291,9 +291,9 @@ public class Runner : IPlugin, ISettingProvider
 
     private ProcessArguments GetProcessArguments(Command c, IEnumerable<string>? terms, string? explorer)
     {
-        var configuredDirectory = string.Equals(ExecutablePathResolver.Normalize(c.WorkingDirectory), "{explorer}", StringComparison.OrdinalIgnoreCase)
-            ? explorer : c.WorkingDirectory;
-        var resolved = ExecutablePathResolver.Resolve(c.Path, configuredDirectory);
+        bool useExplorer=string.Equals(ExecutablePathResolver.Normalize(c.WorkingDirectory),"{explorer}",StringComparison.OrdinalIgnoreCase);
+        var configuredDirectory=useExplorer ? explorer : c.WorkingDirectory;
+        var resolved=ExecutablePathResolver.Resolve(c.Path,configuredDirectory,workingDirectoryIsLiteral:useExplorer);
         var executable = resolved ?? ExecutablePathResolver.Normalize(c.Path);
         var batch=resolved!=null && LaunchOptions.IsBatch(resolved) ? CommandArguments.FormatBatch(c.ArgumentsFormat,terms) : null;
         return new ProcessArguments

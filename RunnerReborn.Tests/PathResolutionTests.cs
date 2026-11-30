@@ -128,4 +128,36 @@ public class PathResolutionTests
         }
         finally { folder.Delete(true); }
     }
+    [Fact] public void ExplorerDirectoryIsNotExpandedAsASecondTemplate()
+    {
+        const string key="REBORN_LITERAL_FOLDER_TEST";
+        var old=Environment.GetEnvironmentVariable(key);
+        var folder=Directory.CreateTempSubdirectory("reborn literal ");
+        try
+        {
+            Environment.SetEnvironmentVariable(key,"different");
+            var directory=Directory.CreateDirectory(Path.Combine(folder.FullName,"%"+key+"%"));
+            var path=Path.Combine(directory.FullName,"tool.cmd");
+            File.WriteAllText(path,"@echo off");
+            Assert.Equal(directory.FullName,ExecutablePathResolver.WorkingDirectory("{explorer}",path,()=>directory.FullName));
+            Assert.Equal(path,ExecutablePathResolver.Resolve(@".\tool.cmd",directory.FullName,workingDirectoryIsLiteral:true),ignoreCase:true);
+            Assert.Null(ExecutablePathResolver.Resolve(@".\tool.cmd",directory.FullName));
+        }
+        finally { Environment.SetEnvironmentVariable(key,old);folder.Delete(true); }
+    }
+
+    [Fact] public void FileUriWorkingDirectoryIsConvertedToLocalPath()
+    {
+        var directory=Directory.CreateTempSubdirectory("reborn file uri ");
+        try
+        {
+            var path=Path.Combine(directory.FullName,"tool.cmd");
+            File.WriteAllText(path,"@echo off");
+            var uri=new Uri(directory.FullName+Path.DirectorySeparatorChar).AbsoluteUri;
+            Assert.Equal(path,ExecutablePathResolver.Resolve(@".\tool.cmd",uri),ignoreCase:true);
+            Assert.Equal(Path.TrimEndingDirectorySeparator(directory.FullName),
+                Path.TrimEndingDirectorySeparator(ExecutablePathResolver.WorkingDirectory(uri,path,()=>null)!),ignoreCase:true);
+        }
+        finally { directory.Delete(true); }
+    }
 }
