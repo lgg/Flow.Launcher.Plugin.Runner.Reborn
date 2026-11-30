@@ -96,4 +96,36 @@ public class TerminalArgumentsTests
         Assert.Equal(new[]{"-w","new\u00a0"},CommandArguments.ParseNative(args));
         Assert.False(TerminalArguments.RequestsNewWindow(args));
     }
+    [Theory]
+    [InlineData("-w -2")]
+    [InlineData("--window=-01")]
+    [InlineData("--window=-2147483648")]
+    public void NegativeWindowIdsNeverRelocateAnExistingWindow(string args)
+    {
+        Assert.True(TerminalArguments.RequestsNewWindow(args));
+        Assert.False(TerminalArguments.AllowsExistingWindowRelocation(args));
+        Assert.Equal("--pos=10,20 "+args,TerminalArguments.WithPosition(args,10,20));
+    }
+
+    [Theory]
+    [InlineData("--window=-2147483649")]
+    [InlineData("--window=-9223372036854775808")]
+    [InlineData("--window=-2named")]
+    [InlineData("-w \" -2\"")]
+    public void VersionDependentNegativeTargetsDoNotAuthorizeOldWindowMoves(string args)
+    {
+        Assert.False(TerminalArguments.RequestsNewWindow(args));
+        Assert.False(TerminalArguments.AllowsExistingWindowRelocation(args));
+        Assert.Equal(args,TerminalArguments.WithPosition(args,10,20));
+    }
+
+    [Theory]
+    [InlineData("-w NEW")]
+    [InlineData("--window=-0")]
+    public void NamedUppercaseNewAndZeroAreNotExplicitNewWindowRequests(string args)
+    {
+        Assert.False(TerminalArguments.RequestsNewWindow(args));
+        Assert.True(TerminalArguments.AllowsExistingWindowRelocation(args));
+        Assert.Equal(args,TerminalArguments.WithPosition(args,10,20));
+    }
 }

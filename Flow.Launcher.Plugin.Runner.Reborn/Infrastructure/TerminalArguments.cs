@@ -85,8 +85,23 @@ internal static class TerminalArguments
         return new(window,position,ambiguous);
     }
 
+    // Terminal 1.22 parses signed int32 IDs via stoi; newer versions parse
+    // complete signed int64 IDs. Every negative ID is a new-window request.
+    // Inject a hint only for the common, unambiguous range and spelling.
     private static bool IsNew(GlobalOptions options) => !options.Ambiguous &&
-        (string.Equals(options.Window,"new",StringComparison.OrdinalIgnoreCase) || options.Window=="-1");
+        (string.Equals(options.Window,"new",StringComparison.Ordinal) ||
+        (int.TryParse(options.Window,NumberStyles.AllowLeadingSign,CultureInfo.InvariantCulture,out int id) && id<0));
+
+    private static bool MayBeVersionDependentNewWindow(string? window)
+    {
+        if (window==null) return false;
+        // Older versions accept a numeric prefix and leading C-locale
+        // whitespace; newer versions require a complete numeric string.
+        var value=window.TrimStart(' ','\t','\r','\n','\v','\f');
+        if (value.Length<2 || value[0]!='-' || !char.IsAsciiDigit(value[1])) return false;
+        // A complete, common-range zero is definitely not a new window.
+        return !int.TryParse(window,NumberStyles.AllowLeadingSign,CultureInfo.InvariantCulture,out int id) || id<0;
+    }
 
     public static bool RequestsNewWindow(string arguments) => IsNew(ReadOptions(arguments));
 
@@ -96,7 +111,7 @@ internal static class TerminalArguments
     internal static bool AllowsExistingWindowRelocation(string arguments)
     {
         var options=ReadOptions(arguments);
-        return !options.Ambiguous && !IsNew(options);
+        return !options.Ambiguous && !IsNew(options) && !MayBeVersionDependentNewWindow(options.Window);
     }
 
     public static string WithPosition(string arguments,int x,int y)
