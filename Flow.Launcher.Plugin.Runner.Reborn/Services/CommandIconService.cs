@@ -191,7 +191,7 @@ internal static class CommandIconService
     }
 
     private static bool IsIconImportFailure(Exception ex) =>
-        ex is IOException or UnauthorizedAccessException or ArgumentException or
+        ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or
             NotSupportedException or FormatException or System.Security.SecurityException;
 
     public static ImageSource? Preview(Command command)
