@@ -1,9 +1,9 @@
 using System;
 using System.IO;
 using Xunit;
-using Wox.Plugin.Runner.Infrastructure;
-using Wox.Plugin.Runner.Services;
-using Wox.Plugin.Runner;
+using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
+using Flow.Launcher.Plugin.Runner.Reborn.Services;
+using Flow.Launcher.Plugin.Runner.Reborn;
 
 [assembly: CollectionBehavior(DisableTestParallelization = true)]
 

@@ -10,7 +10,7 @@
     <Authors>lgg</Authors>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../Wox.Plugin.Runner/Services/WindowPlacementService.cs" Link="WindowPlacementService.cs" />
-    <Compile Include="../Wox.Plugin.Runner/Infrastructure/ExecutablePathResolver.cs" Link="ExecutablePathResolver.cs" />
+    <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Services/WindowPlacementService.cs" Link="WindowPlacementService.cs" />
+    <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Infrastructure/ExecutablePathResolver.cs" Link="ExecutablePathResolver.cs" />
   </ItemGroup>
 </Project>

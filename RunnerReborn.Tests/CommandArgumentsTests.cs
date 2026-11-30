@@ -1,6 +1,6 @@
 using System;
 using Xunit;
-using Wox.Plugin.Runner.Infrastructure;
+using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
 namespace RunnerReborn.Tests;
 

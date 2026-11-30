@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Xunit;
-using Wox.Plugin.Runner;
-using Wox.Plugin.Runner.Services;
+using Flow.Launcher.Plugin.Runner.Reborn;
+using Flow.Launcher.Plugin.Runner.Reborn.Services;
 
 namespace RunnerReborn.Tests;
 

@@ -1,9 +1,9 @@
 using System;
 using System.Text.Json;
 using Xunit;
-using Wox.Plugin.Runner;
-using Wox.Plugin.Runner.Services;
-using Wox.Plugin.Runner.ViewModel;
+using Flow.Launcher.Plugin.Runner.Reborn;
+using Flow.Launcher.Plugin.Runner.Reborn.Services;
+using Flow.Launcher.Plugin.Runner.Reborn.ViewModel;
 
 namespace RunnerReborn.Tests;
 
