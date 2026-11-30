@@ -27,3 +27,5 @@ Baseline: `1035580e3fe8bfa3bd1ea91564e2da729c851831`. Fifth source-only review o
 The original import remains tolerant of legacy arrays and case, but the verified saved configuration must follow the host's actual shape. Duplicate fields are rejected, not silently resolved. URL/protocol launches can relocate only a verified new foreground root window; existing browser sessions remain under Windows/browser placement rules. Native placement cancellation is best effort: an already issued launch or asynchronous Win32 move cannot be recalled, and separate elevated helpers cannot share the in-process coordinator. Actual Windows compilation, SDK resolution, test discovery, coverage, UAC, Task Manager and mixed-DPI multi-monitor behavior remain unverified.
 
 Next verification gate: explicitly authorized Windows Runner, followed by build/test/coverage/package and separate manual issue #3. A static audit is not proof of compilation or runtime correctness.
+
+Subsequent review: [portability, UI and release archive audit](pre-ci-portability-audit.md).

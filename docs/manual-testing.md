@@ -57,3 +57,11 @@ Run only after a successful automated validation and using its packaged artifact
 - [ ] Verify save/restart with the host's Settings.json object; import legacy arrays separately and report duplicate fields.
 - [ ] Rapidly invoke Terminal from two monitors while the first invocation is still preparing its launch; verify stale native hints are not retained where cancellation is detected before launch.
 - [ ] Open a URL in an existing browser and in a new browser instance; verify no existing unrelated browser window is moved.
+
+## Portability audit follow-up
+
+- [ ] Import a copied Reborn Settings.json with its Icons directory, then remove the source directory; verify imported custom icons still resolve. Repeat with missing assets and review the reported count.
+- [ ] Check the empty search watermark, keyboard focus, disabled controls and smooth pixel scrolling/reordering in a large command list.
+- [ ] Open a local Explorer folder while another network folder is offline; verify unrelated network paths are not probed during ranking. Verify cloaked windows are skipped when the Shell exposes them.
+- [ ] Launch a document or shortcut through Shell; verify existing unrelated handler windows are not moved.
+- [ ] Verify the self-contained helper runtime inventory and archive-entry SHA-256 checks on the authorized runner.

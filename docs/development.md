@@ -31,3 +31,5 @@ Keep plugin.json Version, project Version, assembly/file/informational versions,
 ## Plugin Store submission
 
 The [official manifest repository](https://github.com/Flow-Launcher/Flow.Launcher.PluginsManifest) requires unique ID, manifest fields, CDN icon URL, public release ZIP, an automated build/release workflow and policy compliance. The prepared JSON is a draft only; verify every URL after the release is published. The proposed target file is `plugins/Plugin Runner Reborn-B84A2F8D94C7428FADB32642E1805B61.json`. Do not submit until the owner approves. The separate administrator helper must be disclosed; external acceptance is not guaranteed.
+
+Archive verification also checks the helper's self-contained runtime inventory and compares SHA-256 of the plugin DLL and helper DLL/EXE directly from the ZIP entry streams to the pre-test build record. See [the portability audit](pre-ci-portability-audit.md).

@@ -51,14 +51,13 @@ try {
             if (!$seen.Add($name)) { throw "Duplicate ZIP entry: $name" }
             if ($name.StartsWith('/') -or $name.Contains(':') -or ($name.Split('/') -contains '..')) { throw "Unsafe ZIP path: $name" }
         }
-        foreach ($required in @('plugin.json',$manifest.ExecuteFileName,$manifest.IcoPath.Replace('\','/'),'Images/globe.png','PlacementHelper/RunnerReborn.PlacementHelper.exe','PlacementHelper/RunnerReborn.PlacementHelper.dll','PlacementHelper/RunnerReborn.PlacementHelper.runtimeconfig.json','PlacementHelper/RunnerReborn.PlacementHelper.deps.json','License.txt')) {
+        foreach ($required in @('plugin.json',$manifest.ExecuteFileName,$manifest.IcoPath.Replace('\','/'),'Images/globe.png','PlacementHelper/RunnerReborn.PlacementHelper.exe','PlacementHelper/RunnerReborn.PlacementHelper.dll','PlacementHelper/RunnerReborn.PlacementHelper.runtimeconfig.json','PlacementHelper/RunnerReborn.PlacementHelper.deps.json','PlacementHelper/coreclr.dll','PlacementHelper/hostfxr.dll','PlacementHelper/hostpolicy.dll','License.txt')) {
             if (!$seen.Contains($required)) { throw "Required ZIP entry missing: $required" }
         }
-        $expectedHashes = [ordered]@{
-            $manifest.ExecuteFileName = $builtHash
-            'PlacementHelper/RunnerReborn.PlacementHelper.dll' = $provenance.helperDllSha256
-            'PlacementHelper/RunnerReborn.PlacementHelper.exe' = $provenance.helperExeSha256
-        }
+        $expectedHashes = [ordered]@{}
+        $expectedHashes[[string]$manifest.ExecuteFileName] = $builtHash
+        $expectedHashes['PlacementHelper/RunnerReborn.PlacementHelper.dll'] = $provenance.helperDllSha256
+        $expectedHashes['PlacementHelper/RunnerReborn.PlacementHelper.exe'] = $provenance.helperExeSha256
         foreach ($path in $expectedHashes.Keys) {
             $entry = @($archive.Entries | Where-Object { $_.FullName.Replace('\','/') -ceq $path })
             if ($entry.Count -ne 1) { throw "Missing or ambiguous binary ZIP entry: $path" }
