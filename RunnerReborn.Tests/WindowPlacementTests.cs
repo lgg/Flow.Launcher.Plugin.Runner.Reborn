@@ -134,4 +134,15 @@ public class WindowPlacementTests
         Assert.True(WindowPlacementService.IsVerifiedDescendant(3,300,1,100,parents,new Dictionary<int,long>(),_=>0));
         Assert.False(WindowPlacementService.IsVerifiedDescendant(3,300,1,100,parents,new Dictionary<int,long>(),_=>200));
     }
+    [Fact] public void InvalidSourceWorkAreaIsRejected()
+        => Assert.Null(WindowPlacementService.FitToWorkArea(R(0,0,10,10),R(10,0,0,100),R(0,0,100,100)));
+
+    [Fact] public void ExtremeCoordinateOffsetsDoNotWrap()
+    {
+        var result=WindowPlacementService.FitToWorkArea(
+            R(int.MaxValue-100,10,int.MaxValue-50,60),
+            R(int.MinValue,0,int.MinValue+100,100),
+            R(0,0,1920,1080));
+        Assert.Equal(R(1870,10,1920,60),result!.Value);
+    }
 }

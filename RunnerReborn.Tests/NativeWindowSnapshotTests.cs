@@ -18,6 +18,8 @@ public class NativeWindowSnapshotTests
             var snapshot=WindowPlacementService.BeforeLaunch(new("fixture-display",IntPtr.Zero));
             Assert.True(snapshot.Before.TryGetValue(handle,out var fixture));
             Assert.Equal(Environment.ProcessId,fixture!.Pid);
+            Assert.False(WindowPlacementService.IsMovableWindow(handle));
+            Assert.False(WindowPlacementService.IsMovableWindow(IntPtr.Zero));
         }
         finally { DestroyWindow(handle); }
     }

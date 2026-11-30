@@ -57,7 +57,7 @@ internal static class WindowPlacementService
     public static Target? Capture(Command command)
     {
         if (!Enum.IsDefined(command.WindowPlacement) || command.WindowPlacement == PlacementMode.SystemDefault) return null;
-        var flow = GetFlowWindow();
+        var flow = command.WindowPlacement == PlacementMode.FlowLauncher ? GetFlowWindow() : IntPtr.Zero;
         var previousContext=SetThreadDpiAwarenessContext(new IntPtr(-4));
         try
         {
@@ -280,9 +280,17 @@ internal static class WindowPlacementService
         try
         {
             if (!GetProcessTimes(handle, out long created, out _, out _, out _)) return default;
-            var text = new StringBuilder(32768);
-            int size = text.Capacity;
-            var path = QueryFullProcessImageName(handle, 0, text, ref size) ? text.ToString() : null;
+            // Avoid allocating a 64 KB buffer per process on every observation.
+            var text=new StringBuilder(1024);
+            int size=text.Capacity;
+            string? path=null;
+            if (QueryFullProcessImageName(handle,0,text,ref size)) path=text.ToString();
+            else if (Marshal.GetLastWin32Error()==122)
+            {
+                text=new StringBuilder(32768);
+                size=text.Capacity;
+                if (QueryFullProcessImageName(handle,0,text,ref size)) path=text.ToString();
+            }
             string? family = null;
             if (path == null || Path.GetFileName(path).Equals("WindowsTerminal.exe",StringComparison.OrdinalIgnoreCase))
             {
@@ -298,36 +306,43 @@ internal static class WindowPlacementService
         finally { CloseHandle(handle); }
     }
 
-    private static IEnumerable<Window> SnapshotWindows(bool includeHidden = false)
+    internal static bool IsMovableWindow(IntPtr hwnd)
     {
-        var result = new List<Window>();
-        var identities = new Dictionary<uint, (long Started, string? Path, string? PackageFamily)>();
-        EnumWindows((hwnd, _) =>
+        if (hwnd==IntPtr.Zero || !IsWindowVisible(hwnd) || GetWindow(hwnd,GwOwner)!=IntPtr.Zero ||
+            (GetWindowLong(hwnd,-20)&0x08000080)!=0 || !GetWindowRect(hwnd,out var rect) ||
+            rect.Right<=rect.Left || rect.Bottom<=rect.Top) return false;
+        return DwmGetWindowAttribute(hwnd,14,out int cloaked,sizeof(int))!=0 || cloaked==0;
+    }
+
+    private static IEnumerable<Window> SnapshotWindows(bool includeHidden=false)
+    {
+        var result=new List<Window>();
+        var identities=new Dictionary<uint,(long Started,string? Path,string? PackageFamily)>();
+        bool complete=EnumWindows((hwnd,_) =>
         {
-            if (!includeHidden)
-            {
-                if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GwOwner) != IntPtr.Zero ||
-                    (GetWindowLong(hwnd, -20) & 0x08000080) != 0 || !GetWindowRect(hwnd, out var rect)
-                    || rect.Right <= rect.Left || rect.Bottom <= rect.Top) return true;
-                if (DwmGetWindowAttribute(hwnd, 14, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
-            }
-            GetWindowThreadProcessId(hwnd, out uint pid);
+            if (!includeHidden && !IsMovableWindow(hwnd)) return true;
+            GetWindowThreadProcessId(hwnd,out uint pid);
+            if (pid==0) return true;
             try
             {
-                if (!identities.TryGetValue(pid, out var identity))
-                    identities[pid] = identity = ProcessIdentity(pid);
-                if (pid != 0 && (identity.Started != 0 || includeHidden))
+                if (!identities.TryGetValue(pid,out var identity))
+                    identities[pid]=identity=ProcessIdentity(pid);
+                if (identity.Started!=0 || includeHidden)
                 {
-                    var name = new StringBuilder(256);
-                    string? className = GetClassName(hwnd, name, name.Capacity) > 0 ? name.ToString() : null;
-                    result.Add(new Window(hwnd, (int)pid, identity.Started, identity.Path, className, identity.PackageFamily));
+                    var name=new StringBuilder(256);
+                    string? className=GetClassName(hwnd,name,name.Capacity)>0 ? name.ToString() : null;
+                    result.Add(new Window(hwnd,(int)pid,identity.Started,identity.Path,className,identity.PackageFamily));
                 }
             }
-            catch (ArgumentException) { }
-            catch (InvalidOperationException) { }
-            catch (System.ComponentModel.Win32Exception) { }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                // In the baseline, retain the handle/PID even if detailed identity
+                // could not be collected. Never misclassify it as a new window.
+                if (includeHidden) result.Add(new Window(hwnd,(int)pid,0,null));
+            }
             return true;
-        }, IntPtr.Zero);
+        },IntPtr.Zero);
+        if (!complete) throw new InvalidOperationException("Windows did not complete top-level window enumeration.");
         return result;
     }
 
@@ -378,17 +393,35 @@ internal static class WindowPlacementService
         return false;
     }
 
-    private static async Task<bool> ConfirmMonitorAsync(Window candidate, string device, CancellationToken cancellation)
+    private static async Task<bool> ConfirmMonitorAsync(Window candidate,string device,CancellationToken cancellation)
     {
-        for (int i = 0; i < 5; i++)
+        int consecutive=0;
+        for (int i=0;i<5;i++)
         {
             await Task.Delay(150,cancellation).ConfigureAwait(false);
-            GetWindowThreadProcessId(candidate.Handle, out var pid);
-            if (pid != candidate.Pid || ProcessIdentity(pid).Started != candidate.Started) return false;
-            var target = ResolveMonitor(device);
-            if (target != IntPtr.Zero && MonitorFromWindow(candidate.Handle, Nearest) == target) return true;
+            if (!StillSameWindow(candidate)) return false;
+            var previous=SetThreadDpiAwarenessContext(new IntPtr(-4));
+            try
+            {
+                var target=ResolveMonitor(device);
+                bool onTarget=target!=IntPtr.Zero && MonitorFromWindow(candidate.Handle,Nearest)==target;
+                consecutive=onTarget ? consecutive+1 : 0;
+            }
+            finally { if (previous!=IntPtr.Zero) SetThreadDpiAwarenessContext(previous); }
+            if (consecutive>=2) return true;
         }
         return false;
+    }
+
+    private static bool StillSameWindow(Window candidate)
+    {
+        if (!IsMovableWindow(candidate.Handle)) return false;
+        GetWindowThreadProcessId(candidate.Handle,out var pid);
+        if (pid!=candidate.Pid || ReadCreationTime((int)pid)!=candidate.Started) return false;
+        if (candidate.ClassName==null) return true;
+        var name=new StringBuilder(256);
+        return GetClassName(candidate.Handle,name,name.Capacity)>0 &&
+            string.Equals(name.ToString(),candidate.ClassName,StringComparison.Ordinal);
     }
 
     private static bool TryMove(Window candidate, string device)
@@ -396,9 +429,7 @@ internal static class WindowPlacementService
         var previousContext = SetThreadDpiAwarenessContext(new IntPtr(-4));
         try
         {
-            GetWindowThreadProcessId(candidate.Handle, out var pid);
-            if (pid != candidate.Pid) return false;
-            if (ProcessIdentity(pid).Started != candidate.Started) return false;
+            if (!StillSameWindow(candidate)) return false;
             IntPtr target = ResolveMonitor(device);
             IntPtr source = MonitorFromWindow(candidate.Handle, Nearest);
             if (target == IntPtr.Zero || source == IntPtr.Zero) return false;
@@ -432,14 +463,15 @@ internal static class WindowPlacementService
         finally { if (previousContext != IntPtr.Zero) SetThreadDpiAwarenessContext(previousContext); }
     }
 
-    internal static Rect? FitToWorkArea(Rect old, Rect source, Rect target)
+    internal static Rect? FitToWorkArea(Rect old,Rect source,Rect target)
     {
-        int width = Math.Min(old.Right - old.Left, target.Right - target.Left);
-        int height = Math.Min(old.Bottom - old.Top, target.Bottom - target.Top);
-        if (width <= 0 || height <= 0) return null;
-        int x = Math.Clamp(target.Left + old.Left - source.Left, target.Left, target.Right - width);
-        int y = Math.Clamp(target.Top + old.Top - source.Top, target.Top, target.Bottom - height);
-        return new Rect { Left = x, Top = y, Right = x + width, Bottom = y + height };
+        if (source.Right<=source.Left || source.Bottom<=source.Top) return null;
+        long width=Math.Min((long)old.Right-old.Left,(long)target.Right-target.Left);
+        long height=Math.Min((long)old.Bottom-old.Top,(long)target.Bottom-target.Top);
+        if (width<=0 || height<=0 || width>int.MaxValue || height>int.MaxValue) return null;
+        long x=Math.Clamp((long)target.Left+old.Left-source.Left,(long)target.Left,target.Right-width);
+        long y=Math.Clamp((long)target.Top+old.Top-source.Top,(long)target.Top,target.Bottom-height);
+        return new Rect {Left=(int)x,Top=(int)y,Right=(int)(x+width),Bottom=(int)(y+height)};
     }
 
     private static string? DisplayDescription(string device)
@@ -534,7 +566,7 @@ internal static class WindowPlacementService
     }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool EnumDisplayDevices(string device, uint index, ref DisplayDevice entry, uint flags);
     [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageName(IntPtr handle, uint flags, StringBuilder name, ref int size);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool QueryFullProcessImageName(IntPtr handle, uint flags, StringBuilder name, ref int size);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern int GetPackageFamilyName(IntPtr process, ref uint length, StringBuilder? name);
     [DllImport("kernel32.dll")] private static extern bool GetProcessTimes(IntPtr handle, out long created, out long exited, out long kernel, out long user);
