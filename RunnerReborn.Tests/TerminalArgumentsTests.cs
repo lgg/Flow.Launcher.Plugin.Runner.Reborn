@@ -29,6 +29,9 @@ public class TerminalArgumentsTests
     [InlineData("-w new -w 0")]
     [InlineData("--unknown -w new")]
     [InlineData("-- -w new")]
+    [InlineData("-w new --unknown --pos=1,2")]
+    [InlineData("-w new --size --pos=1,2")]
+    [InlineData("-w new --help")]
     public void DoesNotChangeExistingOrAmbiguousRequests(string arguments)
     {
         Assert.False(TerminalArguments.RequestsNewWindow(arguments));

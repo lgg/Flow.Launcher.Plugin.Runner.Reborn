@@ -21,11 +21,17 @@ jobs:
       - name: Clear previous validation output
         shell: pwsh
         run: if (Test-Path TestResults) { Remove-Item TestResults -Recurse -Force }
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: |
-            9.0.x
-            10.0.x
+      - name: Verify preinstalled SDKs and Windows Desktop runtime
+        shell: pwsh
+        run: |
+          $sdks = @(dotnet --list-sdks)
+          if ($LASTEXITCODE -ne 0) { throw 'dotnet SDK command failed' }
+          if (!($sdks -match '^9\.') -or !($sdks -match '^10\.')) { throw 'Install .NET 9 and 10 SDKs on the dedicated runner before dispatch' }
+          $runtimes = @(dotnet --list-runtimes)
+          if ($LASTEXITCODE -ne 0) { throw 'dotnet runtime command failed' }
+          if (!($runtimes -match '^Microsoft.WindowsDesktop.App 9\.')) { throw '.NET 9 Windows Desktop runtime is required' }
+          dotnet --info
+          if ($LASTEXITCODE -ne 0) { throw 'dotnet environment check failed' }
       - name: Restore
         run: dotnet restore Flow.Launcher.Plugin.Runner.Reborn.sln
       - name: Build
@@ -46,7 +52,7 @@ jobs:
         run: ./scripts/build-provenance.ps1 -Verify
       - name: Summarize actual coverage and test count
         shell: pwsh
-        run: ./scripts/summarize-coverage.ps1 -MinimumExpectedTests 151
+        run: ./scripts/summarize-coverage.ps1 -MinimumExpectedTests 158
       - uses: actions/upload-artifact@v4
         if: always()
         with:

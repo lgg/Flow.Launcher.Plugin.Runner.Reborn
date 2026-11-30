@@ -233,7 +233,14 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         }
         foreach (var cmd in Commands)
         {
-            try { CommandArguments.Format(cmd.ArgumentsFormat, Array.Empty<string>()); }
+            try
+            {
+                string path=ExecutablePathResolver.Normalize(cmd.Path);
+                if (LaunchOptions.IsBatch(path))
+                    CommandArguments.FormatBatch(cmd.ArgumentsFormat,Array.Empty<string>());
+                else
+                    CommandArguments.Format(cmd.ArgumentsFormat,Array.Empty<string>());
+            }
             catch (FormatException ex)
             {
                 SearchText="";

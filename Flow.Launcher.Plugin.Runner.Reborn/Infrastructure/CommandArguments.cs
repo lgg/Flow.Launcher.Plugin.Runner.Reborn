@@ -168,6 +168,7 @@ internal static class CommandArguments
 
     internal static BatchExpansion FormatBatch(string? template,IEnumerable<string>? terms)
     {
+        BatchEnvironment.ValidateTemplate(template);
         var environment=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         long environmentLength=0;
         var expanded=Expand(template ?? "",terms?.ToArray() ?? Array.Empty<string>(),(value,quoted)=>

@@ -23,11 +23,21 @@ internal static class TerminalArguments
             if (token.Length>2 && token[0]=='-' && token[1]!='-' && token.Skip(1).All(ch=>ch is 'M' or 'F' or 'f')) continue;
             int equal=token.IndexOf('=');
             string option=equal<0 ? token : token[..equal];
-            if (option is not ("-w" or "--window" or "--pos" or "--size" or "-s" or "--saved")) break;
+            if (option is not ("-w" or "--window" or "--pos" or "--size" or "-s" or "--saved"))
+            {
+                ambiguous=true;
+                break;
+            }
             string value;
             if (equal>=0) value=token[(equal+1)..];
             else if (++i<terms.Length) value=terms[i];
             else { ambiguous=true;break; }
+            if (string.IsNullOrEmpty(value) || (value.StartsWith('-') &&
+                !char.IsAsciiDigit(value.Length>1 ? value[1] : ' ')))
+            {
+                ambiguous=true;
+                break;
+            }
             if (option is "-w" or "--window")
             {
                 if (window!=null) ambiguous=true;

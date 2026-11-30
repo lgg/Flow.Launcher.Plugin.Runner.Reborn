@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
@@ -40,6 +41,9 @@ internal static class LaunchOptions
                 UseShellExecute = false,
                 CreateNoWindow = hideConsole
             };
+            // Do not leak inherited values from a parent Runner batch invocation.
+            foreach (var key in info.Environment.Keys.Where(BatchEnvironment.IsReserved).ToArray())
+                info.Environment.Remove(key);
             info.Environment[BatchEnvironment.FileVariable] = executable;
             if (batchEnvironment!=null)
                 foreach (var value in batchEnvironment) info.Environment[value.Key]=value.Value;

@@ -65,4 +65,25 @@ public class BatchArgumentTests
         var expansion=CommandArguments.FormatBatch("^\"{0}",new[]{"a&b"});
         Assert.Equal("^\"\"%RUNNER_REBORN_ARG_0%\"",expansion.Arguments);
     }
+    [Theory]
+    [InlineData("%RUNNER_REBORN_ARG_0% {0}")]
+    [InlineData("%runner_reborn_batch_file%")]
+    [InlineData("!RUNNER_REBORN_ARG_0!")]
+    public void StaticTemplateCannotCollideWithGeneratedVariableNames(string template)
+        => Assert.Throws<FormatException>(()=>CommandArguments.FormatBatch(template,new[]{"value"}));
+
+    [Fact] public void WrapperDoesNotInheritReservedArgumentValues()
+    {
+        const string key="RUNNER_REBORN_ARG_99";
+        string? original=Environment.GetEnvironmentVariable(key);
+        try
+        {
+            Environment.SetEnvironmentVariable(key,"stale value");
+            var expansion=CommandArguments.FormatBatch("{0}",new[]{"current"});
+            var info=LaunchOptions.Build(@"C:\tool.cmd",expansion.Arguments,null,false,false,expansion.Environment);
+            Assert.False(info.Environment.ContainsKey(key));
+            Assert.Equal("current",info.Environment["RUNNER_REBORN_ARG_0"]);
+        }
+        finally { Environment.SetEnvironmentVariable(key,original); }
+    }
 }

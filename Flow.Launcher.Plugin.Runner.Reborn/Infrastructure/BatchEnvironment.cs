@@ -11,6 +11,22 @@ internal static class BatchEnvironment
     internal const string FileVariable="RUNNER_REBORN_BATCH_FILE";
     internal const int MaximumCmdLength=8191;
 
+    internal static bool IsReserved(string key) =>
+        key.StartsWith(ArgumentPrefix,StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key,FileVariable,StringComparison.OrdinalIgnoreCase);
+
+    internal static void ValidateTemplate(string? template)
+    {
+        if (template==null) return;
+        // A static template must not reference the same namespace as generated
+        // substitutions. Otherwise its meaning depends on supplied arguments.
+        if (template.Contains("%"+ArgumentPrefix,StringComparison.OrdinalIgnoreCase) ||
+            template.Contains("%"+FileVariable,StringComparison.OrdinalIgnoreCase) ||
+            template.Contains("!"+ArgumentPrefix,StringComparison.OrdinalIgnoreCase) ||
+            template.Contains("!"+FileVariable,StringComparison.OrdinalIgnoreCase))
+            throw new FormatException("The batch template references variables reserved for Runner Reborn.");
+    }
+
     internal static void Validate(IReadOnlyDictionary<string,string>? values)
     {
         if (values==null) return;
