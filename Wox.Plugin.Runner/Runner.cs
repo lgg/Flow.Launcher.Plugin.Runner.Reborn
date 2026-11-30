@@ -29,10 +29,11 @@ public class Runner : IPlugin, ISettingProvider
         List<Result> results;
 
         var search = query.Search;
+        var splittedSearch = CommandArguments.Parse(search);
 
         // triggers when an action keyword is set
         // shows all possible plugin commands
-        if (string.IsNullOrEmpty(search))
+        if (splittedSearch.Length == 0)
         {
             results = Settings.Commands
                 .Select(c =>
@@ -50,8 +51,6 @@ public class Runner : IPlugin, ISettingProvider
         // triggers when no action keyword is set
         else
         {
-            var splittedSearch = search.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-
             var shortcut = splittedSearch[0];
 
             var terms = splittedSearch[1..];
@@ -63,7 +62,7 @@ public class Runner : IPlugin, ISettingProvider
             //
             // for example if the user types `pt hello there`, then a {0} and {1} version will have the lowest ranking
             // while the version with {2} will have the highest, followed by {3}, {4}...{*}.
-            results = Settings.Commands.Where(c => c.Shortcut == shortcut)
+            results = Settings.Commands.Where(c => string.Equals(c.Shortcut, shortcut, StringComparison.OrdinalIgnoreCase))
                 .Select(c => new Result
                 {
                     Score = 50 + (terms.Length <= c.TermsCount ? terms.Length - c.TermsCount : -50),
@@ -178,7 +177,7 @@ public class Runner : IPlugin, ISettingProvider
         catch (Win32Exception w32Ex)
         {
             // If a command needs elevation and the user hits "No" on the UAC dialog
-            if (w32Ex.Message == "The operation was canceled by the user")
+            if (w32Ex.NativeErrorCode == 1223)
                 return false;
 
             // File not found or other Win32 errors
@@ -227,45 +226,15 @@ public class Runner : IPlugin, ISettingProvider
 
     private ProcessArguments GetProcessArguments(Command c, IEnumerable<string>? terms)
     {
-        var argString = string.Empty;
-
-        if (!string.IsNullOrEmpty(c.ArgumentsFormat))
-        {
-            // command's arguments HAS an infinite flag, thus user is able to manually pass infinite amount of arguments
-            if (c.ArgumentsFormat.Contains("{*}"))
-                // add user specified arguments to the arguments to be passed
-                argString = c.ArgumentsFormat.Replace("{*}", terms != null ? string.Join(" ", terms) : "");
-            // command's arguments HAS flag/s, thus user is able to manually pass in arguments e.g. settings: {0} {1}
-            // or command's arguments HAS set normal text arguments e.g. settings: -h myremotecomp -p 22
-            else
-                argString = terms != null
-                    ? string.Format(c.ArgumentsFormat, terms.ToArray<object?>())
-                    : c.ArgumentsFormat;
-        }
-
-        var workingDir = c.WorkingDirectory;
-        if (workingDir == "{explorer}")
-        {
-            var openExplorerPaths = ExplorerPathsService.GetOpenExplorerPaths();
-            workingDir = openExplorerPaths.FirstOrDefault();
-        }
-
-        // A URL has no local directory, so deriving one would produce an invalid
-        // working directory (triggering a "Working Directory Not Found" warning).
-        if (string.IsNullOrWhiteSpace(workingDir) && !IsUrl(c.Path))
-            // Use directory where executable is based.
-            workingDir = Path.GetDirectoryName(c.Path);
-
+        var executable = ExecutablePathResolver.Resolve(c.Path) ?? ExecutablePathResolver.Normalize(c.Path);
         return new ProcessArguments
         {
-            FileName = c.Path,
-            Arguments = argString,
-            WorkingDirectory = workingDir
+            FileName = executable,
+            Arguments = CommandArguments.Format(c.ArgumentsFormat, terms),
+            WorkingDirectory = ExecutablePathResolver.WorkingDirectory(c.WorkingDirectory, executable,
+                () => ExplorerPathsService.GetOpenExplorerPaths().FirstOrDefault())
         };
     }
-
-    private static bool IsUrl(string path)
-        => Uri.TryCreate(path, UriKind.Absolute, out var uri) && !uri.IsFile;
 
     private sealed class ProcessArguments
     {

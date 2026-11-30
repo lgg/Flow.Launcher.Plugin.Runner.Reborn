@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+
+namespace Wox.Plugin.Runner.Infrastructure;
+
+internal static class CommandArguments
+{
+    // Windows double-quote/backslash rules; single quotes remain literal (e.g. don't).
+    // An unfinished double-quoted group is accepted while the user is typing.
+    public static string[] Parse(string? input)
+    {
+        var result = new List<string>();
+        if (string.IsNullOrWhiteSpace(input)) return result.ToArray();
+        var i = 0;
+        while (i < input.Length)
+        {
+            while (i < input.Length && char.IsWhiteSpace(input[i])) i++;
+            if (i == input.Length) break;
+            var value = new StringBuilder();
+            bool quoted = false;
+            while (i < input.Length && (quoted || !char.IsWhiteSpace(input[i])))
+            {
+                int slashes = 0;
+                while (i < input.Length && input[i] == '\\') { slashes++; i++; }
+                if (i < input.Length && input[i] == '"')
+                {
+                    value.Append('\\', slashes / 2);
+                    if (slashes % 2 != 0) value.Append('"');
+                    else if (quoted && i + 1 < input.Length && input[i + 1] == '"')
+                    { value.Append('"'); i++; }
+                    else quoted = !quoted;
+                    i++;
+                }
+                else
+                {
+                    value.Append('\\', slashes);
+                    if (i < input.Length && (quoted || !char.IsWhiteSpace(input[i])))
+                        value.Append(input[i++]);
+                }
+            }
+            result.Add(value.ToString());
+        }
+        return result.ToArray();
+    }
+
+    private static string EscapeQuoted(string value, bool closingQuote)
+    {
+        var output = new StringBuilder();
+        int slashes = 0;
+        foreach (char ch in value)
+        {
+            if (ch == '\\') { slashes++; continue; }
+            output.Append('\\', ch == '"' ? slashes * 2 + 1 : slashes);
+            output.Append(ch);
+            slashes = 0;
+        }
+        output.Append('\\', closingQuote ? slashes * 2 : slashes);
+        return output.ToString();
+    }
+
+    public static string Quote(string value) =>
+        value.Length == 0 || value.Any(char.IsWhiteSpace) || value.Contains('"')
+            ? "\"" + EscapeQuoted(value, true) + "\"" : value;
+
+    public static string Format(string? template, IEnumerable<string>? terms)
+    {
+        if (string.IsNullOrEmpty(template)) return "";
+        return Expand(template, terms?.ToArray() ?? Array.Empty<string>()).Text;
+    }
+
+    public static int Count(string? template)
+    {
+        if (string.IsNullOrEmpty(template)) return 0;
+        try { return Expand(template, Array.Empty<string>()).Count; }
+        catch (FormatException) { return 0; }
+    }
+
+    private static (string Text, int Count) Expand(string template, string[] terms)
+    {
+        var output = new StringBuilder();
+        bool quoted = false, wildcard = false;
+        int maximum = -1, slashes = 0;
+        for (int i = 0; i < template.Length; i++)
+        {
+            char c = template[i];
+            if (c == '"' && slashes % 2 == 0) quoted = !quoted;
+            slashes = c == '\\' ? slashes + 1 : 0;
+            if (c == '{')
+            {
+                if (i + 1 < template.Length && template[i + 1] == '{')
+                { output.Append('{'); i++; continue; }
+                int end = template.IndexOf('}', i + 1);
+                if (end < 0) throw new FormatException("Unclosed placeholder.");
+                string token = template.Substring(i + 1, end - i - 1);
+                bool closes = end + 1 < template.Length && template[end + 1] == '"';
+                if (token == "*")
+                {
+                    wildcard = true;
+                    output.Append(quoted
+                        ? EscapeQuoted(string.Join(" ", terms), closes)
+                        : string.Join(" ", terms.Select(Quote)));
+                }
+                else
+                {
+                    int separator = token.IndexOfAny(new[] { ',', ':' });
+                    string indexText = separator < 0 ? token : token.Substring(0, separator);
+                    if (!int.TryParse(indexText, NumberStyles.None, CultureInfo.InvariantCulture, out int index)
+                        || index > 1024)
+                        throw new FormatException("Invalid positional placeholder.");
+                    maximum = Math.Max(maximum, index);
+                    string value = index < terms.Length ? terms[index] : "";
+                    // Preserve composite alignment/format syntax without allocating an array by index.
+                    if (separator >= 0)
+                    {
+                        string suffix = token.Substring(separator);
+                        if (suffix.StartsWith(","))
+                        {
+                            var alignmentText = suffix.Substring(1).Split(':')[0].Trim();
+                            if (!int.TryParse(alignmentText, out int alignment) || alignment < -4096 || alignment > 4096)
+                                throw new FormatException("Invalid alignment.");
+                        }
+                        value = string.Format(CultureInfo.InvariantCulture, "{0" + suffix + "}", value);
+                    }
+                    if (index < terms.Length || value.Length > 0)
+                        output.Append(quoted ? EscapeQuoted(value, closes) : Quote(value));
+                }
+                i = end;
+            }
+            else if (c == '}')
+            {
+                if (i + 1 >= template.Length || template[i + 1] != '}')
+                    throw new FormatException("Unexpected closing brace.");
+                output.Append('}'); i++;
+            }
+            else output.Append(c);
+        }
+        return (output.ToString(), wildcard ? Math.Max(20, maximum + 1) : maximum + 1);
+    }
+}

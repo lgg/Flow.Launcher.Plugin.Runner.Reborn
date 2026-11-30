@@ -1,5 +1,5 @@
 ﻿using System.Collections.ObjectModel;
-using System.Text.RegularExpressions;
+using Wox.Plugin.Runner.Infrastructure;
 
 namespace Wox.Plugin.Runner
 {
@@ -30,7 +30,7 @@ namespace Wox.Plugin.Runner
                 }
 
                 // return the number of {} terms
-                return Regex.Matches(ArgumentsFormat, "{.*?}").Count;
+                return CommandArguments.Count(ArgumentsFormat);
             }
         }
     }

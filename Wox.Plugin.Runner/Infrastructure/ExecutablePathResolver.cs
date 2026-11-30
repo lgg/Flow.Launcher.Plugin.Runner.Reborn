@@ -7,72 +7,60 @@ namespace Wox.Plugin.Runner.Infrastructure;
 
 internal static class ExecutablePathResolver
 {
-    private static readonly string[] DefaultExtensions = new[] { ".exe", ".com", ".bat", ".cmd" };
+    private static readonly string[] DefaultExtensions = { ".exe", ".com", ".bat", ".cmd" };
 
-    public static bool CanResolve(string? path)
+    public static string Normalize(string? value)
     {
-        if (string.IsNullOrWhiteSpace(path))
-            return false;
+        var text = (value ?? "").Trim();
+        if (text.Length >= 2 && text[0] == '"' && text[^1] == '"') text = text[1..^1];
+        return Environment.ExpandEnvironmentVariables(text);
+    }
 
+    public static bool IsUrl(string path) =>
+        !Path.IsPathRooted(path) && Uri.TryCreate(path, UriKind.Absolute, out var uri) && !uri.IsFile;
+
+    public static bool CanResolve(string? path) => Resolve(path) != null;
+
+    public static string? Resolve(string? path)
+    {
         var candidate = Normalize(path);
-
-        if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri) && !uri.IsFile)
-            return true;
-
-        candidate = Environment.ExpandEnvironmentVariables(candidate);
-
-        if (File.Exists(candidate))
-            return true;
-
-        if (Path.IsPathRooted(candidate))
-            return false;
-
-        // If a relative path contains directory segments, Windows won't search PATH for it.
-        // Avoid treating it as a bare executable name (which can cause false positives).
-        if (!string.IsNullOrEmpty(Path.GetDirectoryName(candidate)))
-            return false;
-
-        var fileName = Path.GetFileName(candidate);
-        if (string.IsNullOrWhiteSpace(fileName))
-            return false;
-        var extensions = GetExtensions(fileName);
-        foreach (var directory in GetSearchDirectories())
+        if (string.IsNullOrWhiteSpace(candidate)) return null;
+        if (IsUrl(candidate)) return candidate;
+        if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri) && uri.IsFile && candidate.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+            candidate = uri.LocalPath;
+        if (File.Exists(candidate)) return Path.GetFullPath(candidate);
+        if (Path.IsPathRooted(candidate) || !string.IsNullOrEmpty(Path.GetDirectoryName(candidate))) return null;
+        var extensions = Path.HasExtension(candidate) ? Array.Empty<string>() :
+            (Environment.GetEnvironmentVariable("PATHEXT") ?? string.Join(";", DefaultExtensions))
+                .Split(';', StringSplitOptions.RemoveEmptyEntries);
+        foreach (var directory in SearchDirectories())
         {
-            var baseCandidate = Path.Combine(directory, fileName);
-            if (File.Exists(baseCandidate))
-                return true;
-
-            foreach (var extension in extensions)
+            try
             {
-                if (extension.Length == 0)
-                    continue;
-
-                if (File.Exists(baseCandidate + extension))
-                    return true;
+                var full = Path.Combine(directory, candidate);
+                if (File.Exists(full)) return Path.GetFullPath(full);
+                foreach (var extension in extensions)
+                {
+                    var extended = full + "." + extension.Trim().TrimStart('.');
+                    if (File.Exists(extended)) return Path.GetFullPath(extended);
+                }
             }
+            catch (ArgumentException) { }
+            catch (NotSupportedException) { }
         }
-
-        return false;
+        return null;
     }
 
-private static IEnumerable<string> GetSearchDirectories()
-    => (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
-        .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-        .Select(dir => Environment.ExpandEnvironmentVariables(Normalize(dir)))
-        .Where(dir => !string.IsNullOrWhiteSpace(dir));
+    private static IEnumerable<string> SearchDirectories() =>
+        new[] { Environment.SystemDirectory, Environment.GetFolderPath(Environment.SpecialFolder.Windows) }
+            .Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            .Select(Normalize).Where(Path.IsPathFullyQualified).Distinct(StringComparer.OrdinalIgnoreCase);
 
-    private static IEnumerable<string> GetExtensions(string fileName)
+    public static string? WorkingDirectory(string? configured, string executable, Func<string?> explorer)
     {
-        if (Path.HasExtension(fileName))
-            return new[] { string.Empty };
-
-        var pathext = Environment.GetEnvironmentVariable("PATHEXT");
-        return string.IsNullOrWhiteSpace(pathext)
-            ? DefaultExtensions
-            : pathext
-                .Split(';', StringSplitOptions.RemoveEmptyEntries)
-                .Select(ext => ext.StartsWith('.') ? ext : $".{ext.TrimStart('.')}");
+        var path = Normalize(configured);
+        if (string.Equals(path, "{explorer}", StringComparison.OrdinalIgnoreCase)) path = Normalize(explorer());
+        if (!string.IsNullOrWhiteSpace(path)) return path;
+        return IsUrl(executable) ? null : Path.GetDirectoryName(executable);
     }
-
-    private static string Normalize(string value) => value.Trim().Trim('"');
 }
