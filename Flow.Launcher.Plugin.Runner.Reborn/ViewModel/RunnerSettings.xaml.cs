@@ -67,7 +67,10 @@ public partial class RunnerSettings
         };
         var result = dialog.ShowDialog();
         if (result == true && _viewModel.SelectedCommand != null)
-            _viewModel.SelectedCommand.Path=ExecutablePathResolver.FormatSelectedPath(dialog.FileName);
+        {
+            try { _viewModel.SelectedCommand.Path=ExecutablePathResolver.FormatSelectedPath(dialog.FileName); }
+            catch (Exception ex) { MessageBox.Show(ex.Message,"Path selection failed"); }
+        }
     }
 
     private void btnBrowseWorkDir_Click(object sender, RoutedEventArgs e)
@@ -75,7 +78,10 @@ public partial class RunnerSettings
         using var dialog = new FolderBrowserDialog();
         dialog.Description = "Select working directory";
         if (dialog.ShowDialog() == DialogResult.OK && _viewModel.SelectedCommand != null)
-            _viewModel.SelectedCommand.WorkingDirectory=ExecutablePathResolver.FormatSelectedPath(dialog.SelectedPath);
+        {
+            try { _viewModel.SelectedCommand.WorkingDirectory=ExecutablePathResolver.FormatSelectedPath(dialog.SelectedPath); }
+            catch (Exception ex) { MessageBox.Show(ex.Message,"Working directory selection failed"); }
+        }
     }
 
     private void btnSaveChanges_Click(object sender, RoutedEventArgs e)

@@ -196,25 +196,42 @@ internal static class ExecutablePathResolver
     // for a literal path containing percent-delimited environment names.
     internal static string FormatSelectedPath(string path)
     {
-        if (!path.Contains('%')) return path;
+        // Normalize trims unquoted outer whitespace. A selected literal
+        // name ending in whitespace must retain it even without percent signs.
+        if (!path.Contains('%')) return path.Trim()==path ? path : "\""+path+"\"";
         string full=Path.GetFullPath(path);
-        // File dialogs normally return DOS or UNC paths. Extended-length
-        // paths that can be represented as file URIs use their DOS/UNC form.
-        if (full.StartsWith(@"\\?\UNC\",StringComparison.OrdinalIgnoreCase))
-            full=@"\\"+full[8..];
-        else if (full.StartsWith(@"\\?\",StringComparison.Ordinal))
-            full=full[4..];
+        // A file URI cannot preserve the special semantics of every extended
+        // Windows namespace. Never silently turn such a selection into a
+        // different file (e.g. a directory whose name ends with a dot).
+        if (full.StartsWith(@"\\?\",StringComparison.Ordinal))
+        {
+            var withoutTrailingSeparator=Path.TrimEndingDirectorySeparator(full);
+            var ordinary=ExecutableIdentity(withoutTrailingSeparator);
+            if (string.Equals(ordinary,withoutTrailingSeparator,StringComparison.Ordinal))
+                throw new ArgumentException("This selected extended path cannot be stored losslessly as a file URI. Choose a standard drive or UNC path.");
+            full=ordinary+(full.Length>withoutTrailingSeparator.Length ? "\\" : "");
+        }
+        else if (full.StartsWith(@"\\.\",StringComparison.Ordinal))
+            throw new ArgumentException("Device namespace paths containing percent signs cannot be stored as file URIs.");
         static string EscapeSegments(string value) =>
             string.Join("/",value.Split('\\').Select(Uri.EscapeDataString));
+        string uri;
         if (full.StartsWith(@"\\",StringComparison.Ordinal))
         {
             int separator=full.IndexOf('\\',2);
             if (separator<0) throw new ArgumentException("Expected a complete UNC path.");
-            return "file://"+full[2..separator]+"/"+EscapeSegments(full[(separator+1)..]);
+            uri="file://"+full[2..separator]+"/"+EscapeSegments(full[(separator+1)..]);
         }
-        if (full.Length<3 || full[1]!=':' || full[2]!='\\')
-            throw new ArgumentException("Expected an absolute drive or UNC path.");
-        return "file:///"+full[..2]+"/"+EscapeSegments(full[3..]);
+        else
+        {
+            if (full.Length<3 || full[1]!=':' || full[2]!='\\')
+                throw new ArgumentException("Expected an absolute drive or UNC path.");
+            uri="file:///"+full[..2]+"/"+EscapeSegments(full[3..]);
+        }
+        // Check the same decoding path used at launch before storing it.
+        if (!string.Equals(NormalizeDirectory(uri),full,StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("The selected path cannot be stored losslessly as a file URI.");
+        return uri;
     }
 
     internal static string NormalizeDirectory(string? configured)

@@ -261,4 +261,22 @@ public class PathResolutionTests
     [InlineData(@"Z:\mapped",false)]
     public void UncPathClassificationDoesNotRejectMappedDrive(string path,bool expected)
         => Assert.Equal(expected,ExecutablePathResolver.IsUncPath(path));
+    [Theory]
+    [InlineData(@"\\?\C:\%TEMP%\folder.\tool.exe")]
+    [InlineData(@"\\?\C:\%TEMP%\folder \tool.exe")]
+    [InlineData(@"\\?\UNC\server\share\%TEMP%\NUL.exe")]
+    public void SelectedExtendedPathCannotSilentlyChangeItsIdentity(string path)
+        => Assert.Throws<ArgumentException>(()=>ExecutablePathResolver.FormatSelectedPath(path));
+
+    [Theory]
+    [InlineData(@"\\?\C:\%TEMP%\tool.exe",@"C:\%TEMP%\tool.exe")]
+    [InlineData(@"\\?\UNC\server\share\%TEMP%\tool.exe",@"\\server\share\%TEMP%\tool.exe")]
+    public void OrdinaryExtendedSelectionWithPercentCanRoundTrip(string path,string expected)
+        => Assert.Equal(expected,ExecutablePathResolver.NormalizeDirectory(ExecutablePathResolver.FormatSelectedPath(path)),ignoreCase:true);
+
+    [Fact] public void SelectedTrailingWhitespaceIsNotTrimmed()
+    {
+        const string path="C:\\folder\\name\u00a0";
+        Assert.Equal(path,ExecutablePathResolver.Normalize(ExecutablePathResolver.FormatSelectedPath(path)));
+    }
 }
