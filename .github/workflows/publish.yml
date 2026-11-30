@@ -15,6 +15,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: runner-reborn-dedicated-windows
+  cancel-in-progress: false
+
 jobs:
   publish:
     if: ${{ vars.REBORN_CI_AUTHORIZED == 'true' && vars.REBORN_RELEASE_AUTHORIZED == 'true' && github.ref == 'refs/heads/master' }}
@@ -37,7 +41,8 @@ jobs:
             if (!Number.isSafeInteger(id) || id <= 0 || !/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid release input');
             const repo = context.repo;
             const run = (await github.rest.actions.getWorkflowRun({...repo, run_id:id})).data;
-            if (run.conclusion !== 'success' || !run.path.startsWith('.github/workflows/build.yml') ||
+            if (run.conclusion !== 'success' || run.event !== 'workflow_dispatch' ||
+                !['reborn-v3','master'].includes(run.head_branch) || !run.path.startsWith('.github/workflows/build.yml') ||
                 run.head_repository?.full_name !== repo.owner + '/' + repo.repo) throw new Error('Validation run is not an approved successful Reborn build');
             const verified = (await github.rest.repos.getCommit({...repo, ref:run.head_sha})).data;
             const current = (await github.rest.repos.getCommit({...repo, ref:context.sha})).data;
@@ -45,6 +50,10 @@ jobs:
             try {
               await github.rest.repos.getReleaseByTag({...repo, tag:'v'+version});
               throw new Error('Release already exists');
+            } catch (error) { if (error.status !== 404) throw error; }
+            try {
+              await github.rest.git.getRef({...repo, ref:'tags/v'+version});
+              throw new Error('Tag already exists; review it before publishing');
             } catch (error) { if (error.status !== 404) throw error; }
             core.setOutput('sha', run.head_sha);
       - uses: actions/download-artifact@v4

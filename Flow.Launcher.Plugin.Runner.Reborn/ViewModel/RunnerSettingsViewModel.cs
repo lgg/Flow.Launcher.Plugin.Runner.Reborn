@@ -20,7 +20,19 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     private bool _hasUnsavedChanges;
     private string _searchText = string.Empty;
     private CommandViewModel? _selectedCommand;
-    public IReadOnlyList<DisplayChoice> Displays => WindowPlacementService.Displays();
+    public IReadOnlyList<DisplayChoice> Displays
+    {
+        get
+        {
+            var displays = WindowPlacementService.Displays().ToList();
+            displays.Insert(0,new DisplayChoice("","No display selected — primary fallback"));
+            var selected = SelectedCommand?.MonitorDevice;
+            if (!string.IsNullOrWhiteSpace(selected) &&
+                !displays.Any(d=>string.Equals(d.Id,selected,StringComparison.OrdinalIgnoreCase)))
+                displays.Add(new DisplayChoice(selected,"Saved display unavailable — primary fallback"));
+            return displays;
+        }
+    }
     public void RefreshDisplays() => OnPropertyChanged(nameof(Displays));
 
     public RunnerSettingsViewModel(PluginInitContext context)
@@ -91,6 +103,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             _selectedCommand = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(CommandIsSelected));
+            RefreshDisplays();
         }
     }
 

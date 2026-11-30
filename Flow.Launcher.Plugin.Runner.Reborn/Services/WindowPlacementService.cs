@@ -9,7 +9,6 @@ using System.Text;
 #if !PLACEMENT_HELPER
 using System.Windows;
 using System.Windows.Interop;
-using Forms = System.Windows.Forms;
 #endif
 using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
@@ -32,9 +31,26 @@ internal static class WindowPlacementService
     internal sealed record LaunchSnapshot(Target Target, Dictionary<IntPtr, Window> Before, IntPtr Foreground, long CapturedAt = 0);
 
     #if !PLACEMENT_HELPER
-    public static IReadOnlyList<DisplayChoice> Displays() => Forms.Screen.AllScreens
-        .Select(s => new DisplayChoice(DisplayId(s.DeviceName), $"{s.DeviceName} — {s.Bounds.Width} × {s.Bounds.Height}{(s.Primary ? " (Primary)" : "")}"))
-        .ToList();
+    public static IReadOnlyList<DisplayChoice> Displays()
+    {
+        var result = new List<DisplayChoice>();
+        var context = SetThreadDpiAwarenessContext(new IntPtr(-4));
+        try
+        {
+            EnumDisplayMonitors(IntPtr.Zero,IntPtr.Zero,(monitor,_,_,_) =>
+            {
+                if (!TryInfo(monitor,out var info)) return true;
+                var display = DisplayDescription(info.Device);
+                string name = info.Device.StartsWith(@"\\.\",StringComparison.Ordinal) ? info.Device[4..] : info.Device;
+                string description = string.IsNullOrWhiteSpace(display) ? "" : $" — {display}";
+                result.Add(new DisplayChoice(DisplayId(info.Device),
+                    $"{name}{description} · {info.Bounds.Right-info.Bounds.Left} × {info.Bounds.Bottom-info.Bounds.Top}{((info.Flags & 1)!=0 ? " (Primary)" : "")}"));
+                return true;
+            },IntPtr.Zero);
+        }
+        finally { if (context != IntPtr.Zero) SetThreadDpiAwarenessContext(context); }
+        return result.OrderBy(d=>d.Label,StringComparer.OrdinalIgnoreCase).ToList();
+    }
 
     public static Target? Capture(Command command)
     {
@@ -365,6 +381,12 @@ internal static class WindowPlacementService
         int x = Math.Clamp(target.Left + old.Left - source.Left, target.Left, target.Right - width);
         int y = Math.Clamp(target.Top + old.Top - source.Top, target.Top, target.Bottom - height);
         return new Rect { Left = x, Top = y, Right = x + width, Bottom = y + height };
+    }
+
+    private static string? DisplayDescription(string device)
+    {
+        var entry = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>(), Name = "", Description = "", Id = "", Key = "" };
+        return EnumDisplayDevices(device,0,ref entry,1) ? entry.Description : null;
     }
 
     private static string DisplayId(string device)

@@ -5,13 +5,22 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: runner-reborn-dedicated-windows
+  cancel-in-progress: false
+
 jobs:
   validate:
-    if: ${{ vars.REBORN_CI_AUTHORIZED == 'true' }}
+    if: ${{ vars.REBORN_CI_AUTHORIZED == 'true' && (github.ref == 'refs/heads/reborn-v3' || github.ref == 'refs/heads/master') }}
     runs-on: [self-hosted, Windows, X64, runner-reborn-ci]
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Clear previous validation output
+        shell: pwsh
+        run: if (Test-Path TestResults) { Remove-Item TestResults -Recurse -Force }
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
@@ -23,10 +32,14 @@ jobs:
         run: dotnet build Flow.Launcher.Plugin.Runner.Reborn.sln --no-restore -c Release
       - name: Test and coverage
         run: dotnet test RunnerReborn.Tests/RunnerReborn.Tests.csproj --no-build -c Release --collect "XPlat Code Coverage" --logger trx --results-directory TestResults
+      - name: Summarize actual coverage and test count
+        shell: pwsh
+        run: ./scripts/summarize-coverage.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: runner-reborn-test-results
+          overwrite: true
           path: TestResults/
           if-no-files-found: warn
       - name: Package only after successful tests
@@ -35,6 +48,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: runner-reborn-validated-package
+          overwrite: true
           path: |
             Flow.Launcher.Plugin.Runner.Reborn.zip
             artifact-metadata.json

@@ -362,16 +362,16 @@
                             IsChecked="{Binding SelectedCommand.RunAsAdministrator, UpdateSourceTrigger=PropertyChanged}"
                             Style="{StaticResource FluentCheckBox}"
                             ToolTip="Requires User Account Control (UAC) elevation" />
-                        <CheckBox Grid.Row="5" Grid.Column="1" Margin="0,8,0,0" Content="Hide console window (batch files)" IsChecked="{Binding SelectedCommand.HideConsoleWindow}" Style="{StaticResource FluentCheckBox}" />
+                        <CheckBox Grid.Row="5" Grid.Column="1" Margin="0,8,0,0" Content="Hide console window (batch files)" ToolTip="Suppress the intermediate .cmd/.bat console, not the target GUI" IsChecked="{Binding SelectedCommand.HideConsoleWindow}" Style="{StaticResource FluentCheckBox}" />
                     </Grid>
                 </GroupBox>
 
                 <GroupBox Header="Window Placement" Style="{StaticResource FluentGroupBox}">
                     <StackPanel>
-                        <ComboBox ItemsSource="{Binding SelectedCommand.PlacementModes}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SelectedCommand.WindowPlacement}" />
+                        <ComboBox Style="{StaticResource FluentComboBox}" AutomationProperties.Name="Window placement mode" ItemsSource="{Binding SelectedCommand.PlacementModes}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SelectedCommand.WindowPlacement}" />
                         <DockPanel Margin="0,8,0,0" IsEnabled="{Binding SelectedCommand.CanPickMonitor}">
                             <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Refresh" Click="RefreshDisplays_Click" Style="{StaticResource FluentSecondaryButton}" />
-                            <ComboBox ItemsSource="{Binding Displays}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedCommand.MonitorDevice}" />
+                            <ComboBox Style="{StaticResource FluentComboBox}" AutomationProperties.Name="Target monitor" ItemsSource="{Binding Displays}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedCommand.MonitorDevice}" />
                         </DockPanel>
                         <CheckBox Margin="0,8,0,0" Content="Move existing window if already running" IsChecked="{Binding SelectedCommand.MoveExistingWindow}"
                             IsEnabled="{Binding SelectedCommand.CanMoveExisting}" Style="{StaticResource FluentCheckBox}" />
@@ -382,7 +382,7 @@
                 <GroupBox Header="Command Icon" Style="{StaticResource FluentGroupBox}">
                     <StackPanel>
                         <Image Source="{Binding SelectedCommand.IconPreview}" Width="40" Height="40" HorizontalAlignment="Left" Margin="0,0,0,8" />
-                        <ComboBox ItemsSource="{Binding SelectedCommand.IconModes}" SelectedItem="{Binding SelectedCommand.IconMode}" />
+                        <ComboBox Style="{StaticResource FluentComboBox}" AutomationProperties.Name="Command icon mode" ItemsSource="{Binding SelectedCommand.IconModes}" SelectedItem="{Binding SelectedCommand.IconMode}" />
                         <DockPanel Margin="0,8,0,0" IsEnabled="{Binding SelectedCommand.CanPickIcon}">
                             <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Browse" Click="BrowseIcon_Click" Style="{StaticResource FluentSecondaryButton}" />
                             <TextBox Text="{Binding SelectedCommand.CustomIconPath, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FluentTextBox}" />
