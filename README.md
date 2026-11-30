@@ -122,7 +122,7 @@ Window placement is best-effort for executable and batch targets. For URL/protoc
 
 Latest source review: [pre-CI ordinary/elevated placement parity audit](docs/pre-ci-elevation-regression-audit.md).
 
-When importing a configuration from another Reborn profile, local relative icon assets are resolved beside the imported Settings.json and copied into the current profile. Missing or inaccessible custom icons (including absolute references) are reported for newly imported commands; network-backed assets are not copied automatically.
+When importing a configuration from another Reborn profile, local relative icon assets are resolved beside the imported Settings.json and copied into the current profile. Missing or inaccessible custom icons (including absolute references) are reported for newly imported commands; network-backed assets are not copied automatically. Local relative icons are copied before attempting to serialize a fallback reference. If a relative icon cannot be safely resolved or its source cannot be represented losslessly and copying fails, its reference is cleared (the command and custom icon mode are retained); select the icon again after import. The source settings file is not modified.
 
 Explorer-derived working directories and selected icon files are treated as literal paths, including percent-delimited filename text. Configured working directories also accept local file URIs.
 

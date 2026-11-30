@@ -157,21 +157,42 @@ internal static class CommandIconService
         // unsupported images consistently with the search-result fallback.
         if (Path.IsPathFullyQualified(normalized)) return ResolveCustom(command.CustomIconPath)!=null;
         var source=ImportedRelativeIconPath(settingsPath,command.CustomIconPath);
-        if (source==null) return false;
-        // Keep the source location if the file is absent/invalid, rather than
-        // accidentally resolving the same relative name in another profile.
-        command.CustomIconPath=ExecutablePathResolver.FormatSelectedPath(source);
-        if (ExecutablePathResolver.IsRemotePath(source)) return false;
+        if (source==null)
+        {
+            // An unresolved relative reference must not bind to a different
+            // asset in the destination profile.
+            command.CustomIconPath="";
+            return false;
+        }
+        return ImportResolvedIcon(command,source);
+    }
+
+    internal static bool ImportResolvedIcon(Command command,string source)
+    {
+        // Copy a local icon first: a valid source in an exotic Windows
+        // namespace need not be representable as a persistent file URI.
+        // Never probe or copy network-backed assets during automatic import.
         try
         {
-            command.CustomIconPath=StoreIcon(source);
-            return true;
+            if (!ExecutablePathResolver.IsRemotePath(source))
+            {
+                command.CustomIconPath=StoreIcon(source);
+                return true;
+            }
         }
-        catch (InvalidDataException) { return false; }
-        catch (IOException) { return false; }
-        catch (UnauthorizedAccessException) { return false; }
-        catch (ArgumentException) { return false; }
+        catch (Exception ex) when (IsIconImportFailure(ex)) { }
+
+        // If copying failed, keep a lossless absolute reference when possible.
+        // Otherwise mark the icon unavailable instead of aborting the entire
+        // settings import or accidentally binding to a destination-relative icon.
+        try { command.CustomIconPath=ExecutablePathResolver.FormatSelectedPath(source); }
+        catch (Exception ex) when (IsIconImportFailure(ex)) { command.CustomIconPath=""; }
+        return false;
     }
+
+    private static bool IsIconImportFailure(Exception ex) =>
+        ex is IOException or UnauthorizedAccessException or ArgumentException or
+            NotSupportedException or FormatException or System.Security.SecurityException;
 
     public static ImageSource? Preview(Command command)
     {

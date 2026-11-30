@@ -211,4 +211,28 @@ public class IconServiceTests
         command.IconMode=CommandIconMode.Default;
         Assert.True(CommandIconService.ImportRelativeIcon(command,"Settings.json"));
     }
+    [Fact] public void UnrepresentableRemoteIconDoesNotAbortImportOrRebind()
+    {
+        var command=new Command{IconMode=CommandIconMode.Custom,CustomIconPath=@"Icons\fixture.png"};
+        Assert.False(CommandIconService.ImportResolvedIcon(command,@"\\?\UNC\server\share\%TEMP%\folder.\fixture.png"));
+        Assert.Equal("",command.CustomIconPath);
+        Assert.Equal(CommandIconMode.Custom,command.IconMode);
+        Assert.Equal(CommandIconService.DefaultIcon,CommandIconService.Resolve(command));
+    }
+
+    [Fact] public void RejectedRelativeIconCannotRebindToDestination()
+    {
+        var command=new Command{IconMode=CommandIconMode.Custom,CustomIconPath=@"..\outside.png"};
+        Assert.False(CommandIconService.ImportRelativeIcon(command,Path.Combine(Path.GetTempPath(),"reborn-source","Settings.json")));
+        Assert.Equal("",command.CustomIconPath);
+        Assert.Equal(CommandIconMode.Custom,command.IconMode);
+    }
+
+    [Fact] public void OrdinaryRemoteIconKeepsAbsoluteReferenceWithoutProbingShare()
+    {
+        var command=new Command{IconMode=CommandIconMode.Custom,CustomIconPath=@"Icons\fixture.png"};
+        const string source=@"\\server\share\Icons\fixture.png";
+        Assert.False(CommandIconService.ImportResolvedIcon(command,source));
+        Assert.Equal(source,command.CustomIconPath);
+    }
 }
