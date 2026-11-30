@@ -35,8 +35,8 @@ internal static class LaunchOptions
         {
             info = new ProcessStartInfo(executable, arguments) { UseShellExecute = true };
             if (elevate) info.Verb = "runas";
-            // Fallback only if the explicitly elevated helper is unavailable.
-            if (hideConsole && IsBatch(executable)) info.WindowStyle = ProcessWindowStyle.Hidden;
+            // If elevation was requested but the helper is unavailable, keep the console
+            // visible rather than accidentally hiding the target GUI.
         }
         if (!string.IsNullOrWhiteSpace(workingDirectory)) info.WorkingDirectory = workingDirectory;
         return info;
@@ -45,7 +45,7 @@ internal static class LaunchOptions
     public static ProcessStartInfo BuildHelper(string helper, string? monitor, string executable,
         string arguments, string? workingDirectory, bool moveExisting, bool hideConsole)
     {
-        var info = new ProcessStartInfo(helper) { UseShellExecute = true, Verb = "runas" };
+        var info = new ProcessStartInfo(helper) { UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(helper) ?? "" };
         info.ArgumentList.Add(monitor ?? "");
         info.ArgumentList.Add(executable);
         info.ArgumentList.Add(arguments);

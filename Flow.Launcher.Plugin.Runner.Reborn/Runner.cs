@@ -204,6 +204,7 @@ public class Runner : IPlugin, ISettingProvider
                     return true;
                 }
                 Context.API.LogWarn(nameof(Runner), "Elevated placement helper missing; using direct elevated launch.");
+                Context.API.ShowMsg("Plugin Runner Reborn", "Elevated helper missing. The application will launch normally; placement or hidden-console behavior may be unavailable.");
             }
             var startInfo = LaunchOptions.Build(args.FileName, arguments, directory,
                 command.RunAsAdministrator, command.HideConsoleWindow);

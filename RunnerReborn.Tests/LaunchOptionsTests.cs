@@ -35,10 +35,11 @@ public class LaunchOptionsTests
         var fallback = LaunchOptions.Build(@"C:\x.bat", "", null, true, true);
         Assert.True(fallback.UseShellExecute);
         Assert.Equal("runas", fallback.Verb);
-        Assert.Equal(ProcessWindowStyle.Hidden, fallback.WindowStyle);
+        Assert.Equal(ProcessWindowStyle.Normal, fallback.WindowStyle);
         var helper = LaunchOptions.BuildHelper(@"C:\helper.exe", "display-id", @"C:\two words\x.exe",
             "\"quoted text\"", @"C:\", true, false);
         Assert.Equal("runas", helper.Verb);
+        Assert.Equal(@"C:\", helper.WorkingDirectory);
         Assert.Equal(new[] { "display-id", @"C:\two words\x.exe", "\"quoted text\"", @"C:\", "1", "0" }, helper.ArgumentList);
         Assert.Equal("", LaunchOptions.BuildHelper(@"C:\helper.exe", null, @"C:\x.bat", "", null, false, true).ArgumentList[0]);
     }

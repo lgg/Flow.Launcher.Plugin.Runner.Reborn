@@ -68,4 +68,29 @@ public class WindowPlacementTests
         var snapshot = WindowPlacementService.BeforeLaunch(new("test-device", IntPtr.Zero));
         Assert.NotNull(snapshot.Before);
     }
+    [Fact] public void StrongProcessIdentityBeatsForegroundBrokerCandidate()
+    {
+        var root = new WindowPlacementService.Window(new IntPtr(1),Root,1000,@"C:\a.exe");
+        var other = new WindowPlacementService.Window(new IntPtr(2),Other,1000,@"C:\a.exe");
+        var snapshot = Snapshot();
+        var candidates = new[] {
+            (root, WindowPlacementService.Evidence(root,snapshot,Root,1000,NoChildren,@"C:\a.exe",other.Handle,false)),
+            (other, WindowPlacementService.Evidence(other,snapshot,Root,1000,NoChildren,@"C:\a.exe",other.Handle,false))
+        };
+        Assert.Equal(root, WindowPlacementService.SelectBestCandidate(candidates,other.Handle));
+    }
+
+    [Fact] public void HiddenOrInaccessibleOldWindowIsNotNew()
+    {
+        var old = new WindowPlacementService.Window(new IntPtr(2),Other,0,null);
+        var visible = old with { Started=1000, Path=@"C:\a.exe" };
+        Assert.False(WindowPlacementService.IsEligible(visible,Snapshot(old),Root,1000,NoChildren,@"C:\a.exe",visible.Handle,false));
+        Assert.True(WindowPlacementService.IsEligible(visible,Snapshot(old),Root,1000,NoChildren,@"C:\a.exe",visible.Handle,true));
+    }
+
+    [Fact] public void UnrelatedDescendantNotActivatedIsSkipped()
+    {
+        var child = new WindowPlacementService.Window(new IntPtr(3),Other,1100,@"C:\updater.exe");
+        Assert.False(WindowPlacementService.IsEligible(child,Snapshot(),Root,1000,new Dictionary<int,long>{[Other]=1100},@"C:\a.exe",IntPtr.Zero,false));
+    }
 }

@@ -28,6 +28,7 @@ internal static class WindowPlacementService
 
     internal sealed record Target(string Device, IntPtr FlowWindow);
     internal sealed record Window(IntPtr Handle, int Pid, long Started, string? Path);
+    internal enum MatchEvidence { None, ExistingActivation, NewActivation, NewDescendant, NewRoot }
     internal sealed record LaunchSnapshot(Target Target, Dictionary<IntPtr, Window> Before, IntPtr Foreground, long CapturedAt = 0);
 
     #if !PLACEMENT_HELPER
@@ -69,7 +70,7 @@ internal static class WindowPlacementService
     public static LaunchSnapshot BeforeLaunch(Target target)
     {
         long captured = DateTime.UtcNow.Ticks;
-        return new(target, SnapshotWindows().ToDictionary(w => w.Handle), GetForegroundWindow(), captured);
+        return new(target, SnapshotWindows(includeHidden: true).ToDictionary(w => w.Handle), GetForegroundWindow(), captured);
     }
 
     public static async Task PlaceAsync(LaunchSnapshot snapshot, Process? launched, string executable,
@@ -112,9 +113,10 @@ internal static class WindowPlacementService
                     }
                 }
                 var foreground = GetForegroundWindow();
-                var eligible = SnapshotWindows().Where(w => IsEligible(w, snapshot, root, rootStart, seenChildren,
-                    expected, foreground, moveExisting)).ToArray();
-                candidate = SelectCandidate(eligible, foreground);
+                var ranked = SnapshotWindows()
+                    .Select(w => (Window: w, Evidence: Evidence(w, snapshot, root, rootStart, seenChildren,
+                        expected, foreground, moveExisting))).Where(m => m.Evidence != MatchEvidence.None).ToArray();
+                candidate = SelectBestCandidate(ranked, foreground);
                 if (candidate == null) { previous = IntPtr.Zero; stable = 0; continue; }
                 stable = candidate.Handle == previous && candidate.Pid == previousPid && candidate.Started == previousStart ? stable + 1 : 1;
                 previous = candidate.Handle;
@@ -135,18 +137,40 @@ internal static class WindowPlacementService
         finally { launched?.Dispose(); }
     }
 
-    internal static bool IsEligible(Window w, LaunchSnapshot snapshot, int root, long rootStart,
+    internal static MatchEvidence Evidence(Window w, LaunchSnapshot snapshot, int root, long rootStart,
         IReadOnlyDictionary<int, long> children, string? expected, IntPtr foreground, bool moveExisting)
     {
-        if (w.Handle == snapshot.Target.FlowWindow || w.Pid == Environment.ProcessId || w.Started == 0) return false;
-        bool isNew = !snapshot.Before.TryGetValue(w.Handle, out var old) || old.Pid != w.Pid || old.Started != w.Started;
+        if (w.Handle == snapshot.Target.FlowWindow || w.Pid == Environment.ProcessId || w.Started == 0) return MatchEvidence.None;
+        // A pre-existing hidden window becoming visible is not a new window. When the old
+        // process was inaccessible, do not assume PID/handle reuse based on missing data.
+        bool isNew = !snapshot.Before.TryGetValue(w.Handle, out var old) || old.Pid != w.Pid ||
+            (old.Started != 0 && old.Started != w.Started);
         bool sameProcess = w.Pid == root && rootStart != 0 && w.Started == rootStart;
         bool child = children.TryGetValue(w.Pid, out var time) && time == w.Started;
         bool exact = expected != null && MatchesExecutable(w.Path, expected);
         bool activated = w.Handle == foreground && foreground != snapshot.Foreground;
-        if (isNew) return (sameProcess && (rootStart >= snapshot.CapturedAt || activated)) ||
-            (child && w.Started >= snapshot.CapturedAt && (expected == null || exact || activated)) || (exact && activated);
-        return moveExisting && ((sameProcess && w.Handle == foreground) || (exact && activated));
+        if (isNew)
+        {
+            if (sameProcess && (rootStart >= snapshot.CapturedAt || activated)) return MatchEvidence.NewRoot;
+            if (child && w.Started >= snapshot.CapturedAt && (expected == null || exact || activated))
+                return MatchEvidence.NewDescendant;
+            if (exact && activated) return MatchEvidence.NewActivation;
+        }
+        else if (moveExisting && ((sameProcess && w.Handle == foreground) || (exact && activated)))
+            return MatchEvidence.ExistingActivation;
+        return MatchEvidence.None;
+    }
+
+    internal static bool IsEligible(Window w, LaunchSnapshot snapshot, int root, long rootStart,
+        IReadOnlyDictionary<int, long> children, string? expected, IntPtr foreground, bool moveExisting) =>
+        Evidence(w, snapshot, root, rootStart, children, expected, foreground, moveExisting) != MatchEvidence.None;
+
+    internal static Window? SelectBestCandidate((Window Window, MatchEvidence Evidence)[] candidates, IntPtr foreground)
+    {
+        if (candidates.Length == 0) return null;
+        var strongest = candidates.Max(c => c.Evidence);
+        if (strongest == MatchEvidence.None) return null;
+        return SelectCandidate(candidates.Where(c => c.Evidence == strongest).Select(c => c.Window).ToArray(), foreground);
     }
 
     internal static Window? SelectCandidate(Window[] eligible, IntPtr foreground) =>
@@ -213,22 +237,25 @@ internal static class WindowPlacementService
         finally { CloseHandle(handle); }
     }
 
-    private static IEnumerable<Window> SnapshotWindows()
+    private static IEnumerable<Window> SnapshotWindows(bool includeHidden = false)
     {
         var result = new List<Window>();
         var identities = new Dictionary<uint, (long Started, string? Path)>();
         EnumWindows((hwnd, _) =>
         {
-            if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GwOwner) != IntPtr.Zero ||
-                (GetWindowLong(hwnd, -20) & 0x08000080) != 0 || !GetWindowRect(hwnd, out var rect)
-                || rect.Right <= rect.Left || rect.Bottom <= rect.Top) return true;
-            if (DwmGetWindowAttribute(hwnd, 14, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
+            if (!includeHidden)
+            {
+                if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GwOwner) != IntPtr.Zero ||
+                    (GetWindowLong(hwnd, -20) & 0x08000080) != 0 || !GetWindowRect(hwnd, out var rect)
+                    || rect.Right <= rect.Left || rect.Bottom <= rect.Top) return true;
+                if (DwmGetWindowAttribute(hwnd, 14, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
+            }
             GetWindowThreadProcessId(hwnd, out uint pid);
             try
             {
                 if (!identities.TryGetValue(pid, out var identity))
                     identities[pid] = identity = ProcessIdentity(pid);
-                if (identity.Started != 0) result.Add(new Window(hwnd, (int)pid, identity.Started, identity.Path));
+                if (pid != 0 && (identity.Started != 0 || includeHidden)) result.Add(new Window(hwnd, (int)pid, identity.Started, identity.Path));
             }
             catch (ArgumentException) { }
             catch (InvalidOperationException) { }
