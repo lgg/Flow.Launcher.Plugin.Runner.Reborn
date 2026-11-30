@@ -1,12 +1,12 @@
 name: Build
 
 on:
-  pull_request:
   workflow_dispatch:
 
 jobs:
   build:
-    runs-on: windows-latest
+    if: ${{ vars.REBORN_CI_AUTHORIZED == 'true' }}
+    runs-on: [self-hosted, Windows, X64, runner-reborn-ci]
     steps:
       - uses: actions/checkout@v4
       - name: Setup .NET
