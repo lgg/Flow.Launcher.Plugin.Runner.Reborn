@@ -145,4 +145,17 @@ public class WindowPlacementTests
             R(0,0,1920,1080));
         Assert.Equal(R(1870,10,1920,60),result!.Value);
     }
+    [Fact] public void ProtocolPlacementRequiresNewForegroundRootWindow()
+    {
+        var root=new WindowPlacementService.Window(new IntPtr(1),Root,1000,@"C:\browser.exe");
+        var child=new WindowPlacementService.Window(new IntPtr(2),Other,1100,@"C:\browser.exe");
+        Assert.Equal(WindowPlacementService.MatchEvidence.NewRoot,
+            WindowPlacementService.Evidence(root,Snapshot(),Root,1000,NoChildren,null,root.Handle,true,true,true));
+        Assert.Equal(WindowPlacementService.MatchEvidence.None,
+            WindowPlacementService.Evidence(root,Snapshot(root),Root,1000,NoChildren,null,root.Handle,true,true,true));
+        Assert.Equal(WindowPlacementService.MatchEvidence.None,
+            WindowPlacementService.Evidence(root,Snapshot(),Root,1000,NoChildren,null,IntPtr.Zero,true,true,true));
+        Assert.Equal(WindowPlacementService.MatchEvidence.None,
+            WindowPlacementService.Evidence(child,Snapshot(),Root,1000,new Dictionary<int,long>{{Other,1100}},null,child.Handle,true,true,true));
+    }
 }

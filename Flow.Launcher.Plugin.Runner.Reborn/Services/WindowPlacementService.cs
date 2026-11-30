@@ -107,11 +107,10 @@ internal static class WindowPlacementService
             int root = launched?.Id ?? 0;
             long rootStart = launched == null ? 0 : Started(launched);
             string? expected = ExpectedWindowExecutable(executable);
-            // A URL/document shell activation can return a newly started unrelated
-            // handler (including a browser). Without an executable identity or
-            // explicit batch lineage, do not relocate an arbitrary shell handler.
-            if (ExecutablePathResolver.IsUrl(executable))
-            { Report("Window placement is not supported for URL/protocol launches."); return; }
+            // A protocol has no configured executable identity. Permit only a
+            // foreground new window owned by the exact process returned by the
+            // shell. Never infer existing browser or descendant ownership.
+            bool protocol=ExecutablePathResolver.IsUrl(executable);
             if (root == 0 && expected == null)
             { Report("Window placement unavailable for this shell launch."); return; }
             var seenChildren = new Dictionary<int, long>();
@@ -146,7 +145,7 @@ internal static class WindowPlacementService
                     IsTerminalAlias(executable) || ProcessHasExited(launched);
                 var ranked = SnapshotWindows().Where(w => !IsIntermediateConsole(w, executable))
                     .Select(w => (Window: w, Evidence: Evidence(w, snapshot, root, rootStart, seenChildren,
-                        expected, foreground, moveExisting,allowBroker))).Where(m => m.Evidence != MatchEvidence.None).ToArray();
+                        expected, foreground, moveExisting,allowBroker,protocol))).Where(m => m.Evidence != MatchEvidence.None).ToArray();
                 return SelectBestCandidate(ranked, foreground);
 
             }
@@ -178,7 +177,7 @@ internal static class WindowPlacementService
         LaunchOptions.IsBatch(executable) && string.Equals(window.ClassName, "ConsoleWindowClass", StringComparison.Ordinal);
 
     internal static MatchEvidence Evidence(Window w, LaunchSnapshot snapshot, int root, long rootStart,
-        IReadOnlyDictionary<int, long> children, string? expected, IntPtr foreground, bool moveExisting, bool allowBroker = true)
+        IReadOnlyDictionary<int, long> children, string? expected, IntPtr foreground, bool moveExisting, bool allowBroker = true, bool protocol = false)
     {
         if (w.Handle == snapshot.Target.FlowWindow || w.Pid == Environment.ProcessId || w.Started == 0) return MatchEvidence.None;
         // A pre-existing hidden window becoming visible is not a new window. When the old
@@ -189,6 +188,9 @@ internal static class WindowPlacementService
         bool child = children.TryGetValue(w.Pid, out var time) && time == w.Started;
         bool exact = expected != null && MatchesExecutable(w.Path, expected, w.PackageFamily);
         bool activated = w.Handle == foreground && foreground != snapshot.Foreground;
+        if (protocol)
+            return isNew && sameProcess && rootStart>=snapshot.CapturedAt && activated
+                ? MatchEvidence.NewRoot : MatchEvidence.None;
         if (isNew)
         {
             if (sameProcess && (rootStart >= snapshot.CapturedAt || activated)) return MatchEvidence.NewRoot;

@@ -11,7 +11,7 @@ try {
     & (Join-Path $PSScriptRoot 'build-provenance.ps1') -Verify
     $provenance = Get-Content -LiteralPath (Join-Path $root 'TestResults/build-provenance.json') -Raw | ConvertFrom-Json
     $coverage = Get-Content -LiteralPath (Join-Path $root 'TestResults/coverage-summary.json') -Raw | ConvertFrom-Json
-    if ($coverage.executedTests -lt 166 -or $coverage.passedTests -ne $coverage.executedTests -or $coverage.failedTests -ne 0) { throw 'Validated test summary is missing or incomplete' }
+    if ($coverage.executedTests -lt 167 -or $coverage.passedTests -ne $coverage.executedTests -or $coverage.failedTests -ne 0) { throw 'Validated test summary is missing or incomplete' }
     $builtHash = $provenance.pluginDllSha256
     dotnet publish Flow.Launcher.Plugin.Runner.Reborn/Flow.Launcher.Plugin.Runner.Reborn.csproj -c Release --no-build --no-restore --self-contained false -o $package
     if ($LASTEXITCODE -ne 0) { throw 'Plugin publish failed' }

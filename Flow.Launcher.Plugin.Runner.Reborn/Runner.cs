@@ -153,7 +153,6 @@ public class Runner : IPlugin, ISettingProvider
                     if (Directory.Exists(fallback)) directory = fallback;
                 }
             }
-            if (ExecutablePathResolver.IsUrl(args.FileName)) target=null; // shell protocols have no reliable target window
             var placementKey=WindowPlacementService.PlacementKey(args.FileName);
             bool batch=LaunchOptions.IsBatch(args.FileName);
             // Establish invocation order before adding any native placement hint.
@@ -211,6 +210,16 @@ public class Runner : IPlugin, ISettingProvider
                     placementLease?.Dispose();
                     placementLease=null;
                 }
+            }
+            if (placementLease?.Token.IsCancellationRequested==true)
+            {
+                // A later invocation may supersede this one during snapshot
+                // creation. Do not retain our injected native position hint.
+                startInfo=LaunchOptions.Build(args.FileName,args.Arguments,directory,
+                    command.RunAsAdministrator,command.HideConsoleWindow,args.BatchValues);
+                snapshot=null;
+                placementLease.Dispose();
+                placementLease=null;
             }
             var launched = Process.Start(startInfo);
             if (snapshot != null)
