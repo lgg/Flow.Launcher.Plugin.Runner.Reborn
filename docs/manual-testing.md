@@ -38,3 +38,10 @@ Run only after a successful automated validation and using its packaged artifact
 - [ ] Validate ZIP root manifest and DLL, icon, helper files and MIT license; install directly through Flow and verify independent settings.
 - [ ] Verify update/reinstall retains commands and icons; uninstalling Reborn does not delete the original plugin's data.
 - [ ] After release and store approval, verify listing, icon, maintainer, installation, repository link and automatic update path.
+
+## Follow-up regression checks
+
+- [ ] Import a legacy array with valid and malformed entries; verify valid commands are retained, skip counts are accurate and duplicate aliases with different options survive.
+- [ ] Attempt an invalid/failed settings save; verify search still uses the last confirmed settings and the draft remains editable.
+- [ ] Launch the same app rapidly from different monitors while an older invocation is resolving an Explorer path; verify no stale in-process placement takes precedence.
+- [ ] Verify adjacent quoted positional values, visible/static batch commands and elevated batch commands on the dedicated Windows setup.

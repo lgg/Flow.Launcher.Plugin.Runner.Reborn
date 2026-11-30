@@ -24,10 +24,10 @@ Status: source implementation and static cross-checks completed for the approved
 - Read all 23 production C# files, both XAML files and independent helper entry point; reviewed project/solution references, SDK target and relevant Flow Launcher 2.1.4 API and storage source.
 - Scanned source for remaining TODO/FIXME/NotImplementedException markers and old Wox namespace references. Old Wox path strings are intentionally retained in SettingsMigration for finding legacy configurations.
 - Cross-checked project linked sources and resources, solution project paths, settings XAML Click handlers and selected-command bindings, plugin/store manifest fields, assembly/file version, icon and workflow runner/trigger definitions. No mismatches were found by these limited static checks.
-- Prepared **131 source-defined test cases across 16 test files** (Fact methods plus InlineData rows; actual discovery and execution counts are unknown until CI). Includes pure tests, a safe native snapshot fixture, native argv comparison, a self-owned batch execution fixture and STA image fixtures. No fixture has been executed. Coverage is restricted to the main production assembly; linked helper logic is covered there, while actual helper entry point/UAC and real monitor moves remain manual validation.
+- Prepared **148 source-defined test cases across 16 test files** (Fact methods plus InlineData rows; actual discovery and execution counts are unknown until CI). Includes pure tests, a safe native snapshot fixture, native argv comparison, a self-owned batch execution fixture and STA image fixtures. No fixture has been executed. Coverage is restricted to the main production assembly; linked helper logic is covered there, while actual helper entry point/UAC and real monitor moves remain manual validation.
 - Original upstream issues and PRs were reviewed/adapted in the fork. The upstream repository was not modified.
 
-See [deep code audit](deep-code-audit.md) for additional defects found and fixed after the initial implementation review.
+See [deep code audit](deep-code-audit.md) and [final pre-CI regression audit](final-pre-ci-audit.md) for additional defects found and fixed after the initial implementation review.
 
 ## Remaining verification / limitations
 

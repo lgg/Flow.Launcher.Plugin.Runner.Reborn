@@ -10,6 +10,8 @@
 - Explicit JSON import of original Runner settings; original settings are not modified. Verified saved-file payload, case-sensitive edits, portable icon storage and safe Explorer timeout.
 - Updated Flow Launcher SDK and .NET target; .NET 10 LTS standalone elevated helper; manual-only self-hosted validation, packaging and explicitly authorized release from the verified artifact.
 
+Final pre-CI regression audit: resolved branch conflicts, corrected adjacent argv rendering, added invocation-order coordination and verified process ancestry, isolated confirmed settings, improved partial imports and strengthened build-output provenance.
+
 Additional deep audit: argument quoting/limits and native argv fixtures, batch-value separation, repeated-launch cancellation, robust settings verification, icon decode bounds and network-aware query caching, Terminal global option/package detection, graceful fallback for placement failures, exact validated assembly/ZIP and workflow attempt provenance.
 
 This release has not yet been built or tested. Do not distribute it as a verified release until the roadmap validation gates pass.

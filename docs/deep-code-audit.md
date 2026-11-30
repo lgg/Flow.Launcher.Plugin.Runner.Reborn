@@ -44,6 +44,10 @@ All findings above have corresponding source changes; priorities reflect potenti
 - The independent elevated helper is not a security sandbox; the user must trust the installed plugin and its configured commands before granting UAC consent. No persistent privileged service or UAC bypass is used.
 - Main DLL package hash is required to match the tested Release build; helper entry point is not exercised by coverage of the shared code. Actual ZIP and Store acceptance remain pending.
 
+## Follow-up audit
+
+The subsequent [final pre-CI regression audit](final-pre-ci-audit.md) records eight additional finding groups and the current 148 prepared test cases. The counts in this document describe the preceding audit.
+
 ## Handoff
 
 No build, test, coverage, CI dispatch, package, release or merge was performed. No known unaddressed code defect from this static audit remains, but compilation and real Windows runtime may reveal further defects. Next gate: confirm the dedicated self-hosted Windows runner labels, authorize execution, restore/build/test/coverage/package, fix any observed failures and complete manual issue #3. Keep PR #2 draft and issue #1 open.
