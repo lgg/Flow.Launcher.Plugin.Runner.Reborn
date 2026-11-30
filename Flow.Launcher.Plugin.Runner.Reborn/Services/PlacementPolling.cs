@@ -20,6 +20,8 @@ internal static class PlacementPolling
             cancellationToken.ThrowIfCancellationRequested();
             if (timedOut()) break;
             var current = observe();
+            cancellationToken.ThrowIfCancellationRequested();
+            if (timedOut()) break;
             if (current != null && prior != null &&
                 current.Handle == prior.Handle && current.Pid == prior.Pid && current.Started == prior.Started)
                 return current;

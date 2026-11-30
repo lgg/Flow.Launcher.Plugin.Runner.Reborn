@@ -110,7 +110,7 @@ Choose Automatic, Custom or Default icon. Browse accepts PNG, ICO and EXE; image
 
 ## Development and release
 
-See [development and release gates](docs/development.md), [manual verification](docs/manual-testing.md), [changelog](CHANGELOG.md) and [Plugin Store submission draft](docs/plugin-store-manifest.json). GitHub Actions are manually dispatched and restricted to an explicitly authorized dedicated Windows self-hosted runner. No automatic builds or publications from pushes or pull requests.
+See [pre-CI implementation audit](docs/pre-ci-audit.md), [development and release gates](docs/development.md), [manual verification](docs/manual-testing.md), [changelog](CHANGELOG.md) and [Plugin Store submission draft](docs/plugin-store-manifest.json). GitHub Actions are manually dispatched and restricted to an explicitly authorized dedicated Windows self-hosted runner. No automatic builds or publications from pushes or pull requests.
 
 ## Credits and license
 

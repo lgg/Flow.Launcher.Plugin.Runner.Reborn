@@ -55,4 +55,17 @@ public class PlacementPollingTests
         Assert.False(WindowPlacementService.IsIntermediateConsole(console,@"C:\Windows\System32\cmd.exe"));
         Assert.False(WindowPlacementService.IsIntermediateConsole(W(5),@"C:\code.cmd"));
     }
+    [Fact] public async Task TimeoutDuringObservationDoesNotSelectWindow()
+    {
+        var w=W(10);
+        int calls=0;
+        bool expired=false;
+        var result=await PlacementPolling.WaitForStableWindowAsync(()=>
+        {
+            if (++calls==2) expired=true;
+            return w;
+        },()=>Task.CompletedTask,()=>expired,4);
+        Assert.Null(result);
+        Assert.Equal(2,calls);
+    }
 }
