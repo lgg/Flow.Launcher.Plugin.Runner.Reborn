@@ -516,7 +516,29 @@ internal static class WindowPlacementService
 
     // For explicitly requested new Terminal windows, native placement is preferable to
     // relocating a window after startup. Other arguments are kept byte-for-byte unchanged.
-    internal static string PrepareArguments(string executable, string arguments, Target? target)
+    // Both the plugin and the elevated helper call this only after taking
+    // their own baseline. The optional hint must never prevent an otherwise
+    // valid launch. The delegate is injectable for source-level regression fixtures.
+    internal static bool ApplyNativePositionHint(ProcessStartInfo start,LaunchSnapshot? snapshot,
+        Action<string>? diagnostic=null,Func<string,string,Target?,string>? prepare=null)
+    {
+        if (snapshot==null || !IsTerminalAlias(start.FileName)) return false;
+        try
+        {
+            var hinted=(prepare ?? PrepareArguments)(start.FileName,start.Arguments,snapshot.Target);
+            if (string.Equals(hinted,start.Arguments,StringComparison.Ordinal)) return false;
+            LaunchOptions.Validate(start.FileName,hinted,start.WorkingDirectory,false,null);
+            start.Arguments=hinted;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            diagnostic?.Invoke("Native placement hint unavailable; using original arguments: "+ex.Message);
+            return false;
+        }
+    }
+
+    private static string PrepareArguments(string executable, string arguments, Target? target)
     {
         if (target == null || !IsTerminalAlias(executable)) return arguments;
         var previousContext = SetThreadDpiAwarenessContext(new IntPtr(-4));

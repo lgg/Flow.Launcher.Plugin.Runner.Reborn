@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 using Xunit;
 using Flow.Launcher.Plugin.Runner.Reborn;
 using Flow.Launcher.Plugin.Runner.Reborn.Services;
@@ -171,4 +174,49 @@ public class WindowPlacementTests
 
     [Fact] public void NativeComExecutableHasAnExplicitIdentity()
         => Assert.Equal(@"C:\folder\app.com",WindowPlacementService.ExpectedWindowExecutable(@"C:\folder\app.com"));
+    private static ProcessStartInfo TerminalStart(string arguments) =>
+        LaunchOptions.Build(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Microsoft","WindowsApps","wt.exe"),arguments,null,false,false);
+
+    [Fact] public void MissingSnapshotNeverAppliesNativePositionHint()
+    {
+        var start=TerminalStart("-w new");
+        Assert.False(WindowPlacementService.ApplyNativePositionHint(start,null,
+            prepare:(_,_,_)=>throw new InvalidOperationException("Must not prepare a hint without a baseline")));
+        Assert.Equal("-w new",start.Arguments);
+    }
+
+    [Fact] public void SnapshotAllowsOptionalHintButPreservesExplicitPosition()
+    {
+        var start=TerminalStart("-w new");
+        Assert.True(WindowPlacementService.ApplyNativePositionHint(start,Snapshot(),
+            prepare:(_,args,_)=>TerminalArguments.WithPosition(args,-1280,48)));
+        Assert.Equal("--pos=-1280,48 -w new",start.Arguments);
+        start=TerminalStart("-w new --pos=3,4");
+        Assert.False(WindowPlacementService.ApplyNativePositionHint(start,Snapshot(),
+            prepare:(_,args,_)=>TerminalArguments.WithPosition(args,-1280,48)));
+        Assert.Equal("-w new --pos=3,4",start.Arguments);
+    }
+
+    [Fact] public void OptionalHintCannotTurnValidLaunchIntoLengthError()
+    {
+        var start=TerminalStart("-w new");
+        int limit=CommandArguments.MaximumCommandLineLength-CommandArguments.Quote(start.FileName).Length-2;
+        start.Arguments="-w new "+new string('x',limit-7);
+        var original=start.Arguments;
+        LaunchOptions.Validate(start.FileName,original,start.WorkingDirectory,false,null);
+        Assert.False(WindowPlacementService.ApplyNativePositionHint(start,Snapshot(),
+            prepare:(_,args,_)=>TerminalArguments.WithPosition(args,100,100)));
+        Assert.Equal(original,start.Arguments);
+    }
+
+    [Fact] public void HintPreparationFailureLeavesOriginalArguments()
+    {
+        var start=TerminalStart("-w new");
+        string? warning=null;
+        Assert.False(WindowPlacementService.ApplyNativePositionHint(start,Snapshot(),message=>warning=message,
+            (_,_,_)=>throw new InvalidOperationException("fixture failure")));
+        Assert.Contains("fixture failure",warning);
+        Assert.Equal("-w new",start.Arguments);
+    }
 }

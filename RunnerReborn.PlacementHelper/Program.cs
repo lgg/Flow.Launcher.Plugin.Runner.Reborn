@@ -33,6 +33,7 @@ internal static class Program
             WindowPlacementService.LaunchSnapshot? snapshot=null;
             try { snapshot=WindowPlacementService.BeforeLaunch(target); }
             catch (Exception) { /* Launch is more important than a best-effort placement snapshot. */ }
+            WindowPlacementService.ApplyNativePositionHint(start,snapshot);
             var process=Process.Start(start);
             if (snapshot==null)
             {

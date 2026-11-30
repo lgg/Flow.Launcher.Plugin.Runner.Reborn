@@ -169,9 +169,8 @@ public class Runner : IPlugin, ISettingProvider
                 if (placementLease==null) target=null;
             }
             else PlacementCoordinator.Supersede(placementKey,ticket);
-            string arguments=args.Arguments;
-            try { arguments=WindowPlacementService.PrepareArguments(args.FileName,args.Arguments,target); }
-            catch (Exception ex) { Context.API.LogWarn(nameof(Runner),"Native placement hint unavailable: "+ex.Message); }
+            // The helper receives original arguments; each launch process may
+            // add a native hint only after capturing its own valid baseline.
             // An explicit new Terminal window must never relocate an existing terminal window.
             bool moveExisting = command.MoveExistingWindow &&
                 !(WindowPlacementService.IsTerminalAlias(args.FileName) && TerminalArguments.RequestsNewWindow(args.Arguments));
@@ -183,7 +182,7 @@ public class Runner : IPlugin, ISettingProvider
                 if (File.Exists(helper))
                 {
                     var helperStart = LaunchOptions.BuildHelper(helper, target?.Device, args.FileName,
-                        arguments, directory, moveExisting, command.HideConsoleWindow,args.BatchValues);
+                        args.Arguments, directory, moveExisting, command.HideConsoleWindow,args.BatchValues);
                     if (!EnsureCurrent(command)) return false;
                     Process.Start(helperStart)?.Dispose();
                     return true;
@@ -197,9 +196,8 @@ public class Runner : IPlugin, ISettingProvider
                 Context.API.ShowMsg("Plugin Runner Reborn", "Elevated helper missing. The application will launch normally; placement or hidden-console behavior may be unavailable.");
                 // The fallback is a direct elevated launch, not an elevated placement worker.
                 target=null;
-                arguments=args.Arguments;
             }
-            var startInfo = LaunchOptions.Build(args.FileName, arguments, directory,
+            var startInfo = LaunchOptions.Build(args.FileName, args.Arguments, directory,
                 command.RunAsAdministrator, command.HideConsoleWindow,args.BatchValues);
             WindowPlacementService.LaunchSnapshot? snapshot=null;
             if (target!=null && placementLease!=null)
@@ -208,15 +206,13 @@ public class Runner : IPlugin, ISettingProvider
                 catch (Exception ex)
                 {
                     Context.API.LogWarn(nameof(Runner),"Window snapshot unavailable; launching without relocation: "+ex.Message);
-                    // Without a baseline, discard the injected native hint
-                    // too; disposing the lease would otherwise hide cancellation
-                    // from the check below.
-                    startInfo=LaunchOptions.Build(args.FileName,args.Arguments,directory,
-                        command.RunAsAdministrator,command.HideConsoleWindow,args.BatchValues);
                     placementLease?.Dispose();
                     placementLease=null;
                 }
             }
+            if (placementLease?.Token.IsCancellationRequested==false)
+                WindowPlacementService.ApplyNativePositionHint(startInfo,snapshot,
+                    message=>Context.API.LogWarn(nameof(Runner),message));
             if (placementLease?.Token.IsCancellationRequested==true)
             {
                 // A later invocation may supersede this one during snapshot
