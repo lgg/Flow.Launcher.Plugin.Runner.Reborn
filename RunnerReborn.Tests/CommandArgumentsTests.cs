@@ -1,0 +1,64 @@
+using System;
+using Xunit;
+using Wox.Plugin.Runner.Infrastructure;
+
+namespace RunnerReborn.Tests;
+
+public class CommandArgumentsTests
+{
+    [Fact] public void BlankInput() => Assert.Empty(CommandArguments.Parse(" \t "));
+    [Fact] public void PlainAndQuoted()
+        => Assert.Equal(new[] { "send", "Hello World", "one", "don't" }, CommandArguments.Parse("send \"Hello World\"\tone don't"));
+    [Fact] public void EmptyAndIncomplete()
+        => Assert.Equal(new[] { "send", "", "unfinished text" }, CommandArguments.Parse("send \"\" \"unfinished text"));
+    [Fact] public void EscapedQuote()
+        => Assert.Equal(new[] { "a\"b" }, CommandArguments.Parse("\"a\\\"b\""));
+    [Theory]
+    [InlineData("")]
+    [InlineData("hello")]
+    [InlineData("two words")]
+    [InlineData("C:\\some folder\\")]
+    [InlineData("a\"b")]
+    [InlineData("a\tb")]
+    [InlineData("don't")]
+    [InlineData("C:\\")]
+    public void WindowsQuoteRoundTrip(string value)
+        => Assert.Equal(new[] { value }, CommandArguments.Parse(CommandArguments.Quote(value)));
+    [Fact] public void Positional() => Assert.Equal("-h \"my server\" -p 22",
+        CommandArguments.Format("-h {0} -p {1}", new[] { "my server", "22" }));
+    [Fact] public void AlreadyQuoted() => Assert.Equal("\"C:\\some folder\\\\\"",
+        CommandArguments.Format("\"{0}\"", new[] { "C:\\some folder\\" }));
+    [Fact] public void MissingAndEmptyDiffer()
+    {
+        Assert.Equal("hello ", CommandArguments.Format("{0} {1}", new[] { "hello" }));
+        Assert.Equal("hello \"\"", CommandArguments.Format("{0} {1}", new[] { "hello", "" }));
+        Assert.Equal(" ", CommandArguments.Format("{0} {1}", null));
+    }
+    [Fact] public void Wildcard() => Assert.Equal("one \"two words\"",
+        CommandArguments.Format("{*}", new[] { "one", "two words" }));
+    [Fact] public void QuotedWildcard() => Assert.Equal("\"https://example.com/one two words\"",
+        CommandArguments.Format("\"https://example.com/{*}\"", new[] { "one", "two words" }));
+    [Fact] public void SparseAndRepeated() => Assert.Equal("third first third",
+        CommandArguments.Format("{2} {0} {2}", new[] { "first", "second", "third" }));
+    [Fact] public void LiteralBraces() => Assert.Equal("{0} { Get-ChildItem }",
+        CommandArguments.Format("{{0}} { Get-ChildItem }", new[] { "ignored" }));
+    [Fact] public void UrlPreserved() => Assert.Equal("/play \"https://example.com/watch?v=abc&x=1\"",
+        CommandArguments.Format("/play \"{0}\"", new[] { "https://example.com/watch?v=abc&x=1" }));
+    [Fact] public void Alignment() => Assert.Equal("\"  a\"", CommandArguments.Format("{0,3}", new[] { "a" }));
+    [Theory]
+    [InlineData("{0")]
+    [InlineData("{1234567890}")]
+    [InlineData("{0,999999}")]
+    [InlineData("{*bad}")]
+    public void MalformedTemplateThrows(string template)
+        => Assert.Throws<FormatException>(() => CommandArguments.Format(template, new[] { "a" }));
+    [Fact] public void CountAndRank()
+    {
+        Assert.Equal(3, CommandArguments.Count("{0} {2} {2}"));
+        Assert.Equal(0, CommandArguments.Count("{{0}}"));
+        Assert.False(CommandArguments.HasWildcard("{{*}}"));
+        Assert.True(CommandArguments.HasWildcard("{*}"));
+        Assert.True(CommandArguments.Rank("{0}", 1) > CommandArguments.Rank("{0} {1}", 1));
+        Assert.True(CommandArguments.Rank("{*}", 25) > CommandArguments.Rank("{0}", 25));
+    }
+}

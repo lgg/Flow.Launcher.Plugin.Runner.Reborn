@@ -90,6 +90,12 @@ public partial class RunnerSettings
     private void Import_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Filter = "Runner settings|*.json" };
+        var legacy = _viewModel.LegacySettingsFile;
+        if (!string.IsNullOrEmpty(legacy))
+        {
+            dialog.InitialDirectory = System.IO.Path.GetDirectoryName(legacy);
+            dialog.FileName = System.IO.Path.GetFileName(legacy);
+        }
         if (dialog.ShowDialog() != true) return;
         try
         {

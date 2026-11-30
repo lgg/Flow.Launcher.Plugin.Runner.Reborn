@@ -13,12 +13,18 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "RunnerReborn.PlacementHelper", "RunnerReborn.PlacementHelper\RunnerReborn.PlacementHelper.csproj", "{E942B5A4-7404-4550-9D81-E7F0A32D3A1B}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "RunnerReborn.Tests", "RunnerReborn.Tests\RunnerReborn.Tests.csproj", "{7C302390-C817-4812-82BD-B9DD6B6CAF48}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
 		Release|Any CPU = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{7C302390-C817-4812-82BD-B9DD6B6CAF48}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7C302390-C817-4812-82BD-B9DD6B6CAF48}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7C302390-C817-4812-82BD-B9DD6B6CAF48}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7C302390-C817-4812-82BD-B9DD6B6CAF48}.Release|Any CPU.Build.0 = Release|Any CPU
 		{E942B5A4-7404-4550-9D81-E7F0A32D3A1B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{E942B5A4-7404-4550-9D81-E7F0A32D3A1B}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{E942B5A4-7404-4550-9D81-E7F0A32D3A1B}.Release|Any CPU.ActiveCfg = Release|Any CPU

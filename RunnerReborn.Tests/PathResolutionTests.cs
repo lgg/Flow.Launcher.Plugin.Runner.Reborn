@@ -1,0 +1,66 @@
+using System;
+using System.IO;
+using Xunit;
+using Wox.Plugin.Runner.Infrastructure;
+using Wox.Plugin.Runner.Services;
+using Wox.Plugin.Runner;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
+namespace RunnerReborn.Tests;
+
+public class PathResolutionTests
+{
+    [Fact] public void BlankAndMissingPaths()
+    {
+        Assert.Null(ExecutablePathResolver.Resolve(null));
+        Assert.Null(ExecutablePathResolver.Resolve(" "));
+        Assert.Null(ExecutablePathResolver.Resolve("runner-reborn-missing-" + Guid.NewGuid()));
+    }
+
+    [Fact] public void QuotedDirectory() => Assert.Equal(@"C:\", ExecutablePathResolver.Normalize("\"C:\\\""));
+
+    [Fact] public void ProtocolsAndWorkingDirectory()
+    {
+        Assert.Equal("https://example.com/a", ExecutablePathResolver.Resolve("https://example.com/a"));
+        Assert.Null(ExecutablePathResolver.WorkingDirectory("", "https://example.com/a", () => null));
+        Assert.Equal(@"C:\Explorer", ExecutablePathResolver.WorkingDirectory("{explorer}", @"C:\app\test.exe", () => @"C:\Explorer"));
+        Assert.Equal(@"C:\app", ExecutablePathResolver.WorkingDirectory("", @"C:\app\test.exe", () => null));
+        Assert.Equal(@"C:\app", ExecutablePathResolver.WorkingDirectory("{explorer}", @"C:\app\test.exe", () => null));
+    }
+
+    [Fact] public void PathAndPathext()
+    {
+        var folder = Directory.CreateTempSubdirectory("reborn tests ");
+        var originalPath = Environment.GetEnvironmentVariable("PATH");
+        var originalExt = Environment.GetEnvironmentVariable("PATHEXT");
+        var originalVariable = Environment.GetEnvironmentVariable("REBORN_TEST_PATH");
+        try
+        {
+            string name = "runner-reborn-fixture-" + Guid.NewGuid().ToString("N");
+            string path = Path.Combine(folder.FullName, name + ".cmd");
+            File.WriteAllText(path, "@echo off");
+            Environment.SetEnvironmentVariable("PATH", folder.FullName);
+            Environment.SetEnvironmentVariable("PATHEXT", ".CMD");
+            Environment.SetEnvironmentVariable("REBORN_TEST_PATH", folder.FullName);
+            Assert.Equal(path, ExecutablePathResolver.Resolve(name), ignoreCase: true);
+            Assert.Equal(path, ExecutablePathResolver.Resolve("\"%REBORN_TEST_PATH%\\" + name + ".cmd\""), ignoreCase: true);
+            Assert.Equal(folder.FullName, ExecutablePathResolver.WorkingDirectory("\"%REBORN_TEST_PATH%\"", path, () => null));
+            Assert.False(ExecutablePathResolver.CanResolve(".\\" + name));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH", originalPath);
+            Environment.SetEnvironmentVariable("PATHEXT", originalExt);
+            Environment.SetEnvironmentVariable("REBORN_TEST_PATH", originalVariable);
+            folder.Delete(true);
+        }
+    }
+
+    [Fact] public void RealSystemExecutable()
+        => Assert.Equal(Path.Combine(Environment.SystemDirectory, "cmd.exe"), ExecutablePathResolver.Resolve("cmd.exe"), ignoreCase: true);
+
+    [Fact] public void MissingCustomIconFallsBack()
+        => Assert.Equal(CommandIconService.DefaultIcon,
+            CommandIconService.Resolve(new Command { IconMode = CommandIconMode.Custom, CustomIconPath = "nonexistent.png" }));
+}

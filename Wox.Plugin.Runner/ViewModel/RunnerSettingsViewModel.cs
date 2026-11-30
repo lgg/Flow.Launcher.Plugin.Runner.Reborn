@@ -1,8 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.IO;
-using System.Text.Json;
 using Wox.Plugin.Runner.Services;
 using System.Collections.Specialized;
 using System.ComponentModel;
@@ -234,25 +232,16 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         HasUnsavedChanges = true;
     }
 
+    public string? LegacySettingsFile => SettingsMigration.FindLegacyFile(_context?.CurrentPluginMetadata.PluginSettingsDirectoryPath);
+
     public int ImportCommands(string path)
     {
         if (Commands == null) return 0;
-        if (new FileInfo(path).Length > 8 * 1024 * 1024) throw new InvalidDataException("Settings file is too large.");
-        var json = File.ReadAllText(path);
-        var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-        using var document = JsonDocument.Parse(json);
-        var imported = document.RootElement.ValueKind == JsonValueKind.Array
-            ? JsonSerializer.Deserialize<List<Command>>(json, options)
-            : JsonSerializer.Deserialize<Settings>(json, options)?.Commands?.ToList();
-        if (imported == null) throw new InvalidDataException("No commands found.");
+        var imported = SettingsMigration.Read(path);
         var count = 0;
         foreach (var command in imported)
         {
-            if (command == null || string.IsNullOrWhiteSpace(command.Shortcut) ||
-                string.IsNullOrWhiteSpace(command.Path)) continue;
-            if (Commands.Any(c => string.Equals(c.Shortcut, command.Shortcut, StringComparison.OrdinalIgnoreCase)
-                && c.Path == command.Path && c.ArgumentsFormat == command.ArgumentsFormat
-                && c.RunAsAdministrator == command.RunAsAdministrator && c.WorkingDirectory == command.WorkingDirectory)) continue;
+            if (Commands.Any(c => SettingsMigration.SameCommand(c.GetCommand(), command))) continue;
             Commands.Add(new CommandViewModel(command));
             count++;
         }

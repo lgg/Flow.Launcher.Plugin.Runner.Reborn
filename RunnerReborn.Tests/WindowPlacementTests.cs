@@ -1,0 +1,71 @@
+using System;
+using System.Collections.Generic;
+using Xunit;
+using Wox.Plugin.Runner;
+using Wox.Plugin.Runner.Services;
+
+namespace RunnerReborn.Tests;
+
+public class WindowPlacementTests
+{
+    private static WindowPlacementService.Rect R(int l,int t,int r,int b) => new() { Left=l, Top=t, Right=r, Bottom=b };
+    private static WindowPlacementService.LaunchSnapshot Snapshot(params WindowPlacementService.Window[] prior)
+    {
+        var map = new Dictionary<IntPtr, WindowPlacementService.Window>();
+        foreach (var w in prior) map[w.Handle] = w;
+        return new(new("display", new IntPtr(100)), map, new IntPtr(100));
+    }
+    private static readonly int Root = int.MaxValue - 1;
+    private static readonly int Other = int.MaxValue - 2;
+    private static readonly IReadOnlyDictionary<int,long> NoChildren = new Dictionary<int,long>();
+
+    [Fact] public void SystemDefaultDoesNotInspectDesktop() => Assert.Null(WindowPlacementService.Capture(new Command()));
+    [Fact] public void FitNegativeMonitor()
+    {
+        var result = WindowPlacementService.FitToWorkArea(R(100,100,900,700), R(0,0,1920,1040), R(-1280,0,0,1000));
+        Assert.NotNull(result);
+        Assert.Equal(-1180, result!.Value.Left);
+        Assert.Equal(-380, result.Value.Right);
+    }
+    [Fact] public void ClampOversizeWindow()
+    {
+        var result = WindowPlacementService.FitToWorkArea(R(100,100,2100,1600), R(0,0,2560,1440), R(1920,40,3200,900));
+        Assert.Equal(R(1920,40,3200,900), result!.Value);
+    }
+    [Fact] public void InvalidGeometry() => Assert.Null(WindowPlacementService.FitToWorkArea(R(0,0,0,0), R(0,0,100,100), R(0,0,100,100)));
+    [Fact] public void DescendantAndCycle()
+    {
+        var parents = new Dictionary<int,int> { [3]=2,[2]=1,[4]=5,[5]=4 };
+        Assert.True(WindowPlacementService.DescendsFrom(3,1,parents));
+        Assert.False(WindowPlacementService.DescendsFrom(4,1,parents));
+    }
+    [Fact] public void NewRootWindowEligibleButUnrelatedIsNot()
+    {
+        var root = new WindowPlacementService.Window(new IntPtr(1),Root,1000,@"C:\a.exe");
+        var unrelated = new WindowPlacementService.Window(new IntPtr(2),Other,1000,@"C:\b.exe");
+        Assert.True(WindowPlacementService.IsEligible(root,Snapshot(),Root,1000,NoChildren,@"C:\a.exe",new IntPtr(2),false));
+        Assert.False(WindowPlacementService.IsEligible(unrelated,Snapshot(),Root,1000,NoChildren,@"C:\a.exe",new IntPtr(2),true));
+        Assert.False(WindowPlacementService.IsEligible(root,Snapshot(),Root,900,NoChildren,null,new IntPtr(2),false));
+    }
+    [Fact] public void ExistingWindowRequiresOptInAndActivation()
+    {
+        var existing = new WindowPlacementService.Window(new IntPtr(2),Other,900,@"C:\a.exe");
+        var snapshot = Snapshot(existing);
+        Assert.False(WindowPlacementService.IsEligible(existing,snapshot,Root,1000,NoChildren,@"C:\a.exe",new IntPtr(2),false));
+        Assert.True(WindowPlacementService.IsEligible(existing,snapshot,Root,1000,NoChildren,@"C:\a.exe",new IntPtr(2),true));
+        Assert.False(WindowPlacementService.IsEligible(existing,snapshot,Root,1000,NoChildren,@"C:\a.exe",new IntPtr(3),true));
+    }
+    [Fact] public void ChildIdentityAndAmbiguousWindows()
+    {
+        var child = new WindowPlacementService.Window(new IntPtr(3),Other,1100,@"C:\child.exe");
+        var another = new WindowPlacementService.Window(new IntPtr(4),Other,1100,@"C:\child.exe");
+        Assert.True(WindowPlacementService.IsEligible(child,Snapshot(),Root,1000,new Dictionary<int,long>{[Other]=1100},null,IntPtr.Zero,false));
+        Assert.Null(WindowPlacementService.SelectCandidate(new[]{child,another},IntPtr.Zero));
+        Assert.Equal(another, WindowPlacementService.SelectCandidate(new[]{child,another},another.Handle));
+    }
+    [Fact] public void SnapshotDoesNotMoveAnyWindow()
+    {
+        var snapshot = WindowPlacementService.BeforeLaunch(new("test-device", IntPtr.Zero));
+        Assert.NotNull(snapshot.Before);
+    }
+}

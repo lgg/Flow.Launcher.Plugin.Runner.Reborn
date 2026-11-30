@@ -1,0 +1,72 @@
+using System;
+using System.Text.Json;
+using Xunit;
+using Wox.Plugin.Runner;
+using Wox.Plugin.Runner.Services;
+using Wox.Plugin.Runner.ViewModel;
+
+namespace RunnerReborn.Tests;
+
+public class SettingsTests
+{
+    [Fact] public void LegacyDefaultsAndFields()
+    {
+        var command = Assert.Single(SettingsMigration.Parse("""
+            {"Commands":[{"Shortcut":"ta","Description":"Admin Terminal","Path":"wt.exe","ArgumentsFormat":"-w new","RunAsAdministrator":true}]}
+            """));
+        Assert.Equal("ta", command.Shortcut);
+        Assert.Equal("-w new", command.ArgumentsFormat);
+        Assert.True(command.RunAsAdministrator);
+        Assert.Equal(PlacementMode.SystemDefault, command.WindowPlacement);
+        Assert.Equal(CommandIconMode.Automatic, command.IconMode);
+        Assert.False(command.HideConsoleWindow);
+        Assert.False(command.MoveExistingWindow);
+    }
+
+    [Fact] public void LegacyArrayAndInvalidStructure()
+    {
+        Assert.Single(SettingsMigration.Parse("""[{"shortcut":"t","path":"wt.exe"}]"""));
+        Assert.Empty(SettingsMigration.Parse("""{"commands":[]}"""));
+        Assert.Throws<System.IO.InvalidDataException>(() => SettingsMigration.Parse("""{"unrelated":true}"""));
+    }
+
+    [Fact] public void SettingsRoundTrip()
+    {
+        var original = new Command { Shortcut = "d", Path = "taskmgr.exe", WindowPlacement = PlacementMode.SpecificMonitor,
+            MonitorDevice = "display-id", MoveExistingWindow = true, IconMode = CommandIconMode.Custom,
+            CustomIconPath = "icon.png", HideConsoleWindow = true };
+        var restored = JsonSerializer.Deserialize<Command>(JsonSerializer.Serialize(original))!;
+        Assert.True(SettingsMigration.SameCommand(original, restored));
+        restored.MonitorDevice = "other";
+        Assert.False(SettingsMigration.SameCommand(original, restored));
+    }
+
+    [Fact] public void DirtyStateUsesLastSavedSnapshot()
+    {
+        var vm = new CommandViewModel(new Command { Shortcut = "t", Path = "wt.exe" });
+        Assert.False(vm.IsDirty);
+        vm.WindowPlacement = PlacementMode.FlowLauncher;
+        vm.MoveExistingWindow = true;
+        Assert.True(vm.IsDirty);
+        Assert.True(vm.CanMoveExisting);
+        vm.AcceptChanges();
+        Assert.False(vm.IsDirty);
+        vm.WindowPlacement = PlacementMode.SystemDefault;
+        Assert.True(vm.IsDirty);
+        Assert.False(vm.CanMoveExisting);
+        vm.WindowPlacement = PlacementMode.FlowLauncher;
+        Assert.False(vm.IsDirty);
+        Assert.True(vm.GetCommand().MoveExistingWindow);
+    }
+
+    [Fact] public void IconAndMonitorEnablement()
+    {
+        var vm = new CommandViewModel(new Command());
+        Assert.False(vm.CanPickMonitor);
+        Assert.False(vm.CanPickIcon);
+        vm.WindowPlacement = PlacementMode.SpecificMonitor;
+        vm.IconMode = CommandIconMode.Custom;
+        Assert.True(vm.CanPickMonitor);
+        Assert.True(vm.CanPickIcon);
+    }
+}
