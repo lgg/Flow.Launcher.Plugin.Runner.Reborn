@@ -129,4 +129,17 @@ public class CommandArgumentsTests
     {
         Assert.Equal(new[]{@"C:\","--next"},CommandArguments.Parse(CommandArguments.Format(template,null)));
     }
+    [Theory]
+    [InlineData("\"left\"{0}\"right\"")]
+    [InlineData("\"left\"{*}\"right\"")]
+    public void MissingSubstitutionCannotJoinAdjacentQuoteSpans(string template)
+        => Assert.Equal(new[]{"leftright"},CommandArguments.Parse(CommandArguments.Format(template,null)));
+
+    [Fact] public void MissingStandaloneTokensAndExplicitEmptyValuesRemainDistinct()
+    {
+        Assert.Equal("  ",CommandArguments.Format("{0} {1}{2} {*}",null));
+        Assert.Equal(new[]{""},CommandArguments.Parse(CommandArguments.Format("{0}{1}",new[]{""})));
+        Assert.Equal(new[]{""},CommandArguments.Parse(CommandArguments.Format("\"{0}\"",null)));
+        Assert.Equal(new[]{""},CommandArguments.Parse(CommandArguments.Format("\"{*}\"",null)));
+    }
 }

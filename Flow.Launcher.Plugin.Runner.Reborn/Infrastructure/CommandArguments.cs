@@ -88,9 +88,9 @@ internal static class CommandArguments
         if (template.Contains(marker,StringComparison.Ordinal))
             marker="\uE000"+Guid.NewGuid().ToString("N");
         const char endMarker='\uE001';
-        var values=new List<string>();
+        var values=new List<(string Value,bool Missing)>();
         long substitutedLength=0;
-        var marked=Expand(template,terms?.ToArray() ?? Array.Empty<string>(),(value,_) =>
+        var marked=Expand(template,terms?.ToArray() ?? Array.Empty<string>(),(value,_,missing) =>
         {
             var token=marker+values.Count.ToString(CultureInfo.InvariantCulture)+endMarker;
             // The marker is shorter than many aligned/repeated substitutions.
@@ -98,7 +98,7 @@ internal static class CommandArguments
             substitutedLength+=value.Length;
             if (substitutedLength>MaximumCommandLineLength)
                 throw new FormatException("Expanded command line exceeds the Windows length limit.");
-            values.Add(value);
+            values.Add((value,missing));
             return token;
         }).Text;
         if (values.Count==0) return marked;
@@ -119,6 +119,7 @@ internal static class CommandArguments
 
             var token=new StringBuilder();
             int offset=0;
+            bool hasPresentValue=false;
             while (offset<decoded.Length)
             {
                 int next=decoded.IndexOf(marker,offset,StringComparison.Ordinal);
@@ -129,11 +130,15 @@ internal static class CommandArguments
                 if (end<0 || !int.TryParse(decoded.AsSpan(numberStart,end-numberStart),NumberStyles.None,CultureInfo.InvariantCulture,out int index) ||
                     index<0 || index>=values.Count)
                     throw new FormatException("Invalid argument marker.");
-                token.Append(values[index]);
+                token.Append(values[index].Value);
+                hasPresentValue|=!values[index].Missing;
                 if (token.Length>MaximumCommandLineLength) throw new FormatException("Expanded argument is too long.");
                 offset=end+1;
             }
             string literal=token.ToString();
+            // A token made solely of absent unquoted placeholders is omitted;
+            // explicit empty input and literal quotes still denote an argument.
+            if (literal.Length==0 && !quoted && !hasPresentValue) continue;
             output.Append(quoted ? "\""+EscapeQuoted(literal,true)+"\"" : Quote(literal));
             if (output.Length>MaximumCommandLineLength) throw new FormatException("Expanded command line exceeds the Windows length limit.");
         }
@@ -177,7 +182,7 @@ internal static class CommandArguments
         BatchEnvironment.ValidateTemplate(template);
         var environment=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         long environmentLength=0;
-        var expanded=Expand(template ?? "",terms?.ToArray() ?? Array.Empty<string>(),(value,quoted)=>
+        var expanded=Expand(template ?? "",terms?.ToArray() ?? Array.Empty<string>(),(value,quoted,_)=>
         {
             if (value.IndexOfAny(new[]{'"','\r','\n','\0'})>=0)
                 throw new FormatException("Batch-file arguments cannot safely contain embedded quotes or line breaks. Use a direct executable or a script designed for that input.");
@@ -198,7 +203,7 @@ internal static class CommandArguments
         return new(expanded.Text,environment);
     }
 
-    private static (string Text, int Count, bool Wildcard) Expand(string template, string[] terms,Func<string,bool,string>? substitute=null,bool shellSyntax=false)
+    private static (string Text, int Count, bool Wildcard) Expand(string template, string[] terms,Func<string,bool,bool,string>? substitute=null,bool shellSyntax=false)
     {
         if (template.IndexOf('\0')>=0 || terms.Any(t=>t.IndexOf('\0')>=0))
             throw new FormatException("Command lines cannot contain a NUL character.");
@@ -232,11 +237,11 @@ internal static class CommandArguments
             output.Append(ch);
         }
 
-        void Value(string value)
+        void Value(string value,bool missing=false)
         {
             if (shellSyntax && escapedByCaret)
                 throw new FormatException("A batch placeholder cannot directly follow an unescaped caret outside quotes.");
-            output.Append(substitute==null ? value : substitute(value,quoted));
+            output.Append(substitute==null ? value : substitute(value,quoted,missing));
             rawSlashes=0;
             escapedByCaret=false;
             CheckLength();
@@ -269,10 +274,11 @@ internal static class CommandArguments
                 if (token == "*")
                 {
                     wildcard = true;
-                    // A missing wildcard must retain its token boundary when
-                    // a literal backslash would otherwise escape a later quote.
-                    if (terms.Length==0 && !shellSyntax && (quoted || rawSlashes>0))
-                        Value("");
+                    // Keep absent substitutions as markers until token decoding.
+                    // Removing one here could join separate quoted spans or make
+                    // a preceding backslash escape an otherwise syntactic quote.
+                    if (terms.Length==0 && !shellSyntax && substitute!=null)
+                        Value("",missing:true);
                     if (quoted)
                     {
                         for (int j = 0; j < terms.Length; j++)
@@ -310,12 +316,8 @@ internal static class CommandArguments
                         }
                         value = string.Format(CultureInfo.InvariantCulture, "{0" + suffix + "}", value);
                     }
-                    // Do not turn a missing standalone unquoted parameter
-                    // into an empty argv element. Inside quotes or immediately
-                    // after backslashes, retain the marker until token rendering:
-                    // removing it early can turn a syntactic quote into a literal.
-                    if (index < terms.Length || value.Length > 0 ||
-                        (!shellSyntax && (quoted || rawSlashes>0))) Value(value);
+                    if (index < terms.Length || value.Length > 0) Value(value);
+                    else if (!shellSyntax && substitute!=null) Value("",missing:true);
                 }
                 i = end;
             }
