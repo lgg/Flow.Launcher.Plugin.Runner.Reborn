@@ -63,4 +63,23 @@ public class PathResolutionTests
     [Fact] public void MissingCustomIconFallsBack()
         => Assert.Equal(CommandIconService.DefaultIcon,
             CommandIconService.Resolve(new Command { IconMode = CommandIconMode.Custom, CustomIconPath = "nonexistent.png" }));
+    [Fact] public void RelativePathRequiresExplicitAbsoluteDirectory()
+    {
+        var folder=Directory.CreateTempSubdirectory("reborn relative ");
+        try
+        {
+            var script=System.IO.Path.Combine(folder.FullName,"task.cmd");
+            System.IO.File.WriteAllText(script,"@echo off");
+            Assert.Equal(script,ExecutablePathResolver.Resolve(@".\task.cmd",folder.FullName),ignoreCase:true);
+            Assert.Null(ExecutablePathResolver.Resolve(@".\task.cmd"));
+            Assert.Equal(folder.FullName,ExecutablePathResolver.WorkingDirectory(".",script,()=>null),ignoreCase:true);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact] public void PathextNormalizesAndRejectsDirectorySegments()
+    {
+        Assert.Equal(new[]{".EXE",".cmd"},ExecutablePathResolver.Extensions(" EXE ; .cmd; .CMD; ..\\bad"));
+        Assert.Contains(".exe",ExecutablePathResolver.Extensions("  ; "));
+    }
 }

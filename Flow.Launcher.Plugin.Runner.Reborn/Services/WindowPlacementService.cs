@@ -27,7 +27,7 @@ internal static class WindowPlacementService
     private static readonly IntPtr InvalidHandle = new(-1);
 
     internal sealed record Target(string Device, IntPtr FlowWindow);
-    internal sealed record Window(IntPtr Handle, int Pid, long Started, string? Path, string? ClassName = null);
+    internal sealed record Window(IntPtr Handle, int Pid, long Started, string? Path, string? ClassName = null, string? PackageFamily = null);
     internal enum MatchEvidence { None, ExistingActivation, NewActivation, NewDescendant, NewRoot }
     internal sealed record LaunchSnapshot(Target Target, Dictionary<IntPtr, Window> Before, IntPtr Foreground, long CapturedAt = 0);
 
@@ -143,7 +143,7 @@ internal static class WindowPlacementService
             (old.Started != 0 && old.Started != w.Started);
         bool sameProcess = w.Pid == root && rootStart != 0 && w.Started == rootStart;
         bool child = children.TryGetValue(w.Pid, out var time) && time == w.Started;
-        bool exact = expected != null && MatchesExecutable(w.Path, expected);
+        bool exact = expected != null && MatchesExecutable(w.Path, expected, w.PackageFamily);
         bool activated = w.Handle == foreground && foreground != snapshot.Foreground;
         if (isNew)
         {
@@ -181,18 +181,21 @@ internal static class WindowPlacementService
         return Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase) ? path : null;
     }
 
-    internal static bool MatchesExecutable(string? actual, string expected)
+    internal static bool MatchesExecutable(string? actual, string expected, string? packageFamily = null)
     {
-        if (string.IsNullOrEmpty(actual)) return false;
         if (expected == "terminal-package")
         {
+            if (string.Equals(packageFamily,"Microsoft.WindowsTerminal_8wekyb3d8bbwe",StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(packageFamily,"Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe",StringComparison.OrdinalIgnoreCase))
+                return string.IsNullOrEmpty(actual) || Path.GetFileName(actual).Equals("WindowsTerminal.exe",StringComparison.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(actual)) return false;
             if (!Path.GetFileName(actual).Equals("WindowsTerminal.exe", StringComparison.OrdinalIgnoreCase)) return false;
             var parent = Path.GetDirectoryName(actual) ?? "";
             var packages = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps") + "\\";
             return parent.StartsWith(packages + "Microsoft.WindowsTerminal_", StringComparison.OrdinalIgnoreCase) ||
                    parent.StartsWith(packages + "Microsoft.WindowsTerminalPreview_", StringComparison.OrdinalIgnoreCase);
         }
-        return string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
+        return !string.IsNullOrEmpty(actual) && string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool PidWasReused(int pid, long expected)
@@ -218,7 +221,7 @@ internal static class WindowPlacementService
         }
     }
 
-    private static (long Started, string? Path) ProcessIdentity(uint pid)
+    private static (long Started, string? Path, string? PackageFamily) ProcessIdentity(uint pid)
     {
         var handle = OpenProcess(0x1000, false, pid);
         if (handle == IntPtr.Zero) return default;
@@ -228,7 +231,17 @@ internal static class WindowPlacementService
             var text = new StringBuilder(32768);
             int size = text.Capacity;
             var path = QueryFullProcessImageName(handle, 0, text, ref size) ? text.ToString() : null;
-            return (DateTime.FromFileTimeUtc(created).Ticks, path);
+            string? family = null;
+            if (path == null || Path.GetFileName(path).Equals("WindowsTerminal.exe",StringComparison.OrdinalIgnoreCase))
+            {
+                uint length = 0;
+                if (GetPackageFamilyName(handle,ref length,null) == 122 && length > 0 && length < 1024)
+                {
+                    var value = new StringBuilder((int)length);
+                    if (GetPackageFamilyName(handle,ref length,value) == 0) family = value.ToString();
+                }
+            }
+            return (DateTime.FromFileTimeUtc(created).Ticks, path, family);
         }
         finally { CloseHandle(handle); }
     }
@@ -236,7 +249,7 @@ internal static class WindowPlacementService
     private static IEnumerable<Window> SnapshotWindows(bool includeHidden = false)
     {
         var result = new List<Window>();
-        var identities = new Dictionary<uint, (long Started, string? Path)>();
+        var identities = new Dictionary<uint, (long Started, string? Path, string? PackageFamily)>();
         EnumWindows((hwnd, _) =>
         {
             if (!includeHidden)
@@ -255,7 +268,7 @@ internal static class WindowPlacementService
                 {
                     var name = new StringBuilder(256);
                     string? className = GetClassName(hwnd, name, name.Capacity) > 0 ? name.ToString() : null;
-                    result.Add(new Window(hwnd, (int)pid, identity.Started, identity.Path, className));
+                    result.Add(new Window(hwnd, (int)pid, identity.Started, identity.Path, className, identity.PackageFamily));
                 }
             }
             catch (ArgumentException) { }
@@ -429,6 +442,8 @@ internal static class WindowPlacementService
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool EnumDisplayDevices(string device, uint index, ref DisplayDevice entry, uint flags);
     [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageName(IntPtr handle, uint flags, StringBuilder name, ref int size);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int GetPackageFamilyName(IntPtr process, ref uint length, StringBuilder? name);
     [DllImport("kernel32.dll")] private static extern bool GetProcessTimes(IntPtr handle, out long created, out long exited, out long kernel, out long user);
     private delegate bool EnumWindowProc(IntPtr hwnd, IntPtr data);
     private delegate bool EnumMonitorProc(IntPtr monitor, IntPtr hdc, IntPtr rect, IntPtr data);

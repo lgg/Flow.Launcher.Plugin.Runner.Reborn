@@ -119,7 +119,8 @@ public class Runner : IPlugin, ISettingProvider
                 return false;
             }
 
-            string? directory = Directory.Exists(args.WorkingDirectory) ? args.WorkingDirectory : null;
+            string? directory = !string.IsNullOrWhiteSpace(args.WorkingDirectory) && Path.IsPathFullyQualified(args.WorkingDirectory) &&
+                Directory.Exists(args.WorkingDirectory) ? args.WorkingDirectory : null;
             if (directory == null && !string.IsNullOrWhiteSpace(args.WorkingDirectory))
             {
                 Context.API.ShowMsg("Error: Working Directory Not Found",
@@ -212,7 +213,9 @@ public class Runner : IPlugin, ISettingProvider
 
     private ProcessArguments GetProcessArguments(Command c, IEnumerable<string>? terms, string? explorer)
     {
-        var resolved = ExecutablePathResolver.Resolve(c.Path);
+        var configuredDirectory = string.Equals(ExecutablePathResolver.Normalize(c.WorkingDirectory), "{explorer}", StringComparison.OrdinalIgnoreCase)
+            ? explorer : c.WorkingDirectory;
+        var resolved = ExecutablePathResolver.Resolve(c.Path, configuredDirectory);
         var executable = resolved ?? ExecutablePathResolver.Normalize(c.Path);
         return new ProcessArguments
         {

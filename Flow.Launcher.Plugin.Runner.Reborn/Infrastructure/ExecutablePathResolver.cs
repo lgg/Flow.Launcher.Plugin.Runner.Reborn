@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security;
+using Microsoft.Win32;
 
 namespace Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
@@ -19,60 +21,111 @@ internal static class ExecutablePathResolver
     public static bool IsUrl(string path) =>
         !Path.IsPathRooted(path) && Uri.TryCreate(path, UriKind.Absolute, out var uri) && !uri.IsFile;
 
-    public static bool CanResolve(string? path) => Resolve(path) != null;
+    public static bool CanResolve(string? path, string? workingDirectory = null) =>
+        Resolve(path, workingDirectory) != null;
 
-    public static string? Resolve(string? path)
+    public static string? Resolve(string? path, string? workingDirectory = null)
     {
-        try { return ResolveCore(path); }
+        try { return ResolveCore(path, workingDirectory); }
         catch (ArgumentException) { return null; }
         catch (NotSupportedException) { return null; }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
+        catch (SecurityException) { return null; }
     }
 
-    private static string? ResolveCore(string? path)
+    internal static string[] Extensions(string? value)
+    {
+        var extensions = (value ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(ext => "." + ext.Trim().TrimStart('.'))
+            .Where(ext => ext.Length > 1 && ext.Skip(1).All(char.IsLetterOrDigit))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return extensions.Length == 0 ? DefaultExtensions.ToArray() : extensions;
+    }
+
+    private static string? ResolveCore(string? path, string? workingDirectory)
     {
         var candidate = Normalize(path);
         if (string.IsNullOrWhiteSpace(candidate)) return null;
         if (IsUrl(candidate)) return candidate;
-        if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri) && uri.IsFile && candidate.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
-            candidate = uri.LocalPath;
-        // Never resolve an unqualified executable from the plugin host's mutable working directory.
-        if (Path.IsPathFullyQualified(candidate) && File.Exists(candidate))
-            return Path.GetFullPath(candidate);
-        if (Path.IsPathRooted(candidate) || !string.IsNullOrEmpty(Path.GetDirectoryName(candidate))) return null;
+        if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri) && uri.IsFile &&
+            candidate.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) candidate = uri.LocalPath;
         var extensions = Path.HasExtension(candidate) ? Array.Empty<string>() :
-            (Environment.GetEnvironmentVariable("PATHEXT") ?? string.Join(";", DefaultExtensions))
-                .Split(';', StringSplitOptions.RemoveEmptyEntries);
-        foreach (var directory in SearchDirectories())
+            Extensions(Environment.GetEnvironmentVariable("PATHEXT"));
+
+        string? Find(string full)
+        {
+            if (File.Exists(full)) return Path.GetFullPath(full);
+            foreach (var extension in extensions)
+                if (File.Exists(full + extension)) return Path.GetFullPath(full + extension);
+            return null;
+        }
+
+        if (Path.IsPathFullyQualified(candidate)) return Find(candidate);
+        if (Path.IsPathRooted(candidate)) return null; // Reject drive-relative paths such as C:foo.
+        // Relative executables may be resolved against an explicitly selected absolute folder,
+        // never against Flow Launcher's mutable current directory.
+        var directory = Normalize(workingDirectory);
+        if (Path.IsPathFullyQualified(directory))
+        {
+            var inDirectory = Find(Path.GetFullPath(candidate, directory));
+            if (inDirectory != null) return inDirectory;
+        }
+        if (!string.IsNullOrEmpty(Path.GetDirectoryName(candidate))) return null;
+
+        foreach (var searchDirectory in SearchDirectories())
         {
             try
             {
-                var full = Path.Combine(directory, candidate);
-                if (File.Exists(full)) return Path.GetFullPath(full);
-                foreach (var extension in extensions)
-                {
-                    var extended = full + "." + extension.Trim().TrimStart('.');
-                    if (File.Exists(extended)) return Path.GetFullPath(extended);
-                }
+                var found = Find(Path.Combine(searchDirectory, candidate));
+                if (found != null) return found;
             }
             catch (ArgumentException) { }
             catch (NotSupportedException) { }
         }
-        return null;
+        // ShellExecute also honors Windows App Paths registrations. Resolve the file first
+        // so validation, launch and application identity all use the same path.
+        return FindRegisteredApp(candidate);
     }
 
     private static IEnumerable<string> SearchDirectories() =>
         new[] { Environment.SystemDirectory, Environment.GetFolderPath(Environment.SpecialFolder.Windows) }
-            .Concat(new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps") })
             .Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            .Concat(new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps") })
             .Select(Normalize).Where(Path.IsPathFullyQualified).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    private static string? FindRegisteredApp(string name)
+    {
+        if (!Path.HasExtension(name)) name += ".exe";
+        if (!Path.GetExtension(name).Equals(".exe", StringComparison.OrdinalIgnoreCase)) return null;
+        foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+        {
+            try
+            {
+                using var root = RegistryKey.OpenBaseKey(hive,view);
+                using var key = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\" + name);
+                var value = Normalize(key?.GetValue(null) as string);
+                if (Path.IsPathFullyQualified(value) && File.Exists(value)) return Path.GetFullPath(value);
+            }
+            catch (SecurityException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (IOException) { }
+            catch (ArgumentException) { }
+        }
+        return null;
+    }
 
     public static string? WorkingDirectory(string? configured, string executable, Func<string?> explorer)
     {
         var path = Normalize(configured);
         if (string.Equals(path, "{explorer}", StringComparison.OrdinalIgnoreCase)) path = Normalize(explorer());
-        if (!string.IsNullOrWhiteSpace(path)) return path;
-        return IsUrl(executable) ? null : Path.GetDirectoryName(executable);
+        var executableDirectory = IsUrl(executable) ? null : Path.GetDirectoryName(executable);
+        if (string.IsNullOrWhiteSpace(path)) return executableDirectory;
+        if (Path.IsPathFullyQualified(path)) return path;
+        if (!Path.IsPathRooted(path) && !string.IsNullOrWhiteSpace(executableDirectory) &&
+            Path.IsPathFullyQualified(executableDirectory))
+            return Path.GetFullPath(path,executableDirectory);
+        return path; // Caller treats a remaining non-absolute directory as unavailable.
     }
 }

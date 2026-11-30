@@ -222,7 +222,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
         HasUnsavedChanges = false;
 
-        int unresolved = replacement.Count(c => !ExecutablePathResolver.CanResolve(c.Path));
+        int unresolved = replacement.Count(c => !ExecutablePathResolver.CanResolve(c.Path,c.WorkingDirectory));
         int missingIcons = replacement.Count(c => c.IconMode == CommandIconMode.Custom && CommandIconService.ResolveCustom(c.CustomIconPath) == null);
         _context!.API.ShowMsg("Your changes have been saved!",
             unresolved + missingIcons == 0 ? "" : $"{unresolved} unavailable command paths and {missingIcons} unavailable icons were preserved.");

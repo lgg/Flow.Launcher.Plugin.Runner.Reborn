@@ -23,7 +23,7 @@ internal static class CommandIconService
             var custom = ResolveCustom(command.CustomIconPath);
             return custom ?? DefaultIcon;
         }
-        var path = ExecutablePathResolver.Resolve(command.Path);
+        var path = ExecutablePathResolver.Resolve(command.Path,command.WorkingDirectory);
         return path != null && File.Exists(path) ? path :
             path != null && ExecutablePathResolver.IsUrl(path) ? "Images/globe.png" : DefaultIcon;
     }

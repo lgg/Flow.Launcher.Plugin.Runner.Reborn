@@ -93,4 +93,10 @@ public class WindowPlacementTests
         var child = new WindowPlacementService.Window(new IntPtr(3),Other,1100,@"C:\updater.exe");
         Assert.False(WindowPlacementService.IsEligible(child,Snapshot(),Root,1000,new Dictionary<int,long>{[Other]=1100},@"C:\a.exe",IntPtr.Zero,false));
     }
+    [Fact] public void StorePackageFamilyWorksAcrossInstallDrives()
+    {
+        Assert.True(WindowPlacementService.MatchesExecutable(@"D:\WindowsApps\Microsoft.WindowsTerminal_123\WindowsTerminal.exe","terminal-package","Microsoft.WindowsTerminal_8wekyb3d8bbwe"));
+        Assert.False(WindowPlacementService.MatchesExecutable(@"D:\unknown\WindowsTerminal.exe","terminal-package","Unrelated_123"));
+        Assert.False(WindowPlacementService.MatchesExecutable(@"D:\WindowsApps\Microsoft.WindowsTerminal_123\helper.exe","terminal-package","Microsoft.WindowsTerminal_8wekyb3d8bbwe"));
+    }
 }
