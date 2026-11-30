@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using System.Threading;
 using System.Text;
 #if !PLACEMENT_HELPER
 using System.Windows;
@@ -86,15 +87,22 @@ internal static class WindowPlacementService
     }
 
     public static async Task PlaceAsync(LaunchSnapshot snapshot, Process? launched, string executable,
-        bool moveExisting, Action<string> diagnostic)
+        bool moveExisting, Action<string> diagnostic, PlacementCoordinator.Lease? lease = null)
     {
+        var cancellation = lease?.Token ?? CancellationToken.None;
+        void Report(string message)
+        {
+            if (cancellation.IsCancellationRequested) return;
+            try { diagnostic(message); } catch (Exception) { /* Notification must not fault the background task. */ }
+        }
         try
         {
+            cancellation.ThrowIfCancellationRequested();
             int root = launched?.Id ?? 0;
             long rootStart = launched == null ? 0 : Started(launched);
             string? expected = ExpectedWindowExecutable(executable);
             if (root == 0 && expected == null)
-            { diagnostic("Window placement unavailable for this shell launch."); return; }
+            { Report("Window placement unavailable for this shell launch."); return; }
             var seenChildren = new Dictionary<int, long>();
             var timer = Stopwatch.StartNew();
             Window? Observe()
@@ -130,19 +138,27 @@ internal static class WindowPlacementService
 
             }
             var candidate = await PlacementPolling.WaitForStableWindowAsync(Observe,
-                () => Task.Delay(200), () => timer.Elapsed >= TimeSpan.FromSeconds(8), 40).ConfigureAwait(false);
+                () => Task.Delay(200,cancellation), () => timer.Elapsed >= TimeSpan.FromSeconds(8), 40,cancellation).ConfigureAwait(false);
             if (candidate != null)
             {
-                if (!TryMove(candidate, snapshot.Target.Device))
-                    diagnostic("Could not move the target window (access denied, disconnected display or unsupported window).");
-                else if (!await ConfirmMonitorAsync(candidate, snapshot.Target.Device).ConfigureAwait(false))
-                    diagnostic("Windows accepted the relocation request, but the application did not remain on the target display.");
+                cancellation.ThrowIfCancellationRequested();
+                bool moved;
+                if (lease != null)
+                {
+                    if (!lease.TryRun(()=>TryMove(candidate,snapshot.Target.Device),out moved)) return;
+                }
+                else moved=TryMove(candidate,snapshot.Target.Device);
+                if (!moved)
+                    Report("Could not move the target window (access denied, disconnected display or unsupported window).");
+                else if (!await ConfirmMonitorAsync(candidate,snapshot.Target.Device,cancellation).ConfigureAwait(false))
+                    Report("Windows accepted the relocation request, but the application did not remain on the target display.");
                 return;
             }
-            diagnostic("No safely identifiable target window appeared within eight seconds.");
+            Report("No safely identifiable target window appeared within eight seconds.");
         }
-        catch (Exception ex) { diagnostic("Window placement failed: " + ex.Message); }
-        finally { launched?.Dispose(); }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (Exception ex) { Report("Window placement failed: " + ex.Message); }
+        finally { launched?.Dispose(); lease?.Dispose(); }
     }
 
     internal static bool IsIntermediateConsole(Window window, string executable) =>
@@ -227,7 +243,7 @@ internal static class WindowPlacementService
         {
             using var current = Process.GetProcessById(pid);
             long actual = Started(current);
-            return actual != 0 && actual != expected;
+            return actual == 0 || actual != expected;
         }
         catch (ArgumentException) { return false; }
     }
@@ -235,13 +251,8 @@ internal static class WindowPlacementService
     private static long Started(Process p)
     {
         try { return p.StartTime.ToUniversalTime().Ticks; }
-        catch
-        {
-            var handle = OpenProcess(0x1000, false, (uint)p.Id);
-            if (handle == IntPtr.Zero) return 0;
-            try { return GetProcessTimes(handle, out long created, out _, out _, out _) ? DateTime.FromFileTimeUtc(created).Ticks : 0; }
-            finally { CloseHandle(handle); }
-        }
+        catch (InvalidOperationException) { return 0; }
+        catch (System.ComponentModel.Win32Exception) { return 0; }
     }
 
     private static (long Started, string? Path, string? PackageFamily) ProcessIdentity(uint pid)
@@ -325,11 +336,11 @@ internal static class WindowPlacementService
         return false;
     }
 
-    private static async Task<bool> ConfirmMonitorAsync(Window candidate, string device)
+    private static async Task<bool> ConfirmMonitorAsync(Window candidate, string device, CancellationToken cancellation)
     {
         for (int i = 0; i < 5; i++)
         {
-            await Task.Delay(150).ConfigureAwait(false);
+            await Task.Delay(150,cancellation).ConfigureAwait(false);
             GetWindowThreadProcessId(candidate.Handle, out var pid);
             if (pid != candidate.Pid || ProcessIdentity(pid).Started != candidate.Started) return false;
             var target = ResolveMonitor(device);
@@ -425,6 +436,8 @@ internal static class WindowPlacementService
         }
         finally { if (previousContext != IntPtr.Zero) SetThreadDpiAwarenessContext(previousContext); }
     }
+
+    internal static string PlacementKey(string path) => IsTerminalAlias(path) ? "terminal-package" : path;
 
     internal static bool IsTerminalAlias(string path)
     {

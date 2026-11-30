@@ -97,6 +97,7 @@ public class Runner : IPlugin, ISettingProvider
 
     private bool RunCommand(Command command, ProcessArguments args, WindowPlacementService.Target? target)
     {
+        PlacementCoordinator.Lease? placementLease=null;
         try
         {
             
@@ -132,6 +133,7 @@ public class Runner : IPlugin, ISettingProvider
                     if (Directory.Exists(fallback)) directory = fallback;
                 }
             }
+            var placementKey=WindowPlacementService.PlacementKey(args.FileName);
             bool hiddenBatch = command.HideConsoleWindow && LaunchOptions.IsBatch(args.FileName);
             string arguments = WindowPlacementService.PrepareArguments(args.FileName, args.Arguments, target);
             // An explicit new Terminal window must never relocate an existing terminal window.
@@ -146,6 +148,7 @@ public class Runner : IPlugin, ISettingProvider
                 {
                     var helperStart = LaunchOptions.BuildHelper(helper, target?.Device, args.FileName,
                         arguments, directory, moveExisting, command.HideConsoleWindow);
+                    PlacementCoordinator.Supersede(placementKey);
                     Process.Start(helperStart)?.Dispose();
                     return true;
                 }
@@ -154,9 +157,12 @@ public class Runner : IPlugin, ISettingProvider
             }
             var startInfo = LaunchOptions.Build(args.FileName, arguments, directory,
                 command.RunAsAdministrator, command.HideConsoleWindow);
+            if (target != null) placementLease=PlacementCoordinator.Begin(placementKey);
+            else PlacementCoordinator.Supersede(placementKey);
             var snapshot = target == null ? null : WindowPlacementService.BeforeLaunch(target);
             var launched = Process.Start(startInfo);
             if (snapshot != null)
+            {
                 _ = WindowPlacementService.PlaceAsync(snapshot, launched, args.FileName,
                     moveExisting, message =>
                     {
@@ -165,7 +171,9 @@ public class Runner : IPlugin, ISettingProvider
                             !ExecutablePathResolver.IsUrl(args.FileName) &&
                             Path.GetFileName(args.FileName).Equals("taskmgr.exe",StringComparison.OrdinalIgnoreCase))
                             Context.API.ShowMsg("Task Manager placement", "If Task Manager is already running, enable Move existing window. If Windows self-elevated it, use an explicitly configured administrator command.");
-                    });
+                    },placementLease);
+                placementLease=null; // PlaceAsync owns the lease and process handle.
+            }
             else launched?.Dispose();
         }
         catch (Win32Exception w32Ex)
@@ -214,6 +222,8 @@ public class Runner : IPlugin, ISettingProvider
             Context.API.LogException(nameof(Runner), "Unexpected error running command", ex);
             return false;
         }
+
+        finally { placementLease?.Dispose(); }
 
         return true;
     }

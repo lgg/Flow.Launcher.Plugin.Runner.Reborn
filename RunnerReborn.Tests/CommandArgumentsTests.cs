@@ -95,4 +95,11 @@ public class CommandArgumentsTests
         Assert.Throws<FormatException>(()=>CommandArguments.Format("{0,4096}{0,4096}{0,4096}{0,4096}{0,4096}{0,4096}{0,4096}{0,4096}",new[]{"a"}));
         Assert.Throws<FormatException>(()=>CommandArguments.Format("{*}",new[]{new string('x',32768)}));
     }
+    [Fact] public void NestedJsonAndScriptBracesAreNotCollapsed()
+    {
+        const string template="--json \"{\\\"outer\\\":{\\\"inner\\\":1}}\"";
+        Assert.Equal(template,CommandArguments.Format(template,null));
+        Assert.Equal("{{script}}",CommandArguments.Format("{{script}}",null));
+        Assert.Equal("{*} {0}",CommandArguments.Format("{{*}} {{0}}",new[]{"ignored"}));
+    }
 }

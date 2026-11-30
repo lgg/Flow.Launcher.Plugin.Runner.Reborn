@@ -173,8 +173,19 @@ internal static class CommandArguments
             char c = template[i];
             if (c == '{')
             {
-                if (i + 1 < template.Length && template[i + 1] == '{')
-                { Raw('{'); i++; continue; }
+                // Escape only a placeholder-shaped double-brace expression. Raw
+                // JSON and script blocks can legitimately contain consecutive braces.
+                if (i + 2 < template.Length && template[i + 1] == '{' &&
+                    (char.IsAsciiDigit(template[i + 2]) || template[i + 2] == '*'))
+                {
+                    int escapedEnd = template.IndexOf("}}",i + 2,StringComparison.Ordinal);
+                    if (escapedEnd >= 0)
+                    {
+                        for (int j = i + 1; j <= escapedEnd; j++) Raw(template[j]);
+                        i = escapedEnd + 1;
+                        continue;
+                    }
+                }
                 // Static script/JSON braces are not positional placeholders.
                 if (i + 1 == template.Length || (!char.IsAsciiDigit(template[i + 1]) && template[i + 1] != '*'))
                 { Raw(c); continue; }
@@ -224,11 +235,6 @@ internal static class CommandArguments
                     if (index < terms.Length || value.Length > 0) Value(value);
                 }
                 i = end;
-            }
-            else if (c == '}')
-            {
-                if (i + 1 < template.Length && template[i + 1] == '}') i++;
-                Raw('}');
             }
             else Raw(c);
             CheckLength();
