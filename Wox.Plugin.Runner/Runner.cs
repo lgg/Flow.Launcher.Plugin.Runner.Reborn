@@ -201,6 +201,25 @@ public class Runner : IPlugin, ISettingProvider
                 || extension.Equals(".bat", StringComparison.OrdinalIgnoreCase)))
                 startInfo.WindowStyle = ProcessWindowStyle.Hidden;
 
+            if (target != null && command.RunAsAdministrator && !ExecutablePathResolver.IsUrl(args.FileName))
+            {
+                // One explicit UAC prompt, then the helper launches and moves only the requested app.
+                var helper = Path.Combine(Path.GetDirectoryName(typeof(Runner).Assembly.Location)!,
+                    "PlacementHelper", "RunnerReborn.PlacementHelper.exe");
+                if (File.Exists(helper))
+                {
+                    var helperStart = new ProcessStartInfo(helper) { UseShellExecute = true, Verb = "runas" };
+                    helperStart.ArgumentList.Add(target.Device);
+                    helperStart.ArgumentList.Add(args.FileName);
+                    helperStart.ArgumentList.Add(args.Arguments);
+                    helperStart.ArgumentList.Add(startInfo.WorkingDirectory ?? "");
+                    helperStart.ArgumentList.Add(command.MoveExistingWindow ? "1" : "0");
+                    helperStart.ArgumentList.Add(command.HideConsoleWindow ? "1" : "0");
+                    Process.Start(helperStart)?.Dispose();
+                    return true;
+                }
+                Context.API.LogWarn(nameof(Runner), "Elevated placement helper missing; attempting ordinary window placement.");
+            }
             var snapshot = target == null ? null : WindowPlacementService.BeforeLaunch(target);
             var launched = Process.Start(startInfo);
             if (snapshot != null)

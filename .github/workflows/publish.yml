@@ -20,6 +20,9 @@ jobs:
         run: |
           dotnet publish Wox.Plugin.Runner/Wox.Plugin.Runner.csproj -c Release -r win-x64 --self-contained false -o package
           if ($LASTEXITCODE -ne 0) { throw "Publish failed" }
+          dotnet publish RunnerReborn.PlacementHelper/RunnerReborn.PlacementHelper.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o package/PlacementHelper
+          if ($LASTEXITCODE -ne 0) { throw "Elevated placement helper publish failed" }
+          if (!(Test-Path package/PlacementHelper/RunnerReborn.PlacementHelper.exe)) { throw "Placement helper missing" }
           $manifest = Get-Content package/plugin.json -Raw | ConvertFrom-Json
           if (!(Test-Path (Join-Path package $manifest.ExecuteFileName))) { throw "Plugin assembly missing" }
           if (!(Test-Path (Join-Path package $manifest.IcoPath))) { throw "Plugin icon missing" }

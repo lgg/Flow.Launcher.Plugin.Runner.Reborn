@@ -5,9 +5,12 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using System.Text;
+#if !PLACEMENT_HELPER
 using System.Windows;
 using System.Windows.Interop;
 using Forms = System.Windows.Forms;
+#endif
 using Wox.Plugin.Runner.Infrastructure;
 
 namespace Wox.Plugin.Runner.Services;
@@ -27,8 +30,9 @@ internal static class WindowPlacementService
     internal sealed record Window(IntPtr Handle, int Pid, long Started, string? Path);
     internal sealed record LaunchSnapshot(Target Target, Dictionary<IntPtr, Window> Before, IntPtr Foreground);
 
+    #if !PLACEMENT_HELPER
     public static IReadOnlyList<DisplayChoice> Displays() => Forms.Screen.AllScreens
-        .Select(s => new DisplayChoice(s.DeviceName, $"{s.DeviceName} — {s.Bounds.Width} × {s.Bounds.Height}{(s.Primary ? " (Primary)" : "")}"))
+        .Select(s => new DisplayChoice(DisplayId(s.DeviceName), $"{s.DeviceName} — {s.Bounds.Width} × {s.Bounds.Height}{(s.Primary ? " (Primary)" : "")}"))
         .ToList();
 
     public static Target? Capture(Command command)
@@ -43,14 +47,11 @@ internal static class WindowPlacementService
             _ => MonitorFromPoint(default, Primary)
         };
         if (handle == IntPtr.Zero) handle = MonitorFromPoint(default, Primary);
-        return TryInfo(handle, out var info) ? new Target(info.Device, flow) : null;
+        return TryInfo(handle, out var info) ? new Target(DisplayId(info.Device), flow) : null;
     }
 
     private static IntPtr GetFlowWindow()
     {
-        var active = GetForegroundWindow();
-        GetWindowThreadProcessId(active, out var pid);
-        if (pid == Environment.ProcessId) return active;
         var app = Application.Current;
         if (app == null) return IntPtr.Zero;
         // Query actions normally run on the UI thread. Never use another application's foreground monitor.
@@ -61,6 +62,8 @@ internal static class WindowPlacementService
         }
         return app.Dispatcher.CheckAccess() ? Find() : app.Dispatcher.Invoke(Find);
     }
+
+    #endif
 
     public static LaunchSnapshot BeforeLaunch(Target target) =>
         new(target, SnapshotWindows().ToDictionary(w => w.Handle), GetForegroundWindow());
@@ -109,7 +112,7 @@ internal static class WindowPlacementService
                     bool exact = expected != null && MatchesExecutable(w.Path, expected);
                     // Shell/broker handoffs must have exact executable identity; an existing window
                     // is eligible only when the launch actually activated it.
-                    if (isNew) return sameProcess || child || (exact && w.Handle == foreground);
+                    if (isNew) return sameProcess || child || (exact && w.Handle == foreground && foreground != snapshot.Foreground);
                     return moveExisting && w.Handle == foreground && foreground != snapshot.Foreground && (sameProcess || exact);
                 }).ToArray();
                 candidate = eligible.Length == 1 ? eligible[0] :
@@ -154,7 +157,29 @@ internal static class WindowPlacementService
     }
 
     private static long Started(Process p)
-    { try { return p.StartTime.ToUniversalTime().Ticks; } catch { return 0; } }
+    {
+        try { return p.StartTime.ToUniversalTime().Ticks; }
+        catch
+        {
+            var handle = OpenProcess(0x1000, false, (uint)p.Id);
+            if (handle == IntPtr.Zero) return 0;
+            try { return GetProcessTimes(handle, out long created, out _, out _, out _) ? DateTime.FromFileTimeUtc(created).Ticks : 0; }
+            finally { CloseHandle(handle); }
+        }
+    }
+
+    private static string? ProcessImage(uint pid)
+    {
+        var handle = OpenProcess(0x1000, false, pid);
+        if (handle == IntPtr.Zero) return null;
+        try
+        {
+            var text = new StringBuilder(32768);
+            int size = text.Capacity;
+            return QueryFullProcessImageName(handle, 0, text, ref size) ? text.ToString() : null;
+        }
+        finally { CloseHandle(handle); }
+    }
 
     private static IEnumerable<Window> SnapshotWindows()
     {
@@ -169,7 +194,7 @@ internal static class WindowPlacementService
             {
                 using var p = Process.GetProcessById((int)pid);
                 string? path = null;
-                try { path = p.MainModule?.FileName; } catch { }
+                path = ProcessImage((uint)pid);
                 long started = Started(p);
                 if (started != 0) result.Add(new Window(hwnd, (int)pid, started, path));
             }
@@ -231,11 +256,10 @@ internal static class WindowPlacementService
                 int dx = a.Work.Left - a.Bounds.Left, dy = a.Work.Top - a.Bounds.Top;
                 old.Left += dx; old.Right += dx; old.Top += dy; old.Bottom += dy;
             }
-            int width = Math.Min(old.Right - old.Left, b.Work.Right - b.Work.Left);
-            int height = Math.Min(old.Bottom - old.Top, b.Work.Bottom - b.Work.Top);
-            if (width <= 0 || height <= 0) return false;
-            int x = Math.Clamp(b.Work.Left + old.Left - a.Work.Left, b.Work.Left, b.Work.Right - width);
-            int y = Math.Clamp(b.Work.Top + old.Top - a.Work.Top, b.Work.Top, b.Work.Bottom - height);
+            var bounds = FitToWorkArea(old, a.Work, b.Work);
+            if (bounds == null) return false;
+            var fit = bounds.Value;
+            int x = fit.Left, y = fit.Top, width = fit.Right - fit.Left, height = fit.Bottom - fit.Top;
             if (normal) return SetWindowPos(candidate.Handle, IntPtr.Zero, x, y, width, height, NoActivate | NoZOrder | AsyncWindowPos);
             int tx = b.Work.Left - b.Bounds.Left, ty = b.Work.Top - b.Bounds.Top;
             placement.Normal = new Rect { Left = x - tx, Top = y - ty, Right = x + width - tx, Bottom = y + height - ty };
@@ -245,6 +269,24 @@ internal static class WindowPlacementService
         finally { if (previousContext != IntPtr.Zero) SetThreadDpiAwarenessContext(previousContext); }
     }
 
+    internal static Rect? FitToWorkArea(Rect old, Rect source, Rect target)
+    {
+        int width = Math.Min(old.Right - old.Left, target.Right - target.Left);
+        int height = Math.Min(old.Bottom - old.Top, target.Bottom - target.Top);
+        if (width <= 0 || height <= 0) return null;
+        int x = Math.Clamp(target.Left + old.Left - source.Left, target.Left, target.Right - width);
+        int y = Math.Clamp(target.Top + old.Top - source.Top, target.Top, target.Bottom - height);
+        return new Rect { Left = x, Top = y, Right = x + width, Bottom = y + height };
+    }
+
+    private static string DisplayId(string device)
+    {
+        // Monitor interface path is less sensitive to DISPLAY1/DISPLAY2 renumbering.
+        var entry = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>(), Name = "", Description = "", Id = "", Key = "" };
+        return EnumDisplayDevices(device, 0, ref entry, 1) && !string.IsNullOrWhiteSpace(entry.Id)
+            ? entry.Id : device;
+    }
+
     private static Point CursorPoint() { GetCursorPos(out var p); return p; }
     private static IntPtr FindMonitor(string? device)
     {
@@ -252,7 +294,9 @@ internal static class WindowPlacementService
         if (string.IsNullOrWhiteSpace(device)) return found;
         EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (h, _, _, _) =>
         {
-            if (!TryInfo(h, out var info) || !string.Equals(info.Device, device, StringComparison.OrdinalIgnoreCase)) return true;
+            if (!TryInfo(h, out var info) ||
+                (!string.Equals(info.Device, device, StringComparison.OrdinalIgnoreCase) &&
+                 !string.Equals(DisplayId(info.Device), device, StringComparison.OrdinalIgnoreCase))) return true;
             found = h; return false;
         }, IntPtr.Zero);
         return found;
@@ -262,7 +306,7 @@ internal static class WindowPlacementService
     { info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>(), Device = "" }; return handle != IntPtr.Zero && GetMonitorInfo(handle, ref info); }
 
     [StructLayout(LayoutKind.Sequential)] private struct Point { public int X, Y; }
-    [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] internal struct Rect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] private struct Placement { public int Length, Flags, ShowCmd; public Point Min, Max; public Rect Normal; }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct MonitorInfo
     { public int Size; public Rect Bounds, Work; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device; }
@@ -271,6 +315,19 @@ internal static class WindowPlacementService
         public uint Size, Usage, ProcessId; public IntPtr Heap; public uint ModuleId, Threads, ParentId;
         public int Priority; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string FileName;
     }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct DisplayDevice
+    {
+        public int Size;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;
+        public uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Id;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Key;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool EnumDisplayDevices(string device, uint index, ref DisplayDevice entry, uint flags);
+    [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageName(IntPtr handle, uint flags, StringBuilder name, ref int size);
+    [DllImport("kernel32.dll")] private static extern bool GetProcessTimes(IntPtr handle, out long created, out long exited, out long kernel, out long user);
     private delegate bool EnumWindowProc(IntPtr hwnd, IntPtr data);
     private delegate bool EnumMonitorProc(IntPtr monitor, IntPtr hdc, IntPtr rect, IntPtr data);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();

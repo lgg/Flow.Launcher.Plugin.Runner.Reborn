@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);PLACEMENT_HELPER</DefineConstants>
+    <Version>3.0.0</Version>
+    <AssemblyName>RunnerReborn.PlacementHelper</AssemblyName>
+    <AssemblyTitle>Plugin Runner Reborn - Elevated Window Placement</AssemblyTitle>
+    <Authors>lgg</Authors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Wox.Plugin.Runner/Services/WindowPlacementService.cs" Link="WindowPlacementService.cs" />
+    <Compile Include="../Wox.Plugin.Runner/Infrastructure/ExecutablePathResolver.cs" Link="ExecutablePathResolver.cs" />
+  </ItemGroup>
+</Project>
