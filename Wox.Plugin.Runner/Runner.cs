@@ -7,6 +7,7 @@ using System.Linq;
 using System.Windows.Controls;
 using Flow.Launcher.Plugin;
 using Wox.Plugin.Runner.Infrastructure;
+using Wox.Plugin.Runner.Services;
 using Wox.Plugin.Runner.ViewModel;
 
 namespace Wox.Plugin.Runner;
@@ -172,7 +173,18 @@ public class Runner : IPlugin, ISettingProvider
                 Context.API.LogWarn(nameof(Runner), $"Working directory not found: {args.WorkingDirectory}");
             }
 
-            Process.Start(startInfo);
+            var extension = Path.GetExtension(args.FileName);
+            if (command.HideConsoleWindow && (extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".bat", StringComparison.OrdinalIgnoreCase)))
+                startInfo.WindowStyle = ProcessWindowStyle.Hidden;
+
+            var target = WindowPlacementService.Capture(command);
+            var snapshot = target == null ? null : WindowPlacementService.BeforeLaunch(target);
+            var launched = Process.Start(startInfo);
+            if (snapshot != null)
+                _ = WindowPlacementService.PlaceAsync(snapshot, launched, args.FileName,
+                    command.MoveExistingWindow, message => Context.API.LogWarn(nameof(Runner), message));
+            else launched?.Dispose();
         }
         catch (Win32Exception w32Ex)
         {

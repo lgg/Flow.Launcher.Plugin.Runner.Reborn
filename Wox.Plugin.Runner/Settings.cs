@@ -3,6 +3,9 @@ using Wox.Plugin.Runner.Infrastructure;
 
 namespace Wox.Plugin.Runner
 {
+  public enum PlacementMode { SystemDefault, FlowLauncher, MouseCursor, PrimaryMonitor, SpecificMonitor }
+  public enum CommandIconMode { Automatic, Custom, Default }
+
   public class Command
     {
         public string Shortcut { get; set; } = "";
@@ -11,6 +14,12 @@ namespace Wox.Plugin.Runner
         public string WorkingDirectory { get; set; } = "";
         public string ArgumentsFormat { get; set; } = "";
         public bool RunAsAdministrator { get; set; } = false;
+        public bool HideConsoleWindow { get; set; }
+        public PlacementMode WindowPlacement { get; set; }
+        public string MonitorDevice { get; set; } = "";
+        public bool MoveExistingWindow { get; set; }
+        public CommandIconMode IconMode { get; set; }
+        public string CustomIconPath { get; set; } = "";
 
         public bool UnlimitedTerms
         {
