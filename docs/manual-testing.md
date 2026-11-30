@@ -78,3 +78,5 @@ Run only after a successful automated validation and using its packaged artifact
 - [ ] Open several Explorer windows; minimize them and verify `{explorer}` prefers the foremost non-minimized eligible window, then the foremost minimized eligible window.
 - [ ] Use a working directory unavailable to the elevated account; verify the warning and target-directory fallback. Check native cmd UNC limitations separately.
 - [ ] Load a controlled invalid configuration and verify invalid commands are rejected before launch preparation.
+
+- [ ] Browse to an executable and working directory with a literal percent-delimited name; change the corresponding environment variable and verify the chosen paths remain unchanged. Verify ordinary browse paths and manual environment-variable templates still work.

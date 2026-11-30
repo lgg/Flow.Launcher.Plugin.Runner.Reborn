@@ -23,3 +23,5 @@ Baseline: `526ec008be60955c2df8253295f1d7e6e34c2335`. Source-only review of draf
 The directory fallback is intentional: if a requested directory cannot be used, prefer the target's accessible directory, otherwise leave Windows' default directory behavior in effect and notify the user when a request was unavailable. Remote paths can still stall OS I/O, and cmd.exe has native UNC current-directory limitations. Batch-length preflight does not model arbitrary static shell expansions or script-internal reparsing. Explorer ranking preserves native order within visible and minimized groups; actual COM selection, Win32 window behavior, UAC, WPF and packaging need real Windows validation. No build correctness or runtime coverage claim is made from the source inspection.
 
 Next verification gate: explicitly authorized Windows self-hosted runner, followed by separate manual issue #3.
+
+Subsequent review: [convergence and severity review](pre-ci-convergence-audit.md).
