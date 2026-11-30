@@ -30,7 +30,7 @@ jobs:
         run: |
           dotnet restore Flow.Launcher.Plugin.Runner.Reborn.sln
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet restore RunnerReborn.PlacementHelper/RunnerReborn.PlacementHelper.csproj -r win-x64
+          dotnet restore RunnerReborn.PlacementHelper/RunnerReborn.PlacementHelper.csproj -r win-x64 -p:SelfContained=true
       - name: Build
         run: dotnet build Flow.Launcher.Plugin.Runner.Reborn.sln --no-restore -c Release
       - name: Test and coverage

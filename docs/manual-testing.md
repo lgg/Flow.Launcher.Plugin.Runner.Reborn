@@ -18,10 +18,14 @@ Run only after a successful automated validation and using its packaged artifact
 - [ ] Verify normal and elevated .cmd/.bat launching a GUI app; enabling Hide console window should not hide the GUI, disabling preserves normal console behavior.
 - [ ] Verify cancellation of UAC (including non-English Windows); no target launch and no false success.
 
+- [ ] Verify explicit empty batch arguments, paths with percent signs and shell metacharacters, and rejection of embedded quotes/line breaks in dynamic batch values.
+- [ ] Verify network icon lookup does not block search and browse/import stores a bounded local PNG.
+
 ## Window placement
 
 - [ ] For t and ta with -w new, start Flow on each available monitor; Terminal appears on that monitor.
 - [ ] For d and da, repeat with Task Manager initially closed and initially running; verify normal vs explicitly elevated behavior.
+- [ ] Rapidly launch the same executable from two displays and verify older in-process relocation does not move the later window; test stable and preview Terminal aliases.
 - [ ] Test Happ (h), Notepad, another ordinary GUI app, delayed startup and a batch launcher that starts a child GUI.
 - [ ] Exercise System default, Same monitor as Flow Launcher, mouse, primary and specific display; test cursor on a different display from Flow.
 - [ ] Test existing-window option on/off, multiple existing windows, minimized/maximized windows, mixed DPI, negative coordinates, smaller work areas and disconnected/reconnected display.

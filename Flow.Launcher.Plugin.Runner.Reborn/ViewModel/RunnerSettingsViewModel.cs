@@ -30,7 +30,8 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
     public void RefreshDisplays()
     {
-        _nativeDisplays = WindowPlacementService.Displays();
+        try { _nativeDisplays=WindowPlacementService.Displays(); }
+        catch (Exception ex) { _context?.API.LogWarn(nameof(RunnerSettingsViewModel),"Could not enumerate displays: "+ex.Message); }
         RebuildDisplayChoices();
     }
 
@@ -268,10 +269,10 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
         HasUnsavedChanges = false;
 
-        int unresolved = replacement.Count(c => !ExecutablePathResolver.CanResolve(c.Path,c.WorkingDirectory));
+        int unresolved = replacement.Count(c => ExecutablePathResolver.Resolve(c.Path,c.WorkingDirectory,allowRemote:false)==null);
         int missingIcons = replacement.Count(c => c.IconMode == CommandIconMode.Custom && CommandIconService.ResolveCustom(c.CustomIconPath) == null);
         _context!.API.ShowMsg("Your changes have been saved!",
-            unresolved + missingIcons == 0 ? "" : $"{unresolved} unavailable command paths and {missingIcons} unavailable icons were preserved.");
+            unresolved + missingIcons == 0 ? "" : $"{unresolved} command paths not verified locally and {missingIcons} unavailable icons were preserved.");
     }
 
     public void Delete(CommandViewModel cmdToDelete)
