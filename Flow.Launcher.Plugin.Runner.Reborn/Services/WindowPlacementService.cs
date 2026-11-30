@@ -27,7 +27,7 @@ internal static class WindowPlacementService
     private static readonly IntPtr InvalidHandle = new(-1);
 
     internal sealed record Target(string Device, IntPtr FlowWindow);
-    internal sealed record Window(IntPtr Handle, int Pid, long Started, string? Path);
+    internal sealed record Window(IntPtr Handle, int Pid, long Started, string? Path, string? ClassName = null);
     internal enum MatchEvidence { None, ExistingActivation, NewActivation, NewDescendant, NewRoot }
     internal sealed record LaunchSnapshot(Target Target, Dictionary<IntPtr, Window> Before, IntPtr Foreground, long CapturedAt = 0);
 
@@ -69,8 +69,9 @@ internal static class WindowPlacementService
 
     public static LaunchSnapshot BeforeLaunch(Target target)
     {
-        long captured = DateTime.UtcNow.Ticks;
-        return new(target, SnapshotWindows(includeHidden: true).ToDictionary(w => w.Handle), GetForegroundWindow(), captured);
+        var foreground = GetForegroundWindow();
+        var before = SnapshotWindows(includeHidden: true).ToDictionary(w => w.Handle);
+        return new(target, before, foreground, DateTime.UtcNow.Ticks);
     }
 
     public static async Task PlaceAsync(LaunchSnapshot snapshot, Process? launched, string executable,
@@ -85,14 +86,8 @@ internal static class WindowPlacementService
             { diagnostic("Window placement unavailable for this shell launch."); return; }
             var seenChildren = new Dictionary<int, long>();
             var timer = Stopwatch.StartNew();
-            Window? candidate = null;
-            IntPtr previous = IntPtr.Zero;
-            int previousPid = 0;
-            long previousStart = 0;
-            int stable = 0;
-            while (timer.Elapsed < TimeSpan.FromSeconds(8))
+            Window? Observe()
             {
-                await Task.Delay(200).ConfigureAwait(false);
                 var parents = ProcessParents();
                 if (root != 0 && rootStart != 0 && !PidWasReused(root, rootStart))
                 {
@@ -113,29 +108,30 @@ internal static class WindowPlacementService
                     }
                 }
                 var foreground = GetForegroundWindow();
-                var ranked = SnapshotWindows()
+                var ranked = SnapshotWindows().Where(w => !IsIntermediateConsole(w, executable))
                     .Select(w => (Window: w, Evidence: Evidence(w, snapshot, root, rootStart, seenChildren,
                         expected, foreground, moveExisting))).Where(m => m.Evidence != MatchEvidence.None).ToArray();
-                candidate = SelectBestCandidate(ranked, foreground);
-                if (candidate == null) { previous = IntPtr.Zero; stable = 0; continue; }
-                stable = candidate.Handle == previous && candidate.Pid == previousPid && candidate.Started == previousStart ? stable + 1 : 1;
-                previous = candidate.Handle;
-                previousPid = candidate.Pid;
-                previousStart = candidate.Started;
-                if (stable >= 2)
-                {
-                    if (!TryMove(candidate, snapshot.Target.Device))
-                        diagnostic("Could not move the target window (access denied, disconnected display or unsupported window).");
-                    else if (!await ConfirmMonitorAsync(candidate, snapshot.Target.Device).ConfigureAwait(false))
-                        diagnostic("Windows accepted the relocation request, but the application did not remain on the target display.");
-                    return;
-                }
+                return SelectBestCandidate(ranked, foreground);
+
+            }
+            var candidate = await PlacementPolling.WaitForStableWindowAsync(Observe,
+                () => Task.Delay(200), () => timer.Elapsed >= TimeSpan.FromSeconds(8), 40).ConfigureAwait(false);
+            if (candidate != null)
+            {
+                if (!TryMove(candidate, snapshot.Target.Device))
+                    diagnostic("Could not move the target window (access denied, disconnected display or unsupported window).");
+                else if (!await ConfirmMonitorAsync(candidate, snapshot.Target.Device).ConfigureAwait(false))
+                    diagnostic("Windows accepted the relocation request, but the application did not remain on the target display.");
+                return;
             }
             diagnostic("No safely identifiable target window appeared within eight seconds.");
         }
         catch (Exception ex) { diagnostic("Window placement failed: " + ex.Message); }
         finally { launched?.Dispose(); }
     }
+
+    internal static bool IsIntermediateConsole(Window window, string executable) =>
+        LaunchOptions.IsBatch(executable) && string.Equals(window.ClassName, "ConsoleWindowClass", StringComparison.Ordinal);
 
     internal static MatchEvidence Evidence(Window w, LaunchSnapshot snapshot, int root, long rootStart,
         IReadOnlyDictionary<int, long> children, string? expected, IntPtr foreground, bool moveExisting)
@@ -255,7 +251,12 @@ internal static class WindowPlacementService
             {
                 if (!identities.TryGetValue(pid, out var identity))
                     identities[pid] = identity = ProcessIdentity(pid);
-                if (pid != 0 && (identity.Started != 0 || includeHidden)) result.Add(new Window(hwnd, (int)pid, identity.Started, identity.Path));
+                if (pid != 0 && (identity.Started != 0 || includeHidden))
+                {
+                    var name = new StringBuilder(256);
+                    string? className = GetClassName(hwnd, name, name.Capacity) > 0 ? name.ToString() : null;
+                    result.Add(new Window(hwnd, (int)pid, identity.Started, identity.Path, className));
+                }
             }
             catch (ArgumentException) { }
             catch (InvalidOperationException) { }
@@ -432,6 +433,7 @@ internal static class WindowPlacementService
     private delegate bool EnumWindowProc(IntPtr hwnd, IntPtr data);
     private delegate bool EnumMonitorProc(IntPtr monitor, IntPtr hdc, IntPtr rect, IntPtr data);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, StringBuilder name, int maximum);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowProc proc, IntPtr data);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);

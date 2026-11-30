@@ -1,0 +1,58 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using Xunit;
+using Flow.Launcher.Plugin.Runner.Reborn.Services;
+
+namespace RunnerReborn.Tests;
+
+public class PlacementPollingTests
+{
+    private static WindowPlacementService.Window W(int handle,int pid=42,long start=123) => new(new IntPtr(handle),pid,start,@"C:\fixture.exe");
+
+    [Fact] public async Task WaitsForTwoConsecutiveObservations()
+    {
+        var w=W(10);
+        var sequence=new Queue<WindowPlacementService.Window?>(new WindowPlacementService.Window?[]{null,w,null,w,w});
+        var result=await PlacementPolling.WaitForStableWindowAsync(()=>sequence.Dequeue(),()=>Task.CompletedTask,()=>false,5);
+        Assert.Equal(w,result);
+        Assert.Empty(sequence);
+    }
+
+    [Fact] public async Task ReusedHandleDoesNotCountAsStable()
+    {
+        var old=W(10,42,123); var replacement=W(10,43,124);
+        var sequence=new Queue<WindowPlacementService.Window?>(new[]{old,replacement,replacement});
+        var result=await PlacementPolling.WaitForStableWindowAsync(()=>sequence.Dequeue(),()=>Task.CompletedTask,()=>false,3);
+        Assert.Equal(replacement,result);
+        Assert.Empty(sequence);
+    }
+
+    [Fact] public async Task BoundedObservationCountAndTimeout()
+    {
+        int calls=0;
+        var result=await PlacementPolling.WaitForStableWindowAsync(()=>{calls++;return null;},()=>Task.CompletedTask,()=>false,4);
+        Assert.Null(result);
+        Assert.Equal(4,calls);
+        bool timedOut=false;
+        result=await PlacementPolling.WaitForStableWindowAsync(()=>throw new InvalidOperationException(),()=>{timedOut=true;return Task.CompletedTask;},()=>timedOut,4);
+        Assert.Null(result);
+    }
+
+    [Fact] public async Task CancellationPreventsObservation()
+    {
+        using var cts=new CancellationTokenSource();
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>
+            PlacementPolling.WaitForStableWindowAsync(()=>throw new InvalidOperationException(),()=>Task.CompletedTask,()=>false,5,cts.Token));
+    }
+
+    [Fact] public void BatchConsoleIsNotTheTarget()
+    {
+        var console=W(5) with { ClassName="ConsoleWindowClass" };
+        Assert.True(WindowPlacementService.IsIntermediateConsole(console,@"C:\code.cmd"));
+        Assert.False(WindowPlacementService.IsIntermediateConsole(console,@"C:\Windows\System32\cmd.exe"));
+        Assert.False(WindowPlacementService.IsIntermediateConsole(W(5),@"C:\code.cmd"));
+    }
+}

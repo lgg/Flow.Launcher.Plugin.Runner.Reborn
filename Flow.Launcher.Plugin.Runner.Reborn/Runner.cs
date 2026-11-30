@@ -79,7 +79,7 @@ public class Runner : IPlugin, ISettingProvider
         {
             var target = WindowPlacementService.Capture(command);
             string? explorer = string.Equals(ExecutablePathResolver.Normalize(command.WorkingDirectory), "{explorer}", StringComparison.OrdinalIgnoreCase)
-                ? ExplorerPathsService.GetOpenExplorerPaths().FirstOrDefault() : null;
+                ? await ExplorerPathsService.GetForemostPathAsync() : null;
             return await Task.Run(() => RunCommand(command, GetProcessArguments(command, terms, explorer), target));
         }
         catch (FormatException ex)

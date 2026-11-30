@@ -3,12 +3,43 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Flow.Launcher.Plugin.Runner.Reborn;
 
 internal static class ExplorerPathsService
 {
-    public static List<string> GetOpenExplorerPaths()
+    private static readonly object DiscoveryLock = new();
+    private static Task<string?>? _discovery;
+
+    // Shell.Application is COM-based and may stall when Explorer is unresponsive.
+    // Use one background STA discovery at a time; a timeout never blocks the launcher UI.
+    public static async Task<string?> GetForemostPathAsync()
+    {
+        Task<string?> discovery;
+        lock (DiscoveryLock)
+        {
+            if (_discovery == null || _discovery.IsCompleted)
+            {
+                var completion = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var thread = new Thread(() =>
+                {
+                    try { completion.TrySetResult(GetOpenExplorerPaths().FirstOrDefault()); }
+                    catch (Exception) { completion.TrySetResult(null); }
+                }) { IsBackground = true, Name = "Runner Reborn Explorer discovery" };
+                thread.SetApartmentState(ApartmentState.STA);
+                _discovery = completion.Task;
+                try { thread.Start(); }
+                catch (Exception) { completion.TrySetResult(null); }
+            }
+            discovery = _discovery;
+        }
+        try { return await discovery.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); }
+        catch (TimeoutException) { return null; }
+    }
+
+    private static List<string> GetOpenExplorerPaths()
     {
         object? shell = null, collection = null;
         var paths = new Dictionary<IntPtr, string>();
