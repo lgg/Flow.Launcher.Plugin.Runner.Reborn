@@ -20,11 +20,8 @@
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
-    <OutputPath>..\Output\Release\Flow.Launcher.Plugin.Runner.Reborn</OutputPath>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
-    <OutputPath>..\Output\Debug\Flow.Launcher.Plugin.Runner.Reborn</OutputPath>
+  <PropertyGroup>
+    <OutputPath>..\Output\$(Configuration)\Flow.Launcher.Plugin.Runner.Reborn</OutputPath>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Flow.Launcher.Plugin" Version="5.3.2" PrivateAssets="all" ExcludeAssets="runtime" />

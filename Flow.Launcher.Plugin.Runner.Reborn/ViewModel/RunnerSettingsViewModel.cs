@@ -8,6 +8,7 @@ using System.Linq;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using System.Windows.Data;
 using Flow.Launcher.Plugin;
 using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
@@ -17,6 +18,8 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 {
     private readonly PluginInitContext? _context;
     private ObservableCollection<CommandViewModel>? _commands;
+    private ListCollectionView? _filtered;
+    private CommandViewModel? _editedFilteredCommand;
     private readonly HashSet<CommandViewModel> _subscribed=new();
     private bool _hasUnsavedChanges;
     private string _searchText = string.Empty;
@@ -68,6 +71,8 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
                 _subscribed.Clear();
             }
             _commands = value;
+            _editedFilteredCommand=null;
+            _filtered=value==null ? null : new ListCollectionView(value) {Filter=MatchesFilter};
             if (_commands != null)
             {
                 _commands.CollectionChanged += Commands_CollectionChanged;
@@ -78,21 +83,15 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         }
     }
 
-    public ObservableCollection<CommandViewModel> FilteredCommands
+    public ICollectionView? FilteredCommands => _filtered;
+
+    private bool MatchesFilter(object item)
     {
-        get
-        {
-            if (Commands == null || string.IsNullOrWhiteSpace(SearchText))
-                return Commands ?? new ObservableCollection<CommandViewModel>();
-
-            var filtered = Commands.Where(c =>
-                c.Description.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
-                c.Shortcut.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
-                c.Path.Contains(SearchText, StringComparison.OrdinalIgnoreCase)
-            ).ToList();
-
-            return new ObservableCollection<CommandViewModel>(filtered);
-        }
+        if (item is not CommandViewModel command) return false;
+        if (ReferenceEquals(command,_editedFilteredCommand) || string.IsNullOrWhiteSpace(SearchText)) return true;
+        return command.Description.Contains(SearchText,StringComparison.OrdinalIgnoreCase) ||
+            command.Shortcut.Contains(SearchText,StringComparison.OrdinalIgnoreCase) ||
+            command.Path.Contains(SearchText,StringComparison.OrdinalIgnoreCase);
     }
 
     public string SearchText
@@ -102,8 +101,9 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         {
             if (_searchText == value) return;
             _searchText = value ?? "";
+            _editedFilteredCommand=null;
             OnPropertyChanged();
-            OnPropertyChanged(nameof(FilteredCommands));
+            _filtered?.Refresh();
         }
     }
 
@@ -169,7 +169,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     {
         ReconcileSubscriptions();
         RefreshDirtyState();
-        OnPropertyChanged(nameof(FilteredCommands));
+        if (_editedFilteredCommand!=null && Commands?.Contains(_editedFilteredCommand)!=true) _editedFilteredCommand=null;
         if (e.Action!=NotifyCollectionChangedAction.Move) RebuildDisplayChoices();
     }
 
@@ -181,6 +181,14 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             nameof(CommandViewModel.CanMoveExisting) or nameof(CommandViewModel.CanPickMonitor) or nameof(CommandViewModel.CanPickIcon))
             return;
         RefreshDirtyState();
+        if (!string.IsNullOrWhiteSpace(SearchText) && e.PropertyName is
+            (nameof(CommandViewModel.Description) or nameof(CommandViewModel.Shortcut) or nameof(CommandViewModel.Path)))
+        {
+            // Keep the command being edited visible even if its text no longer
+            // matches the active filter. Clear this edit pin on a new search.
+            if (ReferenceEquals(sender,SelectedCommand)) _editedFilteredCommand=SelectedCommand;
+            _filtered?.Refresh();
+        }
     }
 
     private void RefreshDirtyState()
@@ -213,10 +221,13 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     public void SaveChanges()
     {
         if (Commands == null) return;
-        if (Commands.Any(c => string.IsNullOrWhiteSpace(c.Shortcut) ||
+        var invalid=Commands.FirstOrDefault(c => string.IsNullOrWhiteSpace(c.Shortcut) ||
             c.Shortcut.Any(char.IsWhiteSpace) || c.Shortcut.Contains('"') ||
-            string.IsNullOrWhiteSpace(ExecutablePathResolver.Normalize(c.Path))))
+            string.IsNullOrWhiteSpace(ExecutablePathResolver.Normalize(c.Path)));
+        if (invalid!=null)
         {
+            SearchText="";
+            SelectedCommand=invalid;
             _context!.API.ShowMsg("Invalid command", "Each command needs a single-word shortcut and a non-empty path or URL.");
             return;
         }
@@ -225,6 +236,8 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             try { CommandArguments.Format(cmd.ArgumentsFormat, Array.Empty<string>()); }
             catch (FormatException ex)
             {
+                SearchText="";
+                SelectedCommand=cmd;
                 _context!.API.ShowMsg("Invalid arguments for " + cmd.Shortcut, ex.Message);
                 return;
             }

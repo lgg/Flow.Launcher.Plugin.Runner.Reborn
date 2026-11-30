@@ -31,7 +31,11 @@ public class BatchExecutionTests
             try { await process.WaitForExitAsync(timeout.Token); }
             catch (OperationCanceledException)
             {
-                if (!process.HasExited) process.Kill(entireProcessTree:true);
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree:true);
+                    process.WaitForExit(5000);
+                }
                 throw;
             }
             Assert.Equal(0,process.ExitCode);

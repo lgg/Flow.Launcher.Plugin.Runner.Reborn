@@ -112,9 +112,9 @@ internal static class WindowPlacementService
             var timer = Stopwatch.StartNew();
             Window? Observe()
             {
-                var parents = ProcessParents();
-                if (root != 0 && rootStart != 0 && !PidWasReused(root, rootStart))
+                if (root != 0 && rootStart != 0 && !PidWasReused(root,rootStart))
                 {
+                    var parents=ProcessParents();
                     var knownParents = seenChildren.Where(known => !PidWasReused(known.Key, known.Value)).Select(known => known.Key).ToArray();
                     foreach (var child in parents.Keys)
                     {
@@ -474,7 +474,12 @@ internal static class WindowPlacementService
     }
 
     private static bool TryInfo(IntPtr handle, out MonitorInfo info)
-    { info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>(), Device = "" }; return handle != IntPtr.Zero && GetMonitorInfo(handle, ref info); }
+    {
+        info=new MonitorInfo {Size=Marshal.SizeOf<MonitorInfo>(),Device=""};
+        return handle!=IntPtr.Zero && GetMonitorInfo(handle,ref info) &&
+            info.Bounds.Right>info.Bounds.Left && info.Bounds.Bottom>info.Bounds.Top &&
+            info.Work.Right>info.Work.Left && info.Work.Bottom>info.Work.Top;
+    }
 
     [StructLayout(LayoutKind.Sequential)] private struct Point { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)] internal struct Rect { public int Left, Top, Right, Bottom; }

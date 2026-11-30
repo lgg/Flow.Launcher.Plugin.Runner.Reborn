@@ -1,4 +1,5 @@
 ﻿using System.Collections.ObjectModel;
+using System.Text.Json.Serialization;
 using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
 namespace Flow.Launcher.Plugin.Runner.Reborn
@@ -21,11 +22,13 @@ namespace Flow.Launcher.Plugin.Runner.Reborn
         public CommandIconMode IconMode { get; set; }
         public string CustomIconPath { get; set; } = "";
 
+        [JsonIgnore]
         public bool UnlimitedTerms
         {
           get { return CommandArguments.HasWildcard(ArgumentsFormat); }
         }
 
+        [JsonIgnore]
         public int TermsCount
         {
             get
