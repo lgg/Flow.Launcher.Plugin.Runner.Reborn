@@ -187,6 +187,10 @@ public class Runner : IPlugin, ISettingProvider
                 }
             }
             bool hiddenBatch = command.HideConsoleWindow && LaunchOptions.IsBatch(args.FileName);
+            string arguments = WindowPlacementService.PrepareArguments(args.FileName, args.Arguments, target);
+            // An explicit new Terminal window must never relocate an existing terminal window.
+            bool moveExisting = command.MoveExistingWindow &&
+                !(WindowPlacementService.IsTerminalAlias(args.FileName) && TerminalArguments.RequestsNewWindow(args.Arguments));
             if (command.RunAsAdministrator && (target != null || hiddenBatch) && !ExecutablePathResolver.IsUrl(args.FileName))
             {
                 // One explicit UAC prompt; the helper launches only the configured target.
@@ -195,19 +199,19 @@ public class Runner : IPlugin, ISettingProvider
                 if (File.Exists(helper))
                 {
                     var helperStart = LaunchOptions.BuildHelper(helper, target?.Device, args.FileName,
-                        args.Arguments, directory, command.MoveExistingWindow, command.HideConsoleWindow);
+                        arguments, directory, moveExisting, command.HideConsoleWindow);
                     Process.Start(helperStart)?.Dispose();
                     return true;
                 }
                 Context.API.LogWarn(nameof(Runner), "Elevated placement helper missing; using direct elevated launch.");
             }
-            var startInfo = LaunchOptions.Build(args.FileName, args.Arguments, directory,
+            var startInfo = LaunchOptions.Build(args.FileName, arguments, directory,
                 command.RunAsAdministrator, command.HideConsoleWindow);
             var snapshot = target == null ? null : WindowPlacementService.BeforeLaunch(target);
             var launched = Process.Start(startInfo);
             if (snapshot != null)
                 _ = WindowPlacementService.PlaceAsync(snapshot, launched, args.FileName,
-                    command.MoveExistingWindow, message => Context.API.LogWarn(nameof(Runner), message));
+                    moveExisting, message => Context.API.LogWarn(nameof(Runner), message));
             else launched?.Dispose();
         }
         catch (Win32Exception w32Ex)

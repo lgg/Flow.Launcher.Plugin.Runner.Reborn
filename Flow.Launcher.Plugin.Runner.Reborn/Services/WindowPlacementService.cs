@@ -86,6 +86,8 @@ internal static class WindowPlacementService
             var timer = Stopwatch.StartNew();
             Window? candidate = null;
             IntPtr previous = IntPtr.Zero;
+            int previousPid = 0;
+            long previousStart = 0;
             int stable = 0;
             while (timer.Elapsed < TimeSpan.FromSeconds(8))
             {
@@ -114,8 +116,10 @@ internal static class WindowPlacementService
                     expected, foreground, moveExisting)).ToArray();
                 candidate = SelectCandidate(eligible, foreground);
                 if (candidate == null) { previous = IntPtr.Zero; stable = 0; continue; }
-                stable = candidate.Handle == previous ? stable + 1 : 1;
+                stable = candidate.Handle == previous && candidate.Pid == previousPid && candidate.Started == previousStart ? stable + 1 : 1;
                 previous = candidate.Handle;
+                previousPid = candidate.Pid;
+                previousStart = candidate.Started;
                 if (stable >= 2)
                 {
                     if (!TryMove(candidate, snapshot.Target.Device))
@@ -141,7 +145,7 @@ internal static class WindowPlacementService
         bool exact = expected != null && MatchesExecutable(w.Path, expected);
         bool activated = w.Handle == foreground && foreground != snapshot.Foreground;
         if (isNew) return (sameProcess && (rootStart >= snapshot.CapturedAt || activated)) ||
-            (child && w.Started >= snapshot.CapturedAt) || (exact && activated);
+            (child && w.Started >= snapshot.CapturedAt && (expected == null || exact || activated)) || (exact && activated);
         return moveExisting && ((sameProcess && w.Handle == foreground) || (exact && activated));
     }
 
@@ -152,11 +156,7 @@ internal static class WindowPlacementService
     {
         if (ExecutablePathResolver.IsUrl(path)) return null;
         var name = Path.GetFileName(path);
-        if (name.Equals("wt.exe", StringComparison.OrdinalIgnoreCase))
-        {
-            var aliases = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps") + "\\";
-            if (path.StartsWith(aliases, StringComparison.OrdinalIgnoreCase)) return "terminal-package";
-        }
+        if (IsTerminalAlias(path)) return "terminal-package";
         if (name.Equals("taskmgr.exe", StringComparison.OrdinalIgnoreCase) && string.Equals(path, Path.Combine(Environment.SystemDirectory, "Taskmgr.exe"), StringComparison.OrdinalIgnoreCase)) return Path.Combine(Environment.SystemDirectory, "Taskmgr.exe");
         return Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase) ? path : null;
     }
@@ -267,10 +267,9 @@ internal static class WindowPlacementService
         {
             await Task.Delay(150).ConfigureAwait(false);
             GetWindowThreadProcessId(candidate.Handle, out var pid);
-            if (pid != candidate.Pid) return false;
-            var target = FindMonitor(device);
-            if (target == IntPtr.Zero) target = MonitorFromPoint(default, Primary);
-            if (MonitorFromWindow(candidate.Handle, Nearest) == target) return true;
+            if (pid != candidate.Pid || ProcessIdentity(pid).Started != candidate.Started) return false;
+            var target = ResolveMonitor(device);
+            if (target != IntPtr.Zero && MonitorFromWindow(candidate.Handle, Nearest) == target) return true;
         }
         return false;
     }
@@ -284,14 +283,14 @@ internal static class WindowPlacementService
             if (pid != candidate.Pid) return false;
             using var process = Process.GetProcessById(candidate.Pid);
             if (Started(process) != candidate.Started) return false;
-            IntPtr target = FindMonitor(device);
-            if (target == IntPtr.Zero) target = MonitorFromPoint(default, Primary);
+            IntPtr target = ResolveMonitor(device);
             IntPtr source = MonitorFromWindow(candidate.Handle, Nearest);
+            if (target == IntPtr.Zero || source == IntPtr.Zero) return false;
             if (target == source) return true;
             if (!TryInfo(source, out var a) || !TryInfo(target, out var b)) return false;
             var placement = new Placement { Length = Marshal.SizeOf<Placement>() };
             if (!GetWindowPlacement(candidate.Handle, ref placement)) return false;
-            bool normal = placement.ShowCmd == 1;
+            bool normal = !IsIconic(candidate.Handle) && !IsZoomed(candidate.Handle);
             Rect old;
             if (normal)
             {
@@ -336,6 +335,33 @@ internal static class WindowPlacementService
     }
 
     private static Point CursorPoint() { GetCursorPos(out var p); return p; }
+
+    private static IntPtr ResolveMonitor(string? device)
+    {
+        var monitor = FindMonitor(device);
+        return monitor != IntPtr.Zero ? monitor : MonitorFromPoint(default, Primary);
+    }
+
+    // For explicitly requested new Terminal windows, native placement is preferable to
+    // relocating a window after startup. Other arguments are kept byte-for-byte unchanged.
+    internal static string PrepareArguments(string executable, string arguments, Target? target)
+    {
+        if (target == null || !IsTerminalAlias(executable)) return arguments;
+        var previousContext = SetThreadDpiAwarenessContext(new IntPtr(-4));
+        try
+        {
+            if (!TryInfo(ResolveMonitor(target.Device), out var monitor)) return arguments;
+            return TerminalArguments.WithPosition(arguments, monitor.Work.Left + 16, monitor.Work.Top + 16);
+        }
+        finally { if (previousContext != IntPtr.Zero) SetThreadDpiAwarenessContext(previousContext); }
+    }
+
+    internal static bool IsTerminalAlias(string path)
+    {
+        if (ExecutablePathResolver.IsUrl(path)) return false;
+        var aliases = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps");
+        return string.Equals(path, Path.Combine(aliases, "wt.exe"), StringComparison.OrdinalIgnoreCase);
+    }
     private static IntPtr FindMonitor(string? device)
     {
         IntPtr found = IntPtr.Zero;
@@ -382,6 +408,8 @@ internal static class WindowPlacementService
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowProc proc, IntPtr data);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(IntPtr hwnd, int index);
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
