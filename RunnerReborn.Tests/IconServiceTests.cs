@@ -83,4 +83,47 @@ public class IconServiceTests
             finally { CommandIconService.ConfigureStorage(null); folder.Delete(true); }
         });
     }
+    [Fact] public void RelativeImportedIconUsesSourceProfileAndSurvivesItsRemoval()
+    {
+        Sta(()=>
+        {
+            var source=Directory.CreateTempSubdirectory("reborn source ");
+            var destination=Directory.CreateTempSubdirectory("reborn destination ");
+            try
+            {
+                CommandIconService.ConfigureStorage(destination.FullName);
+                Directory.CreateDirectory(Path.Combine(source.FullName,"Icons"));
+                var path=Path.Combine(source.FullName,"Icons","fixture.png");
+                var bitmap=BitmapSource.Create(1,1,96,96,PixelFormats.Bgra32,null,new byte[]{0,0,255,255},4);
+                var encoder=new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using (var stream=File.Create(path)) encoder.Save(stream);
+                var command=new Command{IconMode=CommandIconMode.Custom,CustomIconPath=@"Icons\fixture.png"};
+                Assert.True(CommandIconService.ImportRelativeIcon(command,Path.Combine(source.FullName,"Settings.json")));
+                Assert.False(Path.IsPathRooted(command.CustomIconPath));
+                File.Delete(path);
+                Assert.NotNull(CommandIconService.ResolveCustom(command.CustomIconPath));
+            }
+            finally { CommandIconService.ConfigureStorage(null); source.Delete(true); destination.Delete(true); }
+        });
+    }
+
+    [Fact] public void ImportedRelativeIconCannotTraverseOutsideProfile()
+    {
+        var settings=Path.Combine(Path.GetTempPath(),"reborn-source","Settings.json");
+        Assert.Null(CommandIconService.ImportedRelativeIconPath(settings,@"..\outside.png"));
+        Assert.Null(CommandIconService.ImportedRelativeIconPath(settings,@"C:\outside.png"));
+    }
+
+    [Fact] public void MissingImportedIconDoesNotBindToDestinationRelativeName()
+    {
+        var folder=Directory.CreateTempSubdirectory("reborn missing icon ");
+        try
+        {
+            var command=new Command{IconMode=CommandIconMode.Custom,CustomIconPath=@"Icons\missing.png"};
+            Assert.False(CommandIconService.ImportRelativeIcon(command,Path.Combine(folder.FullName,"Settings.json")));
+            Assert.Equal(Path.Combine(folder.FullName,"Icons","missing.png"),command.CustomIconPath,ignoreCase:true);
+        }
+        finally { folder.Delete(true); }
+    }
 }

@@ -303,17 +303,18 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
     public string? LegacySettingsFile => SettingsMigration.FindLegacyFile(_context?.CurrentPluginMetadata.PluginSettingsDirectoryPath);
 
-    public sealed record ImportSummary(int Imported,int Duplicates,int Invalid);
+    public sealed record ImportSummary(int Imported,int Duplicates,int Invalid,int UnavailableIcons);
 
     public ImportSummary ImportCommands(string path)
     {
-        if (Commands == null) return new(0,0,0);
+        if (Commands == null) return new(0,0,0,0);
         var imported = SettingsMigration.ReadForImport(path);
         var existing=new HashSet<Command>(Commands.Select(c=>c.GetCommand()),SettingsMigration.ImportComparer);
         var additions=new List<CommandViewModel>();
-        int duplicates=0;
+        int duplicates=0,unavailableIcons=0;
         foreach (var command in imported.Commands)
         {
+            if (!CommandIconService.ImportRelativeIcon(command,path)) unavailableIcons++;
             if (!existing.Add(command)) { duplicates++;continue; }
             additions.Add(new CommandViewModel(command));
         }
@@ -327,7 +328,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             RebuildDisplayChoices();
             RefreshDirtyState();
         }
-        return new(additions.Count,duplicates,imported.SkippedInvalid);
+        return new(additions.Count,duplicates,imported.SkippedInvalid,unavailableIcons);
     }
 
     public void DiscardChanges()

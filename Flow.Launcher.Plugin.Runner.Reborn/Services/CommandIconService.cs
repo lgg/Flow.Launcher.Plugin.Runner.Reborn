@@ -128,6 +128,48 @@ internal static class CommandIconService
         return Path.Combine("Icons",name);
     }
 
+    // A portable configuration refers to assets beside the imported JSON,
+    // not to assets in the currently running profile.
+    internal static string? ImportedRelativeIconPath(string settingsPath,string configured)
+    {
+        try
+        {
+            var relative=ExecutablePathResolver.Normalize(configured);
+            if (string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative) ||
+                ExecutablePathResolver.IsUrl(relative)) return null;
+            var directory=Path.GetDirectoryName(Path.GetFullPath(settingsPath))!;
+            var root=Path.TrimEndingDirectorySeparator(directory)+Path.DirectorySeparatorChar;
+            var full=Path.GetFullPath(relative,directory);
+            if (!full.StartsWith(root,StringComparison.OrdinalIgnoreCase) ||
+                ExecutablePathResolver.IsRemotePath(full)) return null;
+            return full;
+        }
+        catch (ArgumentException) { return null; }
+        catch (NotSupportedException) { return null; }
+        catch (IOException) { return null; }
+    }
+
+    internal static bool ImportRelativeIcon(Command command,string settingsPath)
+    {
+        if (command.IconMode!=CommandIconMode.Custom || string.IsNullOrWhiteSpace(command.CustomIconPath))
+            return true;
+        var normalized=ExecutablePathResolver.Normalize(command.CustomIconPath);
+        if (Path.IsPathFullyQualified(normalized)) return true;
+        var source=ImportedRelativeIconPath(settingsPath,normalized);
+        if (source==null) return false;
+        // Keep the source location if the file is absent/invalid, rather than
+        // accidentally resolving the same relative name in another profile.
+        command.CustomIconPath=source;
+        try
+        {
+            command.CustomIconPath=StoreIcon(source);
+            return true;
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+        catch (ArgumentException) { return false; }
+    }
+
     public static ImageSource? Preview(Command command)
     {
         var path = Resolve(command);
