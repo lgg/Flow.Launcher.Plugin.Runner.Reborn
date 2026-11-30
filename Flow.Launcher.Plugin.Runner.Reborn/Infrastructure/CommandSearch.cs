@@ -15,7 +15,10 @@ internal static class CommandSearch
     // order for equal-scoring results and keeps the original query arguments.
     public static IReadOnlyList<Match> Find(IEnumerable<Command> commands, string? search, Func<string,string,int> fuzzy)
     {
-        var available = commands.Where(c => c != null && IsValidShortcut(c.Shortcut)).ToArray();
+        // Keep invalid legacy entries editable in settings, but never let
+        // a structurally unlaunchable exact alias suppress usable results.
+        // This is the same non-I/O validation used before launching.
+        var available = commands.Where(c => c != null && Services.SettingsMigration.IsValidCommand(c)).ToArray();
         var parsed = CommandArguments.Parse(search);
         if (parsed.Length == 0)
             return available.Select(c => new Match(c,50,Array.Empty<string>(),false)).ToArray();

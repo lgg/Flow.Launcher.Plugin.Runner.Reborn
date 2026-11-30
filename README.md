@@ -51,7 +51,7 @@ Open Flow settings → Plugins → Plugin Runner Reborn. Add or select a command
 | g | https://google.com | | No | System default |
 | gh | https://github.com | | No | System default |
 
-With keyword `r`, type `r t`. With the global action keyword, type `t`. These are example settings, not commands added automatically. Existing aliases, including user-configured URLs or other apps, are preserved by migration.
+With keyword `r`, type `r t`. With the global action keyword, type `t`. These are example settings, not commands added automatically. Existing aliases, including user-configured URLs or other apps, are preserved by migration. Structurally invalid entries already present in host settings remain editable there but are excluded from search results. Unresolved or offline executable paths are still searchable, so users can launch them when they become available.
 
 ### Window Placement
 

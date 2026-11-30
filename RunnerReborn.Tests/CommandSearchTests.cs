@@ -8,7 +8,7 @@ namespace RunnerReborn.Tests;
 
 public class CommandSearchTests
 {
-    private static Command C(string alias,string template="") => new() { Shortcut=alias, ArgumentsFormat=template };
+    private static Command C(string alias,string template="") => new() { Shortcut=alias, Path="fixture.exe", ArgumentsFormat=template };
     private static int NoFuzzy(string a,string b) => throw new InvalidOperationException("Fuzzy should not be called");
 
     [Fact] public void CaseInsensitiveExactAndOriginalArguments()
@@ -59,5 +59,37 @@ public class CommandSearchTests
         Assert.False(CommandSearch.IsCurrent(Array.Empty<Command>(),original));
         Assert.False(CommandSearch.IsCurrent(new[]{new Command{Shortcut="t",Path="wt.exe",RunAsAdministrator=true}},original));
         Assert.False(CommandSearch.IsCurrent(new[]{new Command{Shortcut="t",Path="other.exe"}},original));
+    }
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("\"\"")]
+    [InlineData("bad\0path")]
+    public void InvalidLegacyTargetDoesNotSuppressFuzzyFallback(string path)
+    {
+        var invalid=new Command{Shortcut="t",Path=path};
+        var valid=C("terminal");
+        var match=Assert.Single(CommandSearch.Find(new[]{invalid,valid},"t hello",
+            (query,alias)=>alias=="terminal"?75:0));
+        Assert.Same(valid,match.Command);
+        Assert.Equal(new[]{"hello"},match.Terms);
+        Assert.False(match.Exact);
+    }
+
+    [Fact] public void InvalidLaunchFieldsAreExcludedButUnresolvedFilesRemainSearchable()
+    {
+        var invalid=new Command{Shortcut="t",Path="wt.exe",WorkingDirectory="bad\0directory"};
+        var invalidArgs=new Command{Shortcut="d",Path="taskmgr.exe",ArgumentsFormat="bad\0args"};
+        var offline=new Command{Shortcut="off",Path=@"\\server\share\tool.exe"};
+        var results=CommandSearch.Find(new[]{invalid,invalidArgs,offline},"",NoFuzzy);
+        Assert.Same(offline,Assert.Single(results).Command);
+        Assert.Equal(offline,Assert.Single(CommandSearch.Find(new[]{offline},"off",NoFuzzy)).Command);
+    }
+
+    [Fact] public void InvalidExactEntryDoesNotHideValidDuplicateAlias()
+    {
+        var invalid=new Command{Shortcut="t",Path=""};
+        var valid=C("T");
+        Assert.Same(valid,Assert.Single(CommandSearch.Find(new[]{invalid,valid},"t",NoFuzzy)).Command);
     }
 }
