@@ -90,7 +90,7 @@ public class Runner : IPlugin, ISettingProvider
     private static bool EnsureCurrent(Command command)
     {
         if (CommandSearch.IsCurrent(Volatile.Read(ref _activeCommands),command)) return true;
-        Context.API.ShowMsg("Command changed","This command was changed or removed. Search again to run its current configuration.");
+        ShowMessage(Context,"Command changed","This command was changed or removed. Search again to run its current configuration.");
         return false;
     }
 
@@ -100,7 +100,7 @@ public class Runner : IPlugin, ISettingProvider
         if (!EnsureCurrent(command)) return false;
         if (!SettingsMigration.IsValidCommand(command))
         {
-            Context.API.ShowMsg("Invalid command","Review the command path, shortcut and launch fields in settings.");
+            ShowMessage(Context,"Invalid command","Review the command path, shortcut and launch fields in settings.");
             return false;
         }
         using var ticket=PlacementCoordinator.Register();
@@ -108,20 +108,20 @@ public class Runner : IPlugin, ISettingProvider
         {
             WindowPlacementService.Target? target=null;
             try { target=CaptureTarget(command); }
-            catch (Exception ex) { Context.API.LogWarn(nameof(Runner),"Monitor capture failed; launching with system placement: "+ex.Message); }
+            catch (Exception ex) { Warn(Context,"Monitor capture failed; launching with system placement: "+ex.Message); }
             string? explorer = string.Equals(ExecutablePathResolver.Normalize(command.WorkingDirectory), "{explorer}", StringComparison.OrdinalIgnoreCase)
                 ? await ExplorerDirectory() : null;
             return await Task.Run(() => RunCommand(command, GetProcessArguments(command, terms, explorer), target,ticket));
         }
         catch (FormatException ex)
         {
-            Context.API.ShowMsg("Error: Invalid Arguments Format", ex.Message);
+            ShowMessage(Context,"Error: Invalid Arguments Format", ex.Message);
             return false;
         }
         catch (Exception ex)
         {
-            Context.API.LogException(nameof(Runner), "Could not prepare command", ex);
-            Context.API.ShowMsg("Error: Cannot Prepare Command", ex.Message);
+            LogFailure(Context, "Could not prepare command", ex);
+            ShowMessage(Context,"Error: Cannot Prepare Command", ex.Message);
             return false;
         }
     }
@@ -138,7 +138,7 @@ public class Runner : IPlugin, ISettingProvider
             // Validate that the file exists
             if (string.IsNullOrWhiteSpace(args.FileName))
             {
-                Context.API.ShowMsg("Error: Command Path Missing",
+                ShowMessage(Context,"Error: Command Path Missing",
                     $"The command '{command.Description}' does not have a valid path configured.\n\n" +
                     "Please edit the command in the settings and specify the executable path.");
                 return false;
@@ -146,11 +146,11 @@ public class Runner : IPlugin, ISettingProvider
 
             if (!args.IsResolved)
             {
-                Context.API.ShowMsg("Error: File Not Found",
+                ShowMessage(Context,"Error: File Not Found",
                     $"The file does not exist:\n{args.FileName}\n\n" +
                     $"Command: {command.Description}\n" +
                     $"Please verify the path in the plugin settings.");
-                Context.API.LogWarn(nameof(Runner), $"File not found: {args.FileName}");
+                Warn(Context, $"File not found: {args.FileName}");
                 return false;
             }
 
@@ -158,10 +158,10 @@ public class Runner : IPlugin, ISettingProvider
                 Directory.Exists,out bool directoryUnavailable);
             if (directoryUnavailable)
             {
-                Context.API.ShowMsg("Working Directory Unavailable",
+                ShowMessage(Context,"Working Directory Unavailable",
                     $"The working directory is unavailable or unsupported by the command:\n{args.WorkingDirectory}\n\n"+
                     (directory!=null ? $"Using: {directory}" : "Windows will use its default working directory."));
-                Context.API.LogWarn(nameof(Runner),$"Working directory unavailable or unsupported: {args.WorkingDirectory}");
+                Warn(Context,$"Working directory unavailable or unsupported: {args.WorkingDirectory}");
             }
             var placementKey=WindowPlacementService.PlacementKey(args.FileName);
             bool batch=LaunchOptions.IsBatch(args.FileName);
@@ -208,11 +208,11 @@ public class Runner : IPlugin, ISettingProvider
                 }
                 if (args.BatchValues is {Count:>0})
                 {
-                    Context.API.ShowMsg("Cannot launch elevated batch command","The placement helper is missing. Reinstall Reborn to safely pass batch arguments.");
+                    ShowMessage(Context,"Cannot launch elevated batch command","The placement helper is missing. Reinstall Reborn to safely pass batch arguments.");
                     return false;
                 }
-                Context.API.LogWarn(nameof(Runner), "Elevated placement helper missing; using direct elevated launch.");
-                Context.API.ShowMsg("Plugin Runner Reborn", "Elevated helper missing. The application will launch normally; placement or hidden-console behavior may be unavailable.");
+                Warn(Context, "Elevated placement helper missing; using direct elevated launch.");
+                ShowMessage(Context,"Plugin Runner Reborn", "Elevated helper missing. The application will launch normally; placement or hidden-console behavior may be unavailable.");
                 // The fallback is a direct elevated launch, not an elevated placement worker.
                 target=null;
             }
@@ -224,14 +224,14 @@ public class Runner : IPlugin, ISettingProvider
                 try { snapshot=CaptureSnapshot(target); }
                 catch (Exception ex)
                 {
-                    Context.API.LogWarn(nameof(Runner),"Window snapshot unavailable; launching without relocation: "+ex.Message);
+                    Warn(Context,"Window snapshot unavailable; launching without relocation: "+ex.Message);
                     placementLease?.Dispose();
                     placementLease=null;
                 }
             }
             if (placementLease?.Token.IsCancellationRequested==false)
                 WindowPlacementService.ApplyNativePositionHint(startInfo,snapshot,
-                    message=>Context.API.LogWarn(nameof(Runner),message));
+                    message=>Warn(Context,message));
             if (placementLease?.Token.IsCancellationRequested==true)
             {
                 // A later invocation may supersede this one during snapshot
@@ -254,11 +254,11 @@ public class Runner : IPlugin, ISettingProvider
                     var relocation=RelocateWindow(snapshot, launched, args.FileName,
                         moveExisting, message =>
                         {
-                            context.API.LogWarn(nameof(Runner),message);
+                            Warn(context,message);
                             if (!command.RunAsAdministrator &&
                                 !ExecutablePathResolver.IsUrl(args.FileName) &&
                                 Path.GetFileName(args.FileName).Equals("taskmgr.exe",StringComparison.OrdinalIgnoreCase))
-                                context.API.ShowMsg("Task Manager placement", "If Task Manager is already running, enable Move existing window. If Windows self-elevated it, use an explicitly configured administrator command.");
+                                ShowMessage(context,"Task Manager placement", "If Task Manager is already running, enable Move existing window. If Windows self-elevated it, use an explicitly configured administrator command.");
                         },placementLease);
                     placementLease=null; // Returned task owns lease and process handle.
                     _ = ObserveRelocationAsync(relocation,context);
@@ -268,7 +268,7 @@ public class Runner : IPlugin, ISettingProvider
                     // A synchronous throw before returning a task leaves ownership
                     // with this caller; the outer finally releases the lease.
                     DisposeStartedProcess(launched,context);
-                    WarnAfterStart(context,"Window placement could not start: "+ex.Message);
+                    Warn(context,"Window placement could not start: "+ex.Message);
                 }
             }
             else DisposeStartedProcess(launched,Context);
@@ -282,7 +282,7 @@ public class Runner : IPlugin, ISettingProvider
             // File not found or other Win32 errors
             if (w32Ex.NativeErrorCode == 2) // ERROR_FILE_NOT_FOUND
             {
-                Context.API.ShowMsg("Error: Cannot Start Process",
+                ShowMessage(Context,"Error: Cannot Start Process",
                     $"Windows cannot find the specified file:\n{command.Path}\n\n" +
                     $"Error: {w32Ex.Message}\n\n" +
                     "If you're trying to run a shell command (like 'echo' or 'dir'), " +
@@ -292,31 +292,31 @@ public class Runner : IPlugin, ISettingProvider
             }
             else
             {
-                Context.API.ShowMsg("Error: Failed to Start Process",
+                ShowMessage(Context,"Error: Failed to Start Process",
                     $"An error occurred while trying to start:\n{command.Path}\n\n" +
                     $"Error Code: {w32Ex.NativeErrorCode}\n" +
                     $"Message: {w32Ex.Message}");
             }
             
-            Context.API.LogException(nameof(Runner), "Failed to start process", w32Ex);
+            LogFailure(Context, "Failed to start process", w32Ex);
             return false;
         }
         catch (FormatException ex)
         {
-            Context.API.ShowMsg("Error: Invalid Arguments Format",
+            ShowMessage(Context,"Error: Invalid Arguments Format",
                 $"The arguments format for command '{command.Description}' is invalid.\n\n" +
                 ex.Message+"\n\nPlease check the Arguments field in the plugin settings.\n\n" +
                 "Use {0}, {1}, {2}... for positional arguments or {*} for all arguments.");
-            Context.API.LogException(nameof(Runner), "Argument format was invalid", ex);
+            LogFailure(Context, "Argument format was invalid", ex);
             return false;
         }
         catch (Exception ex)
         {
-            Context.API.ShowMsg("Error: Unexpected Error",
+            ShowMessage(Context,"Error: Unexpected Error",
                 $"An unexpected error occurred while running:\n{command.Description}\n\n" +
                 $"Error: {ex.Message}\n\n" +
                 "Check the Flow Launcher logs for more details.");
-            Context.API.LogException(nameof(Runner), "Unexpected error running command", ex);
+            LogFailure(Context, "Unexpected error running command", ex);
             return false;
         }
 
@@ -325,16 +325,28 @@ public class Runner : IPlugin, ISettingProvider
         return true;
     }
 
-    private static void WarnAfterStart(PluginInitContext context,string message)
+    private static void Warn(PluginInitContext context,string message)
     {
         try { context.API.LogWarn(nameof(Runner),message); }
-        catch (Exception) { /* Logging must not turn a successful launch into a failure. */ }
+        catch (Exception) { /* Logging is best effort, never part of launch success. */ }
+    }
+
+    private static void ShowMessage(PluginInitContext context,string title,string message)
+    {
+        try { context.API.ShowMsg(title,message); }
+        catch (Exception) { /* A host notification failure must not change the launch outcome. */ }
+    }
+
+    private static void LogFailure(PluginInitContext context,string message,Exception exception)
+    {
+        try { context.API.LogException(nameof(Runner),message,exception); }
+        catch (Exception) { /* Preserve the original launch failure. */ }
     }
 
     private static void DisposeStartedProcess(Process? process,PluginInitContext context)
     {
         try { process?.Dispose(); }
-        catch (Exception ex) { WarnAfterStart(context,"Could not release launched process handle: "+ex.Message); }
+        catch (Exception ex) { Warn(context,"Could not release launched process handle: "+ex.Message); }
     }
 
     private static async Task ObserveRelocationAsync(Task relocation,PluginInitContext context)
@@ -344,7 +356,7 @@ public class Runner : IPlugin, ISettingProvider
         {
             // The returned worker owns cleanup. Observe unexpected task faults
             // without treating the already-started application as a failed launch.
-            WarnAfterStart(context,"Window placement worker failed: "+ex.Message);
+            Warn(context,"Window placement worker failed: "+ex.Message);
         }
     }
 

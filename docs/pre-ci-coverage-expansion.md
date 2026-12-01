@@ -255,3 +255,7 @@ Added 14 plugin integration cases across successful/unconfirmed host writes with
 ## Nested settings save guard (source only)
 
 Added 12 plugin integration cases for direct and command-based nested save calls, both confirmed and failed writes, with and without a concurrent draft edit. A pending host save now disables/rejects nested saves and releases its guard in finally. This prevents a second transaction overwriting the first snapshot or reporting false confirmation. Plugin floor 2008; helper floor 1214. No execution.
+
+## Host diagnostic failure matrix (source only)
+
+Added 55 plugin integration cases across monitor capture, snapshot, directory fallback, missing helper, relocation, missing target, process/Explorer error, stale result, malformed template and UAC cancellation, with independently failing host message/warning/exception-logging callbacks. Diagnostics now remain best effort on every launch outcome; successful launches are not aborted by a warning and genuine errors still return false. Plugin floor 2063; helper floor 1214. No execution.

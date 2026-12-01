@@ -781,4 +781,122 @@ public class RunnerIntegrationTests
         Assert.Empty(f.Host.Exceptions);
         Assert.Empty(f.Host.Messages);
     }
+
+    [Theory]
+    [InlineData("capture",0)]
+    [InlineData("capture",1)]
+    [InlineData("capture",2)]
+    [InlineData("capture",4)]
+    [InlineData("capture",7)]
+    [InlineData("snapshot",0)]
+    [InlineData("snapshot",1)]
+    [InlineData("snapshot",2)]
+    [InlineData("snapshot",4)]
+    [InlineData("snapshot",7)]
+    [InlineData("directory",0)]
+    [InlineData("directory",1)]
+    [InlineData("directory",2)]
+    [InlineData("directory",4)]
+    [InlineData("directory",7)]
+    [InlineData("missing-helper",0)]
+    [InlineData("missing-helper",1)]
+    [InlineData("missing-helper",2)]
+    [InlineData("missing-helper",4)]
+    [InlineData("missing-helper",7)]
+    [InlineData("relocation",0)]
+    [InlineData("relocation",1)]
+    [InlineData("relocation",2)]
+    [InlineData("relocation",4)]
+    [InlineData("relocation",7)]
+    [InlineData("missing-file",0)]
+    [InlineData("missing-file",1)]
+    [InlineData("missing-file",2)]
+    [InlineData("missing-file",4)]
+    [InlineData("missing-file",7)]
+    [InlineData("start-error",0)]
+    [InlineData("start-error",1)]
+    [InlineData("start-error",2)]
+    [InlineData("start-error",4)]
+    [InlineData("start-error",7)]
+    [InlineData("prepare-error",0)]
+    [InlineData("prepare-error",1)]
+    [InlineData("prepare-error",2)]
+    [InlineData("prepare-error",4)]
+    [InlineData("prepare-error",7)]
+    [InlineData("stale",0)]
+    [InlineData("stale",1)]
+    [InlineData("stale",2)]
+    [InlineData("stale",4)]
+    [InlineData("stale",7)]
+    [InlineData("invalid-template",0)]
+    [InlineData("invalid-template",1)]
+    [InlineData("invalid-template",2)]
+    [InlineData("invalid-template",4)]
+    [InlineData("invalid-template",7)]
+    [InlineData("uac-cancel",0)]
+    [InlineData("uac-cancel",1)]
+    [InlineData("uac-cancel",2)]
+    [InlineData("uac-cancel",4)]
+    [InlineData("uac-cancel",7)]
+    public async Task HostDiagnosticFailuresNeverReplaceActualLaunchOutcome(string mode,int flags)
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(mode=="missing-file"?System.IO.Path.Combine(f.Folder.FullName,"missing.exe"):
+            f.FileTarget(mode=="relocation"?"taskmgr.exe":"fixture.exe"));
+        if(mode=="directory")c.WorkingDirectory=System.IO.Path.Combine(f.Folder.FullName,"missing-directory");
+        if(mode=="missing-helper")c.RunAsAdministrator=true;
+        if(mode=="prepare-error")c.WorkingDirectory="{explorer}";
+        if(mode=="invalid-template")c.ArgumentsFormat="{0";
+        f.Publish(c);
+        var retained=ResultFor(f);
+        f.Host.FailMessages=(flags&1)!=0;
+        f.Host.FailWarnings=(flags&2)!=0;
+        f.Host.FailExceptionLogging=(flags&4)!=0;
+        if(mode=="stale")f.Publish();
+        if(mode=="capture")f.Runner.CaptureTarget=_=>throw new IOException("fixture capture");
+        if(mode is "snapshot" or "missing-helper" or "relocation")
+        {
+            f.Runner.CaptureTarget=_=>Target();
+            f.Runner.CaptureSnapshot=target=>mode=="snapshot"?throw new IOException("fixture snapshot"):Snapshot(target);
+            f.Runner.RelocateWindow=(_,p,_,_,report,lease)=>
+            {
+                try {report("fixture relocation");return Task.CompletedTask;}
+                finally {p?.Dispose();lease?.Dispose();}
+            };
+        }
+        if(mode=="prepare-error")f.Runner.ExplorerDirectory=()=>throw new IOException("fixture explorer");
+        if(mode=="start-error"||mode=="uac-cancel")
+            f.Runner.StartProcess=start=>{f.Starts.Add(start);throw new Win32Exception(mode=="uac-cancel"?1223:5);};
+
+        bool success=mode is "capture" or "snapshot" or "directory" or "missing-helper" or "relocation";
+        Assert.Equal(success,await retained.AsyncAction(null!));
+        Assert.Equal(success||mode is "start-error" or "uac-cancel"?1:0,f.Starts.Count);
+        if(mode=="uac-cancel")
+        {
+            Assert.Empty(f.Host.Messages);
+            Assert.Empty(f.Host.Warnings);
+            Assert.Empty(f.Host.Exceptions);
+        }
+        else if(mode is "capture" or "snapshot")
+        {
+            Assert.Single(f.Host.Warnings);
+            Assert.Empty(f.Host.Messages);
+        }
+        else
+        {
+            string expected=mode switch
+            {
+                "directory"=>"Working Directory Unavailable",
+                "missing-helper"=>"Plugin Runner Reborn",
+                "relocation"=>"Task Manager placement",
+                "missing-file"=>"Error: File Not Found",
+                "start-error"=>"Error: Failed to Start Process",
+                "prepare-error"=>"Error: Cannot Prepare Command",
+                "stale"=>"Command changed",
+                _=>"Error: Invalid Arguments Format"
+            };
+            Assert.Equal(expected,Assert.Single(f.Host.Messages).Title);
+        }
+        Assert.Equal(mode is "start-error" or "prepare-error"?1:0,f.Host.Exceptions.Count);
+    }
 }

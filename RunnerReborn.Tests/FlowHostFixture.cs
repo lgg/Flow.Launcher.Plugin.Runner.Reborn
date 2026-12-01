@@ -27,6 +27,9 @@ public class FakeFlowApi : DispatchProxy
     internal Action? BeforeSave {get;set;}
     internal Func<string,string>? TransformSavedPayload {get;set;}
     internal bool FailRequery {get;set;}
+    internal bool FailMessages {get;set;}
+    internal bool FailWarnings {get;set;}
+    internal bool FailExceptionLogging {get;set;}
     internal int SaveCalls {get;private set;}
     internal int RequeryCalls {get;private set;}
     internal int FuzzyCalls {get;private set;}
@@ -47,9 +50,18 @@ public class FakeFlowApi : DispatchProxy
                     File.WriteAllText(Path.Combine(DirectoryPath,"Settings.json"),TransformSavedPayload?.Invoke(payload) ?? payload);
                 }
                 return null;
-            case "ShowMsg": Messages.Add(((string)args![0]!,(string)args[1]!)); return null;
-            case "LogWarn": Warnings.Add((string)args![1]!); return null;
-            case "LogException": Exceptions.Add((Exception)args![2]!); return null;
+            case "ShowMsg":
+                Messages.Add(((string)args![0]!,(string)args[1]!));
+                if(FailMessages)throw new IOException("fixture message failed");
+                return null;
+            case "LogWarn":
+                Warnings.Add((string)args![1]!);
+                if(FailWarnings)throw new IOException("fixture warning failed");
+                return null;
+            case "LogException":
+                Exceptions.Add((Exception)args![2]!);
+                if(FailExceptionLogging)throw new IOException("fixture exception logging failed");
+                return null;
             case "ReQuery":
                 RequeryCalls++;
                 if (FailRequery) throw new InvalidOperationException("fixture requery failed");
