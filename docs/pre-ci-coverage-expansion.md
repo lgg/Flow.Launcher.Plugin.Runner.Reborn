@@ -54,3 +54,21 @@ Corrections: reject partial monitor enumeration when individual monitor informat
 New fixtures exercise the production algorithms with controlled native return values, including short-circuit conditions, buffer retries, process-handle cleanup, complete vs partial snapshots, fallback monitor selection, and DPI restoration. No coverage exclusions were added or changed. Shared helper source is still linked into its independent project. The floor is now 624.
 
 No new builds, test executions or coverage measurements. The original successful 334-case run remains the only verified baseline. Review the expanded suite and actual per-file coverage after explicit approval; do not infer 100% from the source-defined test count. The workflow remains manual-only, Windows 2025 hosted runner. No merge or release.
+
+## Third source-only pass
+
+The suite defines **740 cases in 32 test files**, independently recounted from all files (307 + 433). Added 116 cases since the previous 624-case pass, and 406 since the verified 334-case baseline.
+
+| Area | Added |
+|---|---:|
+| Bounded settings-file reads, import, persistence and helper JSON | 43 |
+| Icon cache expiry, bounds, profile and validation | 17 |
+| Native Windows argv comparison | 28 |
+| Real CMD argument preservation | 11 |
+| Batch template and length validation | 5 |
+| Placement polling, coordination and cancellation | 12 |
+| **Total** | **116** |
+
+Changes: extract bounded stream reading for deterministic short-read, truncation and growth fixtures; normalize malformed helper JSON exceptions to ArgumentException before probing the target; isolate automatic icon cache time and resolver dependencies for deterministic expiry and eviction tests; prevent local-only custom icon lookup from normalizing network-backed profile bases; catch security errors during local icon lookup; use the same file-URI normalization for imported relative references as the caller. The native argv and CMD fixtures exercise the actual Windows APIs and cmd wrapper when authorized. Placement fixtures cover cancellation during delay, observation and confirmation without timing races. Coverage filters remain unchanged.
+
+All additions remain source-defined and have not been built or executed. The discovery floor is 740. The actual coverage of the expanded suite is unknown until an explicitly authorized Windows run; the last measured 334-case baseline is unchanged. No automatic triggers, merge or release.
