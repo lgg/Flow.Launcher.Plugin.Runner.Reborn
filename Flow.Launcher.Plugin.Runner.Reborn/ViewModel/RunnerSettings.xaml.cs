@@ -97,7 +97,7 @@ public partial class RunnerSettings
         {
             var selected=choose();
             if (selected!=null && ReferenceEquals(command,_viewModel.SelectedCommand) &&
-                _viewModel.Commands?.Contains(command)==true)
+                _viewModel.ContainsDraft(command))
                 apply(command,selected);
         }
         catch (Exception ex) { NotifySafely(ex.Message,errorTitle); }
@@ -174,7 +174,7 @@ public partial class RunnerSettings
         {
             var item=FindAncestor<ListBoxItem>(source);
             var command=item?.DataContext as CommandViewModel;
-            if (command==null || _viewModel.Commands?.Contains(command)!=true) return;
+            if (command==null || !_viewModel.ContainsDraft(command)) return;
             _dragStartPoint=position();
             _dragCommand=command;
         }
@@ -196,7 +196,7 @@ public partial class RunnerSettings
         }
         if (!_dragStartPoint.HasValue || _dragCommand == null) return;
         // A refresh, removal or import may have replaced the item since mouse down.
-        if (_viewModel.Commands?.Contains(_dragCommand)!=true)
+        if (!_viewModel.ContainsDraft(_dragCommand))
         {
             _dragStartPoint=null;
             _dragCommand=null;
@@ -252,7 +252,7 @@ public partial class RunnerSettings
         {
             if (!hasFormat()) return false;
             dropped=read() as CommandViewModel;
-            if (dropped==null || _viewModel.Commands?.Contains(dropped)!=true) return false;
+            if (dropped==null || !_viewModel.ContainsDraft(dropped)) return false;
             var target=FindAncestor<ListBoxItem>(source);
             if (target==null) return false;
             targetData=resolveTarget(target);

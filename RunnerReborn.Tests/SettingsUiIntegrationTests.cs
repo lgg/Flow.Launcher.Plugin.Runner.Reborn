@@ -1212,6 +1212,10 @@ public class SettingsUiIntegrationTests
         {
             using var f=new FlowHostFixture(Cmd());
             var vm=new RunnerSettingsViewModel(null);
+            // Without a host context only the standard profile fallback
+            // is available; compare the real lookup rather than assuming
+            // this Windows user has no legacy Runner configuration.
+            Assert.Equal(SettingsMigration.FindLegacyFile(null),vm.LegacySettingsFile);
             vm.DisplayProvider=()=>throw new InvalidOperationException("display service unavailable");
             vm.LoadCommands();
             Assert.Single(vm.Displays);
@@ -1229,6 +1233,51 @@ public class SettingsUiIntegrationTests
             vm.DiscardChanges();
             Assert.False(vm.HasUnsavedChanges);
             Assert.Equal("",Assert.Single(vm.Commands!).Description);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DraftMembershipAndSubscriptionLifetimeRemainValidAcrossReloadOrImport(bool import)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            var command=Cmd("a");command.Description="match";
+            using var f=new FlowHostFixture(command);
+            var vm=new RunnerSettingsViewModel(f.Context);
+            var foreign=new CommandViewModel(Cmd("foreign"));
+            Assert.False(vm.ContainsDraft(foreign));
+            vm.LoadCommands();
+            var old=Assert.Single(vm.Commands!);
+            Assert.True(vm.ContainsDraft(old));
+            Assert.False(vm.ContainsDraft(foreign));
+            vm.SearchText="match";
+            vm.SelectedCommand=old;
+            old.Description="edited";
+            Assert.Same(old,Assert.Single(vm.FilteredCommands!.Cast<CommandViewModel>()));
+            var previousView=vm.FilteredCommands;
+            if(import)
+            {
+                string path=Path.Combine(f.Folder.FullName,"import.json");
+                File.WriteAllText(path,"""[{"Shortcut":"b","Description":"match second","Path":"https://example.org","IconMode":2}]""");
+                Assert.Equal(1,vm.ImportCommands(path).Imported);
+                Assert.True(vm.ContainsDraft(old));
+                Assert.Same(old,vm.SelectedCommand);
+                Assert.Equal(2,vm.FilteredCommands!.Cast<CommandViewModel>().Count());
+            }
+            else
+            {
+                vm.LoadCommands();
+                Assert.False(vm.ContainsDraft(old));
+                Assert.Null(vm.SelectedCommand);
+                Assert.False(vm.HasUnsavedChanges);
+                old.Description="detached mutation";
+                Assert.False(vm.HasUnsavedChanges);
+                Assert.Equal("match",Assert.Single(vm.FilteredCommands!.Cast<CommandViewModel>()).Description);
+            }
+            Assert.NotSame(previousView,vm.FilteredCommands);
+            Assert.Equal(0,f.Host.SaveCalls);
         });
     }
 }

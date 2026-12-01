@@ -83,34 +83,35 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
     public ICommand SaveCommand { get; }
 
-    public ObservableCollection<CommandViewModel>? Commands
+    public ObservableCollection<CommandViewModel>? Commands => _commands;
+
+    // The editor is initially unloaded. Once installed, the draft and its
+    // view are replaced together, never reset to null. Callers always create
+    // a new collection (load/discard/import); there is no same-instance setter.
+    private void ReplaceCommands(ObservableCollection<CommandViewModel> value)
     {
-        get => _commands;
-        private set
+        if (_commands != null)
         {
-            if (_commands == value) return;
-            if (_commands != null)
-            {
-                _commands.CollectionChanged -= Commands_CollectionChanged;
-                foreach (var cmd in _subscribed) cmd.PropertyChanged -= Command_PropertyChanged;
-                _subscribed.Clear();
-            }
-            _commands = value;
-            // Import replaces the collection but retains the existing command
-            // instances. Keep a pinned edit visible until the search changes.
-            if (_editedFilteredCommand!=null && value?.Contains(_editedFilteredCommand)!=true)
-                _editedFilteredCommand=null;
-            _filtered=value==null ? null : new ListCollectionView(value) {Filter=MatchesFilter};
-            if (_commands != null)
-            {
-                _commands.CollectionChanged += Commands_CollectionChanged;
-                ReconcileSubscriptions();
-            }
-            ClearDetachedSelection();
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(FilteredCommands));
+            _commands.CollectionChanged -= Commands_CollectionChanged;
+            foreach (var cmd in _subscribed) cmd.PropertyChanged -= Command_PropertyChanged;
+            _subscribed.Clear();
         }
+        _commands = value;
+        // Import retains existing command instances. Keep a pinned edit
+        // visible unless the replacement actually removes that command.
+        if (_editedFilteredCommand!=null && !value.Contains(_editedFilteredCommand))
+            _editedFilteredCommand=null;
+        _filtered=new ListCollectionView(value) {Filter=MatchesFilter};
+        value.CollectionChanged += Commands_CollectionChanged;
+        ReconcileSubscriptions(value);
+        ClearDetachedSelection(value);
+        OnPropertyChanged(nameof(Commands));
+        OnPropertyChanged(nameof(FilteredCommands));
     }
+
+    // One membership boundary also handles callbacks arriving before Load.
+    internal bool ContainsDraft(CommandViewModel command) =>
+        _commands?.Contains(command)==true;
 
     public ICollectionView? FilteredCommands => _filtered;
 
@@ -145,7 +146,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         set
         {
             // A delayed WPF notification must never restore a detached draft.
-            if (value!=null && Commands?.Contains(value)!=true) return;
+            if (value!=null && !ContainsDraft(value)) return;
             if (_selectedCommand == value) return;
             _selectedCommand = value;
             OnPropertyChanged();
@@ -153,9 +154,9 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         }
     }
 
-    private void ClearDetachedSelection()
+    private void ClearDetachedSelection(ObservableCollection<CommandViewModel> current)
     {
-        if (SelectedCommand!=null && Commands?.Contains(SelectedCommand)!=true)
+        if (SelectedCommand!=null && !current.Contains(SelectedCommand))
             SelectedCommand=null;
     }
 
@@ -186,17 +187,17 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         // only after it has either been confirmed or restored, including
         // when an editor requests Discard while a save is in progress.
         if (_saving) { _reloadAfterSave=true; return; }
-        Commands = new ObservableCollection<CommandViewModel>(
-            Runner.Settings.Commands.Where(c => c != null).Select(c => new CommandViewModel(c)));
+        ReplaceCommands(new ObservableCollection<CommandViewModel>(
+            Runner.Settings.Commands.Where(c => c != null).Select(c => new CommandViewModel(c))));
 
         SelectedCommand = null;
         RefreshDisplays();
         HasUnsavedChanges = false;
     }
 
-    private void ReconcileSubscriptions()
+    private void ReconcileSubscriptions(ObservableCollection<CommandViewModel> commands)
     {
-        var current=new HashSet<CommandViewModel>((IEnumerable<CommandViewModel>?)Commands ?? Enumerable.Empty<CommandViewModel>());
+        var current=new HashSet<CommandViewModel>(commands);
         foreach (var removed in _subscribed.Except(current).ToArray())
         {
             removed.PropertyChanged-=Command_PropertyChanged;
@@ -211,10 +212,12 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
     private void Commands_CollectionChanged(object? sender,NotifyCollectionChangedEventArgs e)
     {
-        ReconcileSubscriptions();
-        ClearDetachedSelection();
+        // A collection-change callback is attached only after installation.
+        // Even a reentrant replacement leaves a current non-null draft.
+        ReconcileSubscriptions(_commands!);
+        ClearDetachedSelection(_commands!);
         RefreshDirtyState();
-        if (_editedFilteredCommand!=null && Commands?.Contains(_editedFilteredCommand)!=true) _editedFilteredCommand=null;
+        if (_editedFilteredCommand!=null && !_commands!.Contains(_editedFilteredCommand)) _editedFilteredCommand=null;
         if (e.Action!=NotifyCollectionChangedAction.Move) RebuildDisplayChoices();
     }
 
@@ -233,18 +236,21 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             // Keep the command being edited visible even if its text no longer
             // matches the active filter. Clear this edit pin on a new search.
             if (ReferenceEquals(sender,SelectedCommand)) _editedFilteredCommand=SelectedCommand;
-            _filtered?.Refresh();
+            // Command notifications are subscribed only after the view is
+            // installed; pre-load SearchText still has its own null guard.
+            _filtered!.Refresh();
         }
     }
 
+    // Only installed-draft callbacks, import and save invoke this method.
     private void RefreshDirtyState()
     {
-        if (Commands == null) { HasUnsavedChanges = false; return; }
         // Flow's storage API reads the temporary pending collection during
         // a write. Dirty state must still compare against confirmed values.
         var saved = _confirmedBeforeSave ?? Runner.Settings.Commands;
-        HasUnsavedChanges = Commands.Count != saved.Count ||
-            !Commands.Select(c => c.GetCommand()).Zip(saved, SettingsMigration.SameCommand).All(equal => equal);
+        var current=_commands!;
+        HasUnsavedChanges = current.Count != saved.Count ||
+            !current.Select(c => c.GetCommand()).Zip(saved, SettingsMigration.SameCommand).All(equal => equal);
     }
 
     private bool CanExecuteSave()
@@ -271,9 +277,10 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     {
         // Host callbacks and WPF notifications can reenter this command.
         // Never start a nested write while the first transaction is pending.
-        if (_saving || Commands==null) return;
+        var commands=Commands;
+        if (_saving || commands==null) return;
         _saving=true;
-        try { SaveChangesCore(); }
+        try { SaveChangesCore(commands); }
         finally
         {
             _confirmedBeforeSave=null;
@@ -287,10 +294,9 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         }
     }
 
-    private void SaveChangesCore()
+    private void SaveChangesCore(ObservableCollection<CommandViewModel> commands)
     {
-        if (Commands == null) return;
-        var invalid=Commands.FirstOrDefault(c => !SettingsMigration.IsValidCommand(c.GetCommand()) ||
+        var invalid=commands.FirstOrDefault(c => !SettingsMigration.IsValidCommand(c.GetCommand()) ||
             !Enum.IsDefined(c.WindowPlacement) || !Enum.IsDefined(c.IconMode));
         if (invalid!=null)
         {
@@ -299,7 +305,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             ShowMessage("Invalid command", "Each command needs a single-word shortcut, a non-empty path or URL, and valid launch fields and modes (no embedded NUL characters).");
             return;
         }
-        foreach (var cmd in Commands)
+        foreach (var cmd in commands)
         {
             try
             {
@@ -315,7 +321,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             // Missing files are preserved for portable/offline configurations; execution and icons fall back safely.
         }
         var prior = Runner.Settings.Commands;
-        var drafts=Commands.ToArray();
+        var drafts=commands.ToArray();
         var replacement = new ObservableCollection<Command>(drafts.Select(c => c.GetCommand()));
         try
         {
@@ -353,9 +359,8 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         _confirmedBeforeSave=null;
         // A reentrant host callback may have edited/reordered/replaced the
         // draft collection. Only the exact saved values become the baseline.
-        if (Commands != null)
-            for (int i=0;i<drafts.Length;i++)
-                if (Commands.Contains(drafts[i])) drafts[i].AcceptChanges(replacement[i]);
+        for (int i=0;i<drafts.Length;i++)
+            if (_commands!.Contains(drafts[i])) drafts[i].AcceptChanges(replacement[i]);
 
         RefreshDirtyState();
         try { _context!.API.ReQuery(); }
@@ -418,8 +423,8 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             // One collection replacement rather than quadratic dirty-state and WPF
             // refresh work on every item of a potentially large import.
             var selection=SelectedCommand;
-            Commands=new ObservableCollection<CommandViewModel>(Commands.Concat(additions));
-            SelectedCommand=selection!=null && _filtered?.Contains(selection)==true ? selection : null;
+            ReplaceCommands(new ObservableCollection<CommandViewModel>(Commands.Concat(additions)));
+            SelectedCommand=selection!=null && _filtered!.Contains(selection) ? selection : null;
             RebuildDisplayChoices();
             RefreshDirtyState();
         }
