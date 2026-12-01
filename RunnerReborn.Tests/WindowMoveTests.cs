@@ -378,4 +378,92 @@ public class WindowMoveTests
         Assert.Equal(0,writes);
         Assert.Equal(new[]{new IntPtr(-4),PriorDpi},dpi);
     }
+
+    [Theory]
+    [InlineData("alternating",false,5)]
+    [InlineData("reconnect",true,3)]
+    [InlineData("missing",true,4)]
+    [InlineData("wrong-monitor",true,4)]
+    [InlineData("last-observation",false,5)]
+    public async Task ConfirmationRequiresConsecutiveMatchesOnTheSameResolvedMonitor(string mode,bool expected,int observations)
+    {
+        var other=new IntPtr(13);
+        IntPtr[] targets=mode switch
+        {
+            "alternating"=>new[]{TargetMonitor,other,TargetMonitor,other,TargetMonitor},
+            "reconnect"=>new[]{TargetMonitor,other,other},
+            "missing"=>new[]{TargetMonitor,IntPtr.Zero,other,other},
+            "wrong-monitor"=>new[]{TargetMonitor,TargetMonitor,other,other},
+            _=>new[]{IntPtr.Zero,IntPtr.Zero,IntPtr.Zero,TargetMonitor,other}
+        };
+        int reads=0;
+        var f=new NativeFixture
+        {
+            ResolveSequence=()=>targets[reads++],
+            MonitorSequence=()=>mode=="wrong-monitor"&&reads==2?Source:targets[reads-1]
+        };
+        Assert.Equal(expected,await ConfirmMonitorCoreAsync(Candidate,"target",CancellationToken.None,f.Ops()));
+        Assert.Equal(observations,reads);
+        Assert.Equal(observations,f.DelayCalls);
+        Assert.Equal(observations*2,f.DpiCalls.Count);
+    }
+
+    [Theory]
+    [InlineData("target-changed",1)]
+    [InlineData("target-changed",2)]
+    [InlineData("target-changed",3)]
+    [InlineData("target-missing",1)]
+    [InlineData("target-missing",2)]
+    [InlineData("target-missing",3)]
+    [InlineData("source-changed",1)]
+    [InlineData("source-changed",2)]
+    [InlineData("source-changed",3)]
+    [InlineData("source-missing",1)]
+    [InlineData("source-missing",2)]
+    [InlineData("source-missing",3)]
+    [InlineData("minimized-changed",1)]
+    [InlineData("minimized-changed",2)]
+    [InlineData("minimized-changed",3)]
+    [InlineData("maximized-changed",1)]
+    [InlineData("maximized-changed",2)]
+    [InlineData("maximized-changed",3)]
+    public void InterveningMonitorOrWindowStateChangePreventsStaleNativeWrite(string mode,int initialState)
+    {
+        int targets=0,sources=0,minimized=0,maximized=0,writes=0,identities=0;
+        var dpi=new List<IntPtr>();
+        bool Minimized()=>++minimized==1 || mode!="minimized-changed" ? initialState==2 : initialState!=2;
+        bool Maximized()=>++maximized==1 || mode!="maximized-changed" ? initialState==3 : initialState!=3;
+        var ops=new MoveOperations
+        {
+            SetDpi=value=>{dpi.Add(value);return PriorDpi;},
+            StillSame=_=>{identities++;return true;},
+            Resolve=_=>++targets==1?TargetMonitor:mode=="target-changed"?new IntPtr(13):
+                mode=="target-missing"?IntPtr.Zero:TargetMonitor,
+            MonitorForWindow=(_,_)=>++sources==1?Source:mode=="source-changed"?new IntPtr(14):
+                mode=="source-missing"?IntPtr.Zero:Source,
+            MonitorInfo=(IntPtr h,out MonitorInfo info)=>
+            {
+                info=h==Source
+                    ?new MonitorInfo{Bounds=R(0,0,100,100),Work=R(0,0,100,100)}
+                    :new MonitorInfo{Bounds=R(100,0,200,100),Work=R(100,0,200,100)};
+                return true;
+            },
+            GetPlacement=(IntPtr h,ref WindowPlacementService.Placement placement)=>
+            {
+                placement.ShowCmd=initialState;
+                placement.Normal=R(10,10,50,50);
+                return true;
+            },
+            Minimized=_=>Minimized(),
+            Maximized=_=>Maximized(),
+            GetRect=(IntPtr h,out Rect rect)=>{rect=R(10,10,50,50);return true;},
+            SetPosition=(_,_,_,_,_,_,_)=>{writes++;return true;},
+            SetPlacement=(IntPtr h,ref WindowPlacementService.Placement placement)=>{writes++;return true;}
+        };
+        Assert.False(TryMoveCore(Candidate,"target",ops));
+        Assert.Equal(0,writes);
+        Assert.Equal(1,identities);
+        Assert.Equal(2,targets);
+        Assert.Equal(new[]{new IntPtr(-4),PriorDpi},dpi);
+    }
 }

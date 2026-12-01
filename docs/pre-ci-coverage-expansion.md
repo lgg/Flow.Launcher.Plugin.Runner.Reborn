@@ -287,3 +287,7 @@ Added 21 plugin integration cases for delayed selections after deletion/replacem
 ## Explorer collection metadata and repeated invalid window observations (source only)
 
 Added 13 plugin-only Explorer cases and 16 shared identity polling cases. Invalid or implausibly large automation collection counts are rejected before indexing; expected metadata exceptions retain the existing safe fallback and release both outer COM objects. Native Z-order ranking ignores duplicate and zero handles. Identity validation is shared between candidate evidence, final native revalidation and the stability poll; repeated malformed observations cannot establish stability. The 10,000-entry sanity bound avoids monopolizing the one discovery worker on corrupted metadata. Floors: 2287 plugin, 1311 helper. No execution.
+
+## Monitor topology and window-state changes during native placement (source only)
+
+Added 23 shared cases for alternating, disconnected, reconnected and mismatching monitor handles during confirmation, and changed target/source or minimized/maximized state while preparing geometry. Confirmation now requires consecutive matches on the same resolved native monitor; stale geometry is rejected before native writes. The existing final window identity check remains immediately before writes. Floors: 2310 plugin and 1334 helper. No execution.

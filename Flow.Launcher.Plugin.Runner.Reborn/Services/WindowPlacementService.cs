@@ -606,6 +606,7 @@ internal static class WindowPlacementService
     internal static async Task<bool> ConfirmMonitorCoreAsync(Window candidate,string device,CancellationToken cancellation,MoveOperations ops)
     {
         int consecutive=0;
+        IntPtr previousTarget=IntPtr.Zero;
         for (int i=0;i<5;i++)
         {
             cancellation.ThrowIfCancellationRequested();
@@ -618,7 +619,11 @@ internal static class WindowPlacementService
             {
                 var target=ops.Resolve(device);
                 bool onTarget=target!=IntPtr.Zero && ops.MonitorForWindow(candidate.Handle,Nearest)==target;
-                consecutive=onTarget ? consecutive+1 : 0;
+                // A monitor reconnect or fallback can change the resolved
+                // handle. Observations from different displays are not proof
+                // of stable placement on the same display.
+                consecutive=onTarget ? (target==previousTarget ? consecutive+1 : 1) : 0;
+                previousTarget=onTarget ? target : IntPtr.Zero;
             }
             finally { if (previous!=IntPtr.Zero) ops.SetDpi(previous); }
             cancellation.ThrowIfCancellationRequested();
@@ -666,7 +671,9 @@ internal static class WindowPlacementService
             if (!ops.MonitorInfo(source, out var a) || !ops.MonitorInfo(target, out var b)) return false;
             var placement = new Placement { Length = Marshal.SizeOf<Placement>() };
             if (!ops.GetPlacement(candidate.Handle, ref placement)) return false;
-            bool normal = !ops.Minimized(candidate.Handle) && !ops.Maximized(candidate.Handle);
+            bool minimized=ops.Minimized(candidate.Handle);
+            bool maximized=ops.Maximized(candidate.Handle);
+            bool normal=!minimized && !maximized;
             Rect old;
             if (normal)
             {
@@ -685,8 +692,13 @@ internal static class WindowPlacementService
             if (bounds == null) return false;
             var fit = bounds.Value;
             int x = fit.Left, y = fit.Top, width = fit.Right - fit.Left, height = fit.Bottom - fit.Top;
-            // Geometry collection can take time while the target closes or
-            // Windows recycles its handle. Revalidate immediately before writing.
+            // Geometry is tied to both monitor handles and window state.
+            // Avoid applying stale coordinates after display reconnects or
+            // an intervening user move/minimize/maximize.
+            if (ops.Resolve(device)!=target || ops.MonitorForWindow(candidate.Handle,Nearest)!=source ||
+                ops.Minimized(candidate.Handle)!=minimized || ops.Maximized(candidate.Handle)!=maximized)
+                return false;
+            // Windows may recycle the HWND during those queries.
             if (!ops.StillSame(candidate)) return false;
             if (normal) return ops.SetPosition(candidate.Handle, IntPtr.Zero, x, y, width, height, NoActivate | NoZOrder | AsyncWindowPos);
             long tx=(long)b.Work.Left-b.Bounds.Left,ty=(long)b.Work.Top-b.Bounds.Top;
