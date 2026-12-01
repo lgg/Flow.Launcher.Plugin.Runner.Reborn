@@ -15,7 +15,8 @@ namespace Flow.Launcher.Plugin.Runner.Reborn.Infrastructure
         }
 
         public RelayCommand(Action execute, Func<bool>? canExecute = null)
-            : this(_ => execute(), canExecute != null ? _ => canExecute() : null)
+            : this(execute == null ? throw new ArgumentNullException(nameof(execute)) : _ => execute(),
+                canExecute != null ? _ => canExecute() : null)
         {
         }
 

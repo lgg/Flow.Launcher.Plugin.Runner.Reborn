@@ -235,4 +235,90 @@ public class IconServiceTests
         Assert.False(CommandIconService.ImportResolvedIcon(command,source));
         Assert.Equal(source,command.CustomIconPath);
     }
+
+    [Fact] public void AutomaticIconSelectsExecutableUrlFallbackAndCacheInvalidation()
+    {
+        var folder=Directory.CreateTempSubdirectory("reborn automatic icons ");
+        try
+        {
+            CommandIconService.ConfigureStorage(folder.FullName);
+            string file=Path.Combine(folder.FullName,"fixture.exe");
+            File.WriteAllText(file,"fixture");
+            var c=new Command{Path=file};
+            Assert.Equal(file,CommandIconService.Resolve(c),ignoreCase:true);
+            File.Delete(file);
+            Assert.Equal(file,CommandIconService.Resolve(c),ignoreCase:true);
+            CommandIconService.ConfigureStorage(folder.FullName);
+            Assert.Equal(CommandIconService.DefaultIcon,CommandIconService.Resolve(c));
+            c.Path="https://example.com";
+            Assert.Equal("Images/globe.png",CommandIconService.Resolve(c));
+            c.IconMode=CommandIconMode.Default;
+            Assert.Equal(CommandIconService.DefaultIcon,CommandIconService.Resolve(c));
+        }
+        finally {CommandIconService.ConfigureStorage(null);folder.Delete(true);}
+    }
+
+    [Fact] public void LargeImageIsScaledAndCorruptedStoredCopyIsRepaired()
+    {
+        Sta(()=>
+        {
+            var folder=Directory.CreateTempSubdirectory("reborn scaled icons ");
+            try
+            {
+                CommandIconService.ConfigureStorage(folder.FullName);
+                string source=Path.Combine(folder.FullName,"large.png");
+                var bitmap=BitmapSource.Create(1024,512,96,96,PixelFormats.Bgr24,null,new byte[1024*512*3],1024*3);
+                var encoder=new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using(var stream=File.Create(source)) encoder.Save(stream);
+                string stored=CommandIconService.StoreIcon(source);
+                string absolute=Path.Combine(folder.FullName,stored);
+                var image=Assert.IsAssignableFrom<BitmapSource>(CommandIconService.Preview(new Command{IconMode=CommandIconMode.Custom,CustomIconPath=stored}));
+                Assert.Equal(512,image.PixelWidth);
+                Assert.Equal(256,image.PixelHeight);
+                byte[] original=File.ReadAllBytes(absolute);
+                var damaged=(byte[])original.Clone();
+                damaged[0]^=0xff;
+                File.WriteAllBytes(absolute,damaged);
+                Assert.Equal(stored,CommandIconService.StoreIcon(source));
+                Assert.Equal(original,File.ReadAllBytes(absolute));
+            }
+            finally {CommandIconService.ConfigureStorage(null);folder.Delete(true);}
+        });
+    }
+
+    [Fact] public void OversizedIconDimensionsAndFileSizeAreRejected()
+    {
+        Sta(()=>
+        {
+            var folder=Directory.CreateTempSubdirectory("reborn icon limits ");
+            try
+            {
+                string dimensions=Path.Combine(folder.FullName,"dimensions.png");
+                var bitmap=BitmapSource.Create(4097,1,96,96,PixelFormats.Bgra32,null,new byte[4097*4],4097*4);
+                var encoder=new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using(var stream=File.Create(dimensions)) encoder.Save(stream);
+                Assert.Null(CommandIconService.ResolveCustom(dimensions));
+                Assert.Throws<InvalidDataException>(()=>CommandIconService.StoreIcon(dimensions));
+                string size=Path.Combine(folder.FullName,"oversized.png");
+                using(var stream=File.Create(size))stream.SetLength(16*1024*1024+1L);
+                Assert.Null(CommandIconService.ResolveCustom(size));
+                Assert.Throws<InvalidDataException>(()=>CommandIconService.StoreIcon(size));
+            }
+            finally {folder.Delete(true);}
+        });
+    }
+
+    [Fact] public void AssociatedExecutableIconCanBeReadWithoutLaunchingIt()
+    {
+        Sta(()=>
+        {
+            string executable=Path.Combine(Environment.SystemDirectory,"cmd.exe");
+            Assert.Equal(executable,CommandIconService.ResolveCustom(executable),ignoreCase:true);
+            Assert.NotNull(CommandIconService.Preview(new Command{IconMode=CommandIconMode.Custom,CustomIconPath=executable}));
+            Assert.Null(CommandIconService.ResolveCustom(@"C:relative.png"));
+            Assert.Null(CommandIconService.ResolveCustom(""));
+        });
+    }
 }

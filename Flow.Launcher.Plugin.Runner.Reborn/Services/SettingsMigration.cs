@@ -229,7 +229,13 @@ internal static class SettingsMigration
         catch (NotSupportedException) { return false; }
     }
 
-    public static string? FindLegacyFile(string? currentSettingsDirectory)
+    public static string? FindLegacyFile(string? currentSettingsDirectory) =>
+        FindLegacyFile(currentSettingsDirectory,File.Exists,
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+
+    internal static string? FindLegacyFile(string? currentSettingsDirectory,Func<string,bool> exists,
+        string applicationData,string localApplicationData)
     {
         if (!string.IsNullOrWhiteSpace(currentSettingsDirectory))
         {
@@ -237,15 +243,15 @@ internal static class SettingsMigration
             if (!string.IsNullOrWhiteSpace(parent))
             {
                 var sibling = Path.Combine(parent, "Wox.Plugin.Runner", "Settings.json");
-                if (File.Exists(sibling)) return sibling;
+                if (exists(sibling)) return sibling;
                 var older = Path.Combine(parent,"Wox.Plugin.Runner","Settings","commands.json");
-                if (File.Exists(older)) return older;
+                if (exists(older)) return older;
             }
         }
-        var standard = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        var standard = Path.Combine(applicationData,
             "FlowLauncher", "Settings", "Plugins", "Wox.Plugin.Runner", "Settings.json");
-        if (File.Exists(standard)) return standard;
-        var legacyWox = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Wox.Plugin.Runner","commands.json");
-        return File.Exists(legacyWox) ? legacyWox : null;
+        if (exists(standard)) return standard;
+        var legacyWox = Path.Combine(localApplicationData,"Wox.Plugin.Runner","commands.json");
+        return exists(legacyWox) ? legacyWox : null;
     }
 }
