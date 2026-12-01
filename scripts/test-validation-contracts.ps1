@@ -132,6 +132,15 @@ try {
                     $copy.$field = $mutations[$field]
                     Expect-Failure { Assert-ValidatedSummary $copy $provenance $scope $minimum } 'validation is missing'
                 }
+                foreach ($field in @('minimumExpectedTests','totalTests','executedTests','passedTests','failedTests',
+                    'linesCovered','linesValid','branchesCovered','branchesValid','methodsWithHits','methodsReported')) {
+                    $original = $report.$field
+                    foreach ($malformed in @($null, [string]$original, ([double]$original + 0.25), $true)) {
+                        $copy = $report | ConvertTo-Json | ConvertFrom-Json
+                        $copy.$field = $malformed
+                        Expect-Failure { Assert-ValidatedSummary $copy $provenance $scope $minimum } 'validation is missing'
+                    }
+                }
                 foreach ($field in @('commit','runId','runAttempt')) {
                     $copy = $provenance | ConvertTo-Json | ConvertFrom-Json
                     $copy.$field = ''
@@ -142,9 +151,56 @@ try {
         foreach ($mode in $failures.Keys) {
             $directory = Join-Path $fixtureRoot "$scope-$mode"
             New-Reports $directory $scope $mode
+            # Seed all derived output files to prove failure never leaves an
+            # old validated result available to packaging.
+            foreach ($name in @('coverage-summary.json','coverage-gaps.json','coverage-summary.md')) {
+                Set-Content -LiteralPath (Join-Path $directory $name) -Value 'stale fixture' -Encoding utf8
+            }
             Expect-Failure { & $scriptPath -ResultsDirectory $directory -Scope $scope } $failures[$mode]
-            if (Test-Path -LiteralPath (Join-Path $directory 'coverage-summary.json')) { throw 'Rejected evidence produced a successful summary.' }
+            foreach ($name in @('coverage-summary.json','coverage-gaps.json','coverage-summary.md')) {
+                if (Test-Path -LiteralPath (Join-Path $directory $name)) { throw "Rejected evidence retained stale output: $name." }
+            }
         }
+        foreach ($reportKind in @('trx','coverage')) {
+            $fields = if ($reportKind -eq 'trx') { @('total','executed','passed','failed') } else {
+                @('lines-covered','lines-valid','branches-covered','branches-valid')
+            }
+            foreach ($field in $fields) {
+                foreach ($badValue in @('missing','negative','fraction','overflow','text')) {
+                    $directory = Join-Path $fixtureRoot "$scope-$reportKind-$field-$badValue"
+                    New-Reports $directory $scope 'normal'
+                    $file = Join-Path $directory $(if ($reportKind -eq 'trx') { 'fixture.trx' } else { 'coverage.cobertura.xml' })
+                    [xml]$xml = Get-Content -LiteralPath $file -Raw
+                    $node = if ($reportKind -eq 'trx') { $xml.SelectSingleNode('/TestRun/ResultSummary/Counters') } else { $xml.DocumentElement }
+                    if ($badValue -eq 'missing') { $node.RemoveAttribute($field) }
+                    else {
+                        $value = switch ($badValue) {
+                            'negative' { '-1' }
+                            'fraction' { '1.5' }
+                            'overflow' { '2147483648' }
+                            'text' { 'invalid' }
+                        }
+                        $node.SetAttribute($field,$value)
+                    }
+                    $xml.Save($file)
+                    Expect-Failure { & $scriptPath -ResultsDirectory $directory -Scope $scope } "Missing or invalid report counter: $field."
+                    if (Test-Path -LiteralPath (Join-Path $directory 'coverage-summary.json')) { throw 'Malformed counter produced a successful summary.' }
+                }
+            }
+        }
+        # A late report-output failure must not publish the success marker.
+        $directory = Join-Path $fixtureRoot "$scope-output-failure"
+        New-Reports $directory $scope 'normal'
+        Set-Content -LiteralPath (Join-Path $directory 'coverage-summary.json') -Value 'stale fixture' -Encoding utf8
+        $env:GITHUB_STEP_SUMMARY = Join-Path $directory 'missing-parent/step-summary.md'
+        try {
+            $message = $null
+            try { & $scriptPath -ResultsDirectory $directory -Scope $scope } catch { $message = $_.Exception.Message }
+            if ($null -eq $message) { throw 'Expected late report output failure.' }
+            if (Test-Path -LiteralPath (Join-Path $directory 'coverage-summary.json')) { throw 'Late failure published a validated summary.' }
+            if (@(Get-ChildItem -LiteralPath $directory -Filter '.coverage-summary-*.tmp' -Force).Count -ne 0) { throw 'Temporary summary was not cleaned.' }
+            $script:cases++
+        } finally { $env:GITHUB_STEP_SUMMARY = $null }
     }
     Write-Host "Coverage-report and release-gate fixtures passed: $script:cases"
 }

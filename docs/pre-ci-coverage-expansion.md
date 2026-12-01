@@ -303,3 +303,7 @@ Added 23 shared scenarios covering null wire/request fields, exact serialized JS
 ## Settings dialog failure and confirmation recovery (source only)
 
 Added 14 plugin-only integration cases for failure in file/folder/icon/import dialogs, notification failure after unsuccessful and successful imports, and close-time confirmation errors followed by explicit save or discard. Dialog notifications no longer change the actual editor outcome. A failed close prompt preserves the draft instead of propagating an exception or treating failure as consent to discard. Floors: 2347 plugin and 1357 helper. No execution.
+
+## Strict report counters and stale validation evidence (source only)
+
+Added 170 PowerShell fixtures across both production scopes: malformed JSON summary counter types, missing/negative/fractional/overflow/non-numeric XML counters, and a late output failure. Strengthened all existing negative report fixtures by pre-seeding stale summaries/gap reports. Remove old derived reports before processing, parse actual XML counters as invariant nonnegative Int32 values, reject PowerShell coercion in the package gate, and publish the successful summary only after all other output is written using a same-directory temporary file. Report/release fixtures: 250; ZIP fixtures: 47; total 297. No workflow, build or test execution.
