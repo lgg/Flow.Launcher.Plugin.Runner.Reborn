@@ -562,4 +562,58 @@ public class SettingsUiIntegrationTests
             }
         });
     }
+
+    [Theory]
+    [InlineData("direct",false,false)]
+    [InlineData("direct",false,true)]
+    [InlineData("direct",true,false)]
+    [InlineData("direct",true,true)]
+    [InlineData("command",false,false)]
+    [InlineData("command",false,true)]
+    [InlineData("command",true,false)]
+    [InlineData("command",true,true)]
+    [InlineData("both",false,false)]
+    [InlineData("both",false,true)]
+    [InlineData("both",true,false)]
+    [InlineData("both",true,true)]
+    public void NestedSaveDuringHostWriteIsIgnoredAndGuardIsReleasedAfterEitherOutcome(string entry,bool fail,bool edit)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            var model=Assert.Single(vm.Commands!);
+            model.Description="First snapshot";
+            int callbacks=0;
+            var canExecuteDuringSave=new List<bool>();
+            f.Host.BeforeSave=()=>
+            {
+                callbacks++;
+                // Bound a broken implementation so this fixture reports
+                // failure rather than recursing until stack overflow.
+                if(callbacks!=1)return;
+                if(edit)model.Description="Later draft";
+                canExecuteDuringSave.Add(vm.SaveCommand.CanExecute(null));
+                if(entry=="direct"||entry=="both")vm.SaveChanges();
+                if(entry=="command"||entry=="both")vm.SaveCommand.Execute(null);
+            };
+            if(fail)f.Host.TransformSavedPayload=_=>"{}";
+            vm.SaveChanges();
+            Assert.False(Assert.Single(canExecuteDuringSave));
+            Assert.Equal(1,callbacks);
+            Assert.Equal(1,f.Host.SaveCalls);
+            Assert.Equal(fail?0:1,f.Host.RequeryCalls);
+            Assert.Equal(fail?"":"First snapshot",Assert.Single(f.Host.Settings.Commands).Description);
+            Assert.Equal(fail||edit,vm.HasUnsavedChanges);
+            Assert.Equal(fail||edit,vm.SaveCommand.CanExecute(null));
+            f.Host.BeforeSave=null;
+            f.Host.TransformSavedPayload=null;
+            if(vm.HasUnsavedChanges)vm.SaveCommand.Execute(null);
+            Assert.False(vm.HasUnsavedChanges);
+            Assert.False(model.IsDirty);
+            Assert.Equal(edit?"Later draft":"First snapshot",Assert.Single(f.Host.Settings.Commands).Description);
+            Assert.Equal(fail||edit?2:1,f.Host.SaveCalls);
+        });
+    }
 }

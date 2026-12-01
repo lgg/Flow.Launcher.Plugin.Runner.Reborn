@@ -251,3 +251,7 @@ Added 11 plugin cases for positive/negative cache loads, clear/invalidate while 
 ## Reentrant draft edits during host persistence (source only)
 
 Added 14 plugin integration cases across successful/unconfirmed host writes with edits, reverts, deletions, additions, reorder, replacement, and discard during persistence. Capture the precise draft objects and values submitted to the host, update dirty baselines only to confirmed values, and recompute whole-collection dirty status after either outcome. Later edits remain pending rather than being marked saved. Plugin floor 1996, helper floor unchanged. No execution.
+
+## Nested settings save guard (source only)
+
+Added 12 plugin integration cases for direct and command-based nested save calls, both confirmed and failed writes, with and without a concurrent draft edit. A pending host save now disables/rejects nested saves and releases its guard in finally. This prevents a second transaction overwriting the first snapshot or reporting false confirmation. Plugin floor 2008; helper floor 1214. No execution.

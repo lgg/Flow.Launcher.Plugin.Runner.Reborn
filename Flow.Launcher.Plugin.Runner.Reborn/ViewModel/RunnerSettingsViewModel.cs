@@ -22,6 +22,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     private CommandViewModel? _editedFilteredCommand;
     private readonly HashSet<CommandViewModel> _subscribed=new();
     private bool _hasUnsavedChanges;
+    private bool _saving;
     private string _searchText = string.Empty;
     private CommandViewModel? _selectedCommand;
     private IReadOnlyList<DisplayChoice> _nativeDisplays = Array.Empty<DisplayChoice>();
@@ -217,7 +218,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
     private bool CanExecuteSave()
     {
-        return HasUnsavedChanges;
+        return HasUnsavedChanges && !_saving;
     }
 
     private void ExecuteSave()
@@ -235,6 +236,20 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     }
 
     public void SaveChanges()
+    {
+        // Host callbacks and WPF notifications can reenter this command.
+        // Never start a nested write while the first transaction is pending.
+        if (_saving || Commands==null) return;
+        _saving=true;
+        try { SaveChangesCore(); }
+        finally
+        {
+            _saving=false;
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    private void SaveChangesCore()
     {
         if (Commands == null) return;
         var invalid=Commands.FirstOrDefault(c => !SettingsMigration.IsValidCommand(c.GetCommand()));
