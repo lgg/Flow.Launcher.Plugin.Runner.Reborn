@@ -221,3 +221,7 @@ Static follow-up: classify whitespace-only expanded launch targets as missing af
 ## Cancellation reentrancy and post-launch cleanup (source only)
 
 Added 16 shared cancellation callback cases and five plugin cleanup cases. Publish replacement slots before canceling older work so reentrant callbacks cannot overwrite a newer slot; isolate callback exceptions. Plugin process disposal and diagnostic failures after a successful start do not report failed launch. Floors: 1797 plugin and 1061 helper. No execution.
+
+## PATH search and helper wire protocol (source only)
+
+Added 86 shared cases for invalid search roots/canonical outputs, actual search directory priority, flag and field-count rejection, malformed/duplicate environment JSON, and all helper protocol flag combinations. Guard absolute non-NUL paths before drive/file probes; extract deterministic search-directory enumeration using real normalization. New floors: 1883 plugin, 1147 helper. No execution.

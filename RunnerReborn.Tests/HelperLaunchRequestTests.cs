@@ -105,4 +105,116 @@ public class HelperLaunchRequestTests
         Assert.Equal("😀 �",request.BatchValues!["RUNNER_REBORN_ARG_0"]);
     }
 
+
+    [Theory]
+    [InlineData(4,"")]
+    [InlineData(5,"")]
+    [InlineData(4,"2")]
+    [InlineData(5,"2")]
+    [InlineData(4,"-1")]
+    [InlineData(5,"-1")]
+    [InlineData(4,"true")]
+    [InlineData(5,"true")]
+    [InlineData(4,"false")]
+    [InlineData(5,"false")]
+    [InlineData(4,"01")]
+    [InlineData(5,"01")]
+    [InlineData(4," 1")]
+    [InlineData(5," 1")]
+    [InlineData(4,"1 ")]
+    [InlineData(5,"1 ")]
+    [InlineData(4,"１")]
+    [InlineData(5,"１")]
+    [InlineData(4,"0\n")]
+    [InlineData(5,"0\n")]
+    public void NoncanonicalFlagCannotReachTargetProbe(int field,string value)
+    {
+        var args=new[]{"display",@"C:\fixture.exe","","","0","0"};
+        args[field]=value;
+        Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(args,_=>throw new InvalidOperationException("No target probe")));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(8)]
+    [InlineData(9)]
+    public void IncorrectFieldCountNeverReadsMissingFieldsOrProbesTarget(int count)
+    {
+        var args=new string[count];
+        Array.Fill(args,"0");
+        Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(args,_=>throw new InvalidOperationException("No target probe")));
+    }
+
+    [Theory]
+    [InlineData("null",false)]
+    [InlineData("[]",false)]
+    [InlineData("true",false)]
+    [InlineData("{\"RUNNER_REBORN_ARG_0\":null}",false)]
+    [InlineData("{\"RUNNER_REBORN_ARG_0\":42}",false)]
+    [InlineData("{\"RUNNER_REBORN_ARG_0\":[]}",false)]
+    [InlineData("{\"RUNNER_REBORN_ARG_0\":{}}",false)]
+    [InlineData("{\"RUNNER_REBORN_ARG_0\":\"a\",\"runner_reborn_arg_0\":\"b\"}",false)]
+    [InlineData("{\"RUNNER_REBORN_ARG_0\":\"a\",\"RUNNER_REBORN_ARG_\\u0030\":\"b\"}",false)]
+    [InlineData("{\"RUNNER_REBORN_ARG_00\":\"a\"}",true)]
+    [InlineData("{\"RUNNER_REBORN_ARG_1025\":\"a\"}",true)]
+    [InlineData("{\"RUNNER_REBORN_BATCH_FILE\":\"a\"}",true)]
+    [InlineData("{\"RUNNER_REBORN_ARG_0\":\"\"}",true)]
+    [InlineData("{\"RUNNER_REBORN_ARG_0\":\"a\\nb\"}",true)]
+    [InlineData("{\"RUNNER_REBORN_ARG_0\":\"a\\u0000b\"}",true)]
+    [InlineData("{\"RUNNER_REBORN_ARG_0\":\"a\\\"b\"}",true)]
+    [InlineData("{\"runner_reborn_arg_0\":\"a\"}",true)]
+    public void MalformedOrUnpermittedEnvironmentFailsBeforeTargetProbe(string json,bool formatError)
+    {
+        var args=new[]{"",@"C:\fixture.cmd","","","0","0",json};
+        Action parse=()=>HelperLaunchRequest.Parse(args,_=>throw new InvalidOperationException("No target probe"));
+        if(formatError)Assert.Throws<FormatException>(parse);
+        else Assert.Throws<ArgumentException>(parse);
+    }
+
+    [Theory]
+    [InlineData(false,false,false,false)]
+    [InlineData(false,false,false,true)]
+    [InlineData(false,false,true,false)]
+    [InlineData(false,false,true,true)]
+    [InlineData(false,true,false,false)]
+    [InlineData(false,true,false,true)]
+    [InlineData(false,true,true,false)]
+    [InlineData(false,true,true,true)]
+    [InlineData(true,false,false,false)]
+    [InlineData(true,false,false,true)]
+    [InlineData(true,false,true,false)]
+    [InlineData(true,false,true,true)]
+    [InlineData(true,true,false,false)]
+    [InlineData(true,true,false,true)]
+    [InlineData(true,true,true,false)]
+    [InlineData(true,true,true,true)]
+    public void EveryProtocolFlagCombinationRoundTripsWithExactTargetAndEnvironment(bool batch,bool monitor,bool move,bool hide)
+    {
+        string exe=batch?@"C:\fixture %TEMP%\owned.cmd":@"C:\fixture %TEMP%\owned.exe";
+        string directory=@"C:\fixture work";
+        string arguments=batch?"\"%RUNNER_REBORN_ARG_0%\"":"\"工具 😀\"";
+        var env=batch?new System.Collections.Generic.Dictionary<string,string>{{"RUNNER_REBORN_ARG_0","工具 😀 & %TEMP%"}}:null;
+        var request=new HelperLaunchRequest(monitor?"display-id":"",exe,arguments,directory,move,hide,env);
+        var wire=request.ToArguments();
+        Assert.Equal(batch?7:6,wire.Length);
+        Assert.Equal(move?"1":"0",wire[4]);
+        Assert.Equal(hide?"1":"0",wire[5]);
+        int probes=0;
+        var parsed=HelperLaunchRequest.Parse(wire,path=>{probes++;Assert.Equal(exe,path);return true;});
+        Assert.Equal(1,probes);
+        Assert.Equal(request.Monitor,parsed.Monitor);
+        Assert.Equal(exe,parsed.Executable);
+        Assert.Equal(arguments,parsed.Arguments);
+        Assert.Equal(directory,parsed.WorkingDirectory);
+        Assert.Equal(move,parsed.MoveExisting);
+        Assert.Equal(hide,parsed.HideConsole);
+        if(batch)Assert.Equal(env!["RUNNER_REBORN_ARG_0"],parsed.BatchValues!["RUNNER_REBORN_ARG_0"]);
+        else Assert.Null(parsed.BatchValues);
+        Assert.Equal(wire,parsed.ToArguments());
+    }
 }

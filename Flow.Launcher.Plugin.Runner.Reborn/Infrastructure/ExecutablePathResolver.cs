@@ -85,7 +85,7 @@ internal static class ExecutablePathResolver
 
         string? Find(string full)
         {
-            if (!allowRemote && ops.IsRemote(full)) return null;
+            if (!IsUsableSearchDirectory(full) || (!allowRemote && ops.IsRemote(full))) return null;
             if (ops.Exists(full)) return ops.FullPath(full);
             foreach (var extension in extensions)
                 if (ops.Exists(full + extension)) return ops.FullPath(full + extension);
@@ -111,6 +111,7 @@ internal static class ExecutablePathResolver
         {
             try
             {
+                if (!IsUsableSearchDirectory(searchDirectory)) continue;
                 var found = Find(Path.Combine(searchDirectory, candidate));
                 if (found != null) return found;
             }
@@ -125,12 +126,19 @@ internal static class ExecutablePathResolver
         return ops.RegisteredApp(candidate,allowRemote);
     }
 
+    private static bool IsUsableSearchDirectory(string? path) =>
+        !string.IsNullOrWhiteSpace(path) && path.IndexOf('\0')<0 && Path.IsPathFullyQualified(path);
+
     private static IEnumerable<string> SearchDirectories() =>
-        new[] { Environment.SystemDirectory, Environment.GetFolderPath(Environment.SpecialFolder.Windows) }
-            .Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-                .SelectMany(PathEntryCandidates))
-            .Concat(new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps") })
-            .Where(Path.IsPathFullyQualified).Distinct(StringComparer.OrdinalIgnoreCase);
+        SearchDirectoriesCore(Environment.SystemDirectory,Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            Environment.GetEnvironmentVariable("PATH"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Microsoft","WindowsApps"));
+
+    internal static IEnumerable<string> SearchDirectoriesCore(string system,string windows,string? path,string aliases) =>
+        new[]{system,windows}
+            .Concat((path ?? "").Split(Path.PathSeparator,StringSplitOptions.RemoveEmptyEntries).SelectMany(PathEntryCandidates))
+            .Concat(new[]{aliases})
+            .Where(IsUsableSearchDirectory).Distinct(StringComparer.OrdinalIgnoreCase);
 
     // The process PATH is normally already expanded. Try its literal value
     // before supporting a manually supplied unexpanded environment template.

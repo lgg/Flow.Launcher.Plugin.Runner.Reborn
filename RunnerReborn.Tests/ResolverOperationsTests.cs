@@ -219,4 +219,82 @@ public class ResolverOperationsTests
         var ops=new ResolutionOperations{IsRemote=_=>true,Exists=_=>throw new InvalidOperationException("No remote probe")};
         Assert.Null(Resolve(@"\\server\share\tool.exe",ops));
     }
+
+    [Theory]
+    [InlineData("",false)]
+    [InlineData("",true)]
+    [InlineData(" ",false)]
+    [InlineData(" ",true)]
+    [InlineData("relative",false)]
+    [InlineData("relative",true)]
+    [InlineData(".\\relative",false)]
+    [InlineData(".\\relative",true)]
+    [InlineData("C:relative",false)]
+    [InlineData("C:relative",true)]
+    [InlineData("\\rooted",false)]
+    [InlineData("\\rooted",true)]
+    [InlineData("https://example.com",false)]
+    [InlineData("https://example.com",true)]
+    [InlineData("C:\\bad\0dir",false)]
+    [InlineData("C:\\bad\0dir",true)]
+    public void MalformedSearchDirectoryCannotProbeRelativeOrTruncatedPaths(string directory,bool remote)
+    {
+        const string expected=@"C:\fixture\tool.exe";
+        var probes=new List<string>();
+        var ops=new ResolutionOperations
+        {
+            Directories=()=>new[]{directory,@"C:\fixture"},
+            IsRemote=p=>{Assert.Equal(expected,p);return false;},
+            Exists=p=>{probes.Add(p);return true;},FullPath=p=>p,
+            RegisteredApp=(_,_)=>throw new InvalidOperationException("Local hit must win")
+        };
+        Assert.Equal(expected,Resolve("tool.exe",ops,remote:remote));
+        Assert.Equal(expected,Assert.Single(probes));
+    }
+
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(false,true)]
+    [InlineData(true,false)]
+    [InlineData(true,true)]
+    public void InvalidCanonicalRelativeResultNeverReachesDriveOrFileProbe(bool rooted,bool remote)
+    {
+        var ops=new ResolutionOperations
+        {
+            FullPathRelative=(_,_)=>rooted?"C:\\bad\0file.exe":@"relative\file.exe",
+            IsRemote=p=>{Assert.Equal(@"C:\fixture",p);return false;},
+            Exists=_=>throw new InvalidOperationException("Invalid path must never be probed"),
+            Directories=()=>throw new InvalidOperationException("Explicit relative target")
+        };
+        Assert.Null(Resolve(@".\tool.exe",ops,@"C:\fixture",remote));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("; ;relative;C:relative;\\rooted;https://example.com")]
+    [InlineData("C:\\SYSTEM;C:\\windows;C:\\aliases")]
+    public void DirectoryEnumerationKeepsFixedPriorityAndFiltersInvalidOrDuplicateEntries(string? path)
+    {
+        Assert.Equal(new[]{@"C:\system",@"C:\Windows",@"C:\aliases"},
+            SearchDirectoriesCore(@"C:\system",@"C:\Windows",path,@"C:\aliases"));
+    }
+
+    [Fact]
+    public void DirectoryEnumerationPreservesLiteralThenExpandedEntriesAndCaseInsensitiveDeduplication()
+    {
+        const string variable="REBORN_SEARCH_DIRECTORY_FIXTURE";
+        string? prior=Environment.GetEnvironmentVariable(variable);
+        try
+        {
+            Environment.SetEnvironmentVariable(variable,"expanded");
+            string literal=@"C:\%"+variable+"%";
+            var entries=SearchDirectoriesCore(@"C:\system",@"C:\Windows",
+                "\"C:\\one two\";C:\\ONE TWO;"+literal+@";C:\expanded;relative",
+                @"C:\aliases").ToArray();
+            Assert.Equal(new[]{@"C:\system",@"C:\Windows",@"C:\one two",literal,
+                @"C:\expanded",@"C:\aliases"},entries);
+        }
+        finally {Environment.SetEnvironmentVariable(variable,prior);}
+    }
 }
