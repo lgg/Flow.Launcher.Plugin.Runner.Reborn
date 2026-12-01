@@ -131,4 +131,31 @@ public class RegistryResolutionTests
             p=>p==first?throw new IOException("fixture"):p));
         Assert.Equal(2,calls);
     }
+
+    [Theory]
+    [InlineData("C:\\fixture\\bad\0tool.exe",false)]
+    [InlineData("C:\\fixture\\bad\0tool.exe",true)]
+    [InlineData("\"C:\\fixture\\bad\0tool.exe\"",false)]
+    [InlineData("\"C:\\fixture\\bad\0tool.exe\"",true)]
+    [InlineData("\\\\server\\share\\bad\0tool.exe",false)]
+    [InlineData("\\\\server\\share\\bad\0tool.exe",true)]
+    public void EmbeddedNulRegistryValueNeverReachesNativeProbeAndCannotMaskValidEntry(string malformed,bool allowRemote)
+    {
+        const string good=@"C:\fixture\good.exe";
+        int reads=0;
+        var files=new List<string>();
+        var drives=new List<string>();
+        var canonicalized=new List<string>();
+        var result=ExecutablePathResolver.FindRegisteredAppCore("tool",allowRemote,
+            (_,_,_)=>++reads==1?malformed:good,
+            p=>{files.Add(p);return true;},
+            p=>{drives.Add(p);return false;},
+            p=>{canonicalized.Add(p);return p;});
+        Assert.Equal(good,result);
+        Assert.Equal(2,reads);
+        Assert.Equal(good,Assert.Single(files));
+        Assert.Equal(good,Assert.Single(canonicalized));
+        if(allowRemote)Assert.Empty(drives);
+        else Assert.Equal(good,Assert.Single(drives));
+    }
 }

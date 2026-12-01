@@ -191,3 +191,7 @@ Added 120 full editor/save/reload/import/query cases for every placement, icon a
 ## Real XAML bindings and physical monitor geometry (source only)
 
 Added 36 monitor-movement cases across four desktop layouts, three window states and three geometry classes, with independently specified expected rectangles, workspace translation, identity checks and native write flags. They are linked into both test assemblies. Added 12 real XAML field-binding cases and one routed Add/Save/Delete case in the plugin suite. New floors: 1565 plugin and 873 helper. No automated execution, builds or coverage measurement.
+
+## Filesystem identity and real batch composition (source only)
+
+Added 63 cases to each assembly: six registry embedded-NUL cases, 34 extended DOS/UNC device-name identity cases, eight malformed picker results, seven literal-path round trips, and eight multi-argument owned cmd.exe fixtures. Registry paths with embedded NUL are rejected before drive/file/canonicalization probes. Picker results must be fully qualified literal paths without NUL. The existing actual Windows cmd fixture is extended to cover wildcard, sparse, repeated, optional, quoted, literal-percent and explicit-empty argument composition. New floors: 1628 plugin and 936 helper. No execution or coverage measurement.

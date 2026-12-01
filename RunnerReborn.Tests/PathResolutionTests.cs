@@ -302,4 +302,72 @@ public class PathResolutionTests
             value=>value==@"C:\app",out bool unavailable));
         Assert.True(unavailable);
     }
+
+    [Theory]
+    [InlineData("CON",false)]
+    [InlineData("PRN",false)]
+    [InlineData("AUX",false)]
+    [InlineData("NUL",false)]
+    [InlineData("CONIN$",false)]
+    [InlineData("CONOUT$",false)]
+    [InlineData("COM1",false)]
+    [InlineData("COM9",false)]
+    [InlineData("LPT1",false)]
+    [InlineData("LPT9",false)]
+    [InlineData("COM¹",false)]
+    [InlineData("COM²",false)]
+    [InlineData("COM³",false)]
+    [InlineData("LPT¹",false)]
+    [InlineData("LPT²",false)]
+    [InlineData("LPT³",false)]
+    [InlineData("con .txt",false)]
+    [InlineData("NUL.tar.gz",false)]
+    [InlineData("COM3 .exe",false)]
+    [InlineData("LPT5 .cmd",false)]
+    [InlineData("COM0",true)]
+    [InlineData("COM10",true)]
+    [InlineData("LPT0",true)]
+    [InlineData("LPT10",true)]
+    [InlineData("COM4x",true)]
+    [InlineData("LPTA",true)]
+    [InlineData("CONSOLE",true)]
+    [InlineData("AUXILIARY",true)]
+    [InlineData("NULfile",true)]
+    [InlineData("CONIN",true)]
+    [InlineData("CONOUT",true)]
+    [InlineData("normal.exe",true)]
+    [InlineData("tool%literal%.exe",true)]
+    [InlineData("工具.exe",true)]
+    public void ExtendedDosIdentityCollapsesOnlyOrdinaryFileNames(string name,bool collapse)
+    {
+        string normal=@"C:\fixture\"+name;
+        string extended=@"\\?\"+normal;
+        Assert.Equal(collapse?normal:extended,ExecutablePathResolver.ExecutableIdentity(extended));
+        string network=@"\\server\share\"+name;
+        string extendedNetwork=@"\\?\UNC\"+network[2..];
+        Assert.Equal(collapse?network:extendedNetwork,ExecutablePathResolver.ExecutableIdentity(extendedNetwork));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("relative.exe")]
+    [InlineData(@".\relative.exe")]
+    [InlineData(@"C:relative.exe")]
+    [InlineData(@"\relative.exe")]
+    [InlineData("C:\\fixture\\bad\0tool.exe")]
+    [InlineData("https://example.com/tool.exe")]
+    public void InvalidPickerResultCannotBeStoredAsLiteralFileReference(string path)
+        => Assert.Throws<ArgumentException>(()=>ExecutablePathResolver.FormatSelectedPath(path));
+
+    [Theory]
+    [InlineData(@"C:\fixture\tool.exe")]
+    [InlineData(@"C:\fixture\tool #.exe")]
+    [InlineData(@"C:\fixture\tool%TEMP%.exe")]
+    [InlineData(@"\\server\share\tool%TEMP%.exe")]
+    [InlineData(@"C:\fixture\工具%20😀.exe")]
+    [InlineData(@"C:\fixture\literal%2500.exe")]
+    [InlineData(@"C:\fixture\folder ")]
+    public void LiteralPickerReferenceRoundTripsWithoutResolvingOrAccessingTheFile(string path)
+        => Assert.Equal(path,ExecutablePathResolver.NormalizeDirectory(ExecutablePathResolver.FormatSelectedPath(path)),ignoreCase:true);
 }

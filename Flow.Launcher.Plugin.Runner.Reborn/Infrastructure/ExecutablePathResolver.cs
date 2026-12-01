@@ -166,7 +166,9 @@ internal static class ExecutablePathResolver
             {
                 // Expanding again can redirect a valid path containing percent signs.
                 var value=UnquoteLiteralPath(read(hive,view,name));
-                if (Path.IsPathFullyQualified(value) && (allowRemote || !isRemote(value)) && exists(value))
+                // Registry values are literal filesystem strings. Do not pass an
+                // embedded NUL to native drive/file APIs, which may truncate it.
+                if (value.IndexOf('\0')<0 && Path.IsPathFullyQualified(value) && (allowRemote || !isRemote(value)) && exists(value))
                     return fullPath(value);
             }
             catch (SecurityException) { }
@@ -234,6 +236,8 @@ internal static class ExecutablePathResolver
     // for a literal path containing percent-delimited environment names.
     internal static string FormatSelectedPath(string path)
     {
+        if (string.IsNullOrEmpty(path) || path.IndexOf('\0')>=0 || !Path.IsPathFullyQualified(path))
+            throw new ArgumentException("Expected a complete absolute file or directory path.");
         // Normalize trims unquoted outer whitespace. A selected literal
         // name ending in whitespace must retain it even without percent signs.
         if (!path.Contains('%')) return path.Trim()==path ? path : "\""+path+"\"";

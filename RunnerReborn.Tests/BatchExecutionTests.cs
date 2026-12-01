@@ -62,4 +62,65 @@ public class BatchExecutionTests
         }
         finally { directory.Delete(true); }
     }
+
+    // Exercise ordering, wildcard composition, sparse/missing placeholders,
+    // explicit empty arguments and shell quoting using a test-owned script.
+    [Theory]
+    [InlineData("wildcard")]
+    [InlineData("sparse")]
+    [InlineData("repeated")]
+    [InlineData("optional")]
+    [InlineData("quoted")]
+    [InlineData("quoted-wildcard")]
+    [InlineData("literal-percent")]
+    [InlineData("empty")]
+    public async Task ComposedBatchArgumentsSurviveActualCmdParsing(string mode)
+    {
+        var (template,terms,expected)=mode switch
+        {
+            "wildcard"=>("{*}",new[]{"one","two words","a&b"},new[]{"one","two words","a&b"}),
+            "sparse"=>("{2} {0} {1}",new[]{"first","second","third"},new[]{"third","first","second"}),
+            "repeated"=>("{0} {1} {0}",new[]{"a,b","c=d"},new[]{"a,b","c=d","a,b"}),
+            "optional"=>("{0} {3} {1} {2}",new[]{"one","two","three"},new[]{"one","two","three"}),
+            "quoted"=>("\"prefix {0}\" {1} {2}",new[]{"a&b","x;y","tail"},new[]{"prefix a&b","x;y","tail"}),
+            "quoted-wildcard"=>("\"{*}\" sentinel tail",new[]{"a&b","two words"},new[]{"a&b two words","sentinel","tail"}),
+            "literal-percent"=>("{0} {1} {2}",new[]{"%TEMP%","a!b","x^y"},new[]{"%TEMP%","a!b","x^y"}),
+            _=>("{0} {1} {2}",new[]{"","middle","tail"},new[]{"__EMPTY__","middle","tail"})
+        };
+        var directory=Directory.CreateTempSubdirectory("reborn composed batch ");
+        try
+        {
+            string path=Path.Combine(directory.FullName,"capture.cmd");
+            File.WriteAllText(path,"@echo off\r\nsetlocal DisableDelayedExpansion\r\n"+
+                "set \"REBORN_COMPOSE_FIRST=%~1\"\r\nset \"REBORN_COMPOSE_SECOND=%~2\"\r\nset \"REBORN_COMPOSE_THIRD=%~3\"\r\n"+
+                "if not defined REBORN_COMPOSE_FIRST set \"REBORN_COMPOSE_FIRST=__EMPTY__\"\r\n"+
+                "if not defined REBORN_COMPOSE_SECOND set \"REBORN_COMPOSE_SECOND=__EMPTY__\"\r\n"+
+                "if not defined REBORN_COMPOSE_THIRD set \"REBORN_COMPOSE_THIRD=__EMPTY__\"\r\n"+
+                "set REBORN_COMPOSE_FIRST\r\nset REBORN_COMPOSE_SECOND\r\nset REBORN_COMPOSE_THIRD\r\n");
+            var expansion=CommandArguments.FormatBatch(template,terms);
+            var info=LaunchOptions.Build(path,expansion.Arguments,directory.FullName,false,true,expansion.Environment);
+            foreach(var key in System.Linq.Enumerable.ToArray(info.Environment.Keys))
+                if(key.StartsWith("REBORN_COMPOSE_",StringComparison.OrdinalIgnoreCase))info.Environment.Remove(key);
+            info.RedirectStandardOutput=true;
+            info.RedirectStandardError=true;
+            using var process=Process.Start(info) ?? throw new InvalidOperationException("Could not launch owned fixture.");
+            var stdout=process.StandardOutput.ReadToEndAsync();
+            var stderr=process.StandardError.ReadToEndAsync();
+            using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            try { await process.WaitForExitAsync(timeout.Token); }
+            finally
+            {
+                if(!process.HasExited)
+                {
+                    process.Kill(entireProcessTree:true);
+                    process.WaitForExit(5000);
+                }
+            }
+            Assert.Equal(0,process.ExitCode);
+            Assert.Equal(new[]{"REBORN_COMPOSE_FIRST="+expected[0],"REBORN_COMPOSE_SECOND="+expected[1],"REBORN_COMPOSE_THIRD="+expected[2]},
+                (await stdout).Trim().Split(new[]{"\r\n","\n"},StringSplitOptions.None));
+            Assert.Equal("",(await stderr).Trim());
+        }
+        finally {directory.Delete(true);}
+    }
 }
