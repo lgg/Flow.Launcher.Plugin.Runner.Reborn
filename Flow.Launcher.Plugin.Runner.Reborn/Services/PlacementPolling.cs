@@ -22,6 +22,7 @@ internal static class PlacementPolling
             var current = observe();
             cancellationToken.ThrowIfCancellationRequested();
             if (timedOut()) break;
+            if (current!=null && !WindowPlacementService.HasValidWindowIdentity(current)) current=null;
             if (current != null && prior != null &&
                 current.Handle == prior.Handle && current.Pid == prior.Pid && current.Started == prior.Started &&
                 WindowPlacementService.HasSameWindowClass(prior.ClassName,current.ClassName))

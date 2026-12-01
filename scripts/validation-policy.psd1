@@ -1,6 +1,6 @@
 @{
     # Minimum number of source-defined xUnit cases for the current roadmap.
-    MinimumExpectedTests = 2258
+    MinimumExpectedTests = 2287
     # Separate .NET 10 helper suite (shared contracts + release executable smoke).
-    MinimumExpectedHelperTests = 1295
+    MinimumExpectedHelperTests = 1311
 }

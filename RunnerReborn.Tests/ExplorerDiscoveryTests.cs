@@ -369,4 +369,80 @@ public class ExplorerDiscoveryTests
         }
         finally {release.Set();}
     }
+
+    public sealed class MalformedCollection
+    {
+        private readonly object? _count;
+        public MalformedCollection(object? count)=>_count=count;
+        public object? Count => _count is Exception ex ? throw ex : _count;
+        public int Reads {get;private set;}
+        public object Item(int index)
+        {
+            Reads++;
+            throw new InvalidOperationException("Invalid count must not access entries");
+        }
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("text")]
+    [InlineData("negative")]
+    [InlineData("oversized")]
+    [InlineData("overflow")]
+    [InlineData("com")]
+    [InlineData("binder")]
+    [InlineData("cast")]
+    [InlineData("format")]
+    [InlineData("argument")]
+    [InlineData("operation")]
+    public void MalformedCollectionCountNeverRanksEntriesAndReleasesObjects(string kind)
+    {
+        object? value=kind switch
+        {
+            "null"=>null,
+            "text"=>"invalid",
+            "negative"=>-1,
+            "oversized"=>10001,
+            "overflow"=>new OverflowException("fixture"),
+            "com"=>new COMException("fixture"),
+            "binder"=>new Microsoft.CSharp.RuntimeBinder.RuntimeBinderException("fixture"),
+            "cast"=>new InvalidCastException("fixture"),
+            "format"=>new FormatException("fixture"),
+            "argument"=>new ArgumentException("fixture"),
+            _=>new InvalidOperationException("fixture")
+        };
+        var collection=new MalformedCollection(value);
+        var shell=new Shell(collection);
+        var released=new List<object?>();
+        Assert.Empty(ExplorerPathsService.DiscoverPaths(()=>shell,
+            _=>throw new InvalidOperationException("No valid paths"),released.Add));
+        Assert.Equal(new object?[]{collection,shell},released);
+        Assert.Equal(0,collection.Reads);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RepeatedNativeHandlesCannotChangeTheirOriginalRanking(bool minimized)
+    {
+        var paths=new Dictionary<IntPtr,string>
+        {
+            [IntPtr.Zero]=@"C:\invalid",
+            [new(1)]=@"C:\first",
+            [new(2)]=@"C:\second"
+        };
+        var calls=new List<IntPtr>();
+        var ordered=ExplorerPathsService.OrderPaths(paths,callback=>
+        {
+            foreach(int h in new[]{0,1,2,1,0,2})Assert.True(callback(new IntPtr(h)));
+            return true;
+        },h=>{Assert.NotEqual(IntPtr.Zero,h);return true;},h=>
+        {
+            calls.Add(h);
+            return h==new IntPtr(1) && minimized;
+        });
+        Assert.Equal(new[]{new IntPtr(1),new IntPtr(2)},calls);
+        Assert.Equal(minimized?new[]{@"C:\second",@"C:\first"}:new[]{@"C:\first",@"C:\second"},ordered);
+    }
+
 }

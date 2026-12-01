@@ -224,8 +224,8 @@ internal static class WindowPlacementService
     internal static MatchEvidence Evidence(Window w, LaunchSnapshot snapshot, int root, long rootStart,
         IReadOnlyDictionary<int, long> children, string? expected, IntPtr foreground, bool moveExisting, bool allowBroker = true, bool shellAssociation = false)
     {
-        if (w.Handle==IntPtr.Zero || w.Handle==snapshot.Target.FlowWindow || w.Pid<=0 ||
-            w.Pid==Environment.ProcessId || w.Started<=0 || string.IsNullOrEmpty(w.ClassName)) return MatchEvidence.None;
+        if (!HasValidWindowIdentity(w) || w.Handle==snapshot.Target.FlowWindow ||
+            w.Pid==Environment.ProcessId) return MatchEvidence.None;
         // A pre-existing hidden window becoming visible is not a new window. When the old
         // process was inaccessible, do not assume PID/handle reuse based on missing data.
         bool isNew = !snapshot.Before.TryGetValue(w.Handle, out var old) || old.Pid != w.Pid ||
@@ -629,8 +629,13 @@ internal static class WindowPlacementService
 
     // Unknown class names are not evidence of identity, even when both
     // observations failed in the same way.
+    internal static bool HasValidWindowIdentity(Window candidate) =>
+        candidate.Handle!=IntPtr.Zero && candidate.Pid>0 && candidate.Started>0 &&
+        !string.IsNullOrEmpty(candidate.ClassName) && candidate.ClassName.IndexOf('\0')<0;
+
     internal static bool HasSameWindowClass(string? expected,string? observed) =>
-        !string.IsNullOrEmpty(expected) && string.Equals(expected,observed,StringComparison.Ordinal);
+        !string.IsNullOrEmpty(expected) && expected.IndexOf('\0')<0 &&
+        string.Equals(expected,observed,StringComparison.Ordinal);
 
     internal static bool StillSameWindow(Window candidate) =>
         StillSameWindowCore(candidate,IsMovableWindow,GetWindowThreadProcessId,ReadCreationTime,ReadClassName);
@@ -638,7 +643,7 @@ internal static class WindowPlacementService
     internal static bool StillSameWindowCore(Window candidate,Func<IntPtr,bool> movable,ReadWindowPid readPid,
         Func<int,long> readCreation,Func<IntPtr,string?> readClass)
     {
-        if (candidate.Handle==IntPtr.Zero || candidate.Pid<=0 || candidate.Started<=0 || string.IsNullOrEmpty(candidate.ClassName)) return false;
+        if (!HasValidWindowIdentity(candidate)) return false;
         if (!movable(candidate.Handle)) return false;
         if (readPid(candidate.Handle,out var pid)==0 ||
             pid!=candidate.Pid || readCreation((int)pid)!=candidate.Started) return false;

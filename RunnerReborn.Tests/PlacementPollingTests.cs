@@ -151,4 +151,47 @@ public class PlacementPollingTests
             ()=>throw new InvalidOperationException("No observation"),
             ()=>throw new InvalidOperationException("No delay"),()=>true,4));
     }
+
+    [Theory]
+    [InlineData("zero-hwnd",false)]
+    [InlineData("zero-hwnd",true)]
+    [InlineData("zero-pid",false)]
+    [InlineData("zero-pid",true)]
+    [InlineData("negative-pid",false)]
+    [InlineData("negative-pid",true)]
+    [InlineData("zero-start",false)]
+    [InlineData("zero-start",true)]
+    [InlineData("negative-start",false)]
+    [InlineData("negative-start",true)]
+    [InlineData("null-class",false)]
+    [InlineData("null-class",true)]
+    [InlineData("empty-class",false)]
+    [InlineData("empty-class",true)]
+    [InlineData("nul-class",false)]
+    [InlineData("nul-class",true)]
+    public async Task RepeatedMalformedIdentityCannotEstablishStability(string mode,bool recover)
+    {
+        var valid=W(10);
+        var invalid=mode switch
+        {
+            "zero-hwnd"=>valid with {Handle=IntPtr.Zero},
+            "zero-pid"=>valid with {Pid=0},
+            "negative-pid"=>valid with {Pid=-1},
+            "zero-start"=>valid with {Started=0},
+            "negative-start"=>valid with {Started=-1},
+            "null-class"=>valid with {ClassName=null},
+            "empty-class"=>valid with {ClassName=""},
+            _=>valid with {ClassName="Fixture\0Window"}
+        };
+        var sequence=new Queue<WindowPlacementService.Window?>(recover?
+            new[]{valid,invalid,invalid,valid,valid}:new[]{invalid,invalid});
+        int count=sequence.Count;
+        var result=await PlacementPolling.WaitForStableWindowAsync(()=>sequence.Dequeue(),
+            ()=>Task.CompletedTask,()=>false,count);
+        Assert.Equal(recover?valid:null,result);
+        Assert.Empty(sequence);
+        Assert.False(WindowPlacementService.HasValidWindowIdentity(invalid));
+        Assert.True(WindowPlacementService.HasValidWindowIdentity(valid));
+    }
+
 }

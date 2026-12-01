@@ -283,3 +283,7 @@ Added 41 plugin cases, including 10 shared helper cases. Primary fallback is que
 ## Detached editor selection and confirmed dirty baseline (source only)
 
 Added 21 plugin integration cases for delayed selections after deletion/replacement/reload, deletion of unrelated or absent drafts, and dirty-state observations during confirmed or failed host writes. Reject detached selections, clear them when their collection changes, and compare the editor against the last confirmed settings while the host temporarily holds a pending payload. Strengthened the existing modal-dialog stale selection fixtures. Floors 2258 plugin and 1295 helper. No execution.
+
+## Explorer collection metadata and repeated invalid window observations (source only)
+
+Added 13 plugin-only Explorer cases and 16 shared identity polling cases. Invalid or implausibly large automation collection counts are rejected before indexing; expected metadata exceptions retain the existing safe fallback and release both outer COM objects. Native Z-order ranking ignores duplicate and zero handles. Identity validation is shared between candidate evidence, final native revalidation and the stability poll; repeated malformed observations cannot establish stability. The 10,000-entry sanity bound avoids monopolizing the one discovery worker on corrupted metadata. Floors: 2287 plugin, 1311 helper. No execution.

@@ -78,6 +78,9 @@ internal static class ExplorerPathsService
             if (collection == null) return new();
             dynamic windows = collection;
             int count = windows.Count;
+            // A corrupted automation collection must not monopolize the
+            // single discovery worker with billions of nonexistent items.
+            if (count<0 || count>10000) return new();
             for (int i = 0; i < count; i++)
             {
                 object? item = null;
@@ -110,6 +113,11 @@ internal static class ExplorerPathsService
         }
         catch (COMException) { }
         catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
+        catch (InvalidCastException) { }
+        catch (FormatException) { }
+        catch (OverflowException) { }
+        catch (ArgumentException) { }
+        catch (InvalidOperationException) { }
         finally { release(collection); release(shell); }
         return paths.Count==0 ? new() : orderPaths(paths);
     }
@@ -118,9 +126,10 @@ internal static class ExplorerPathsService
         Func<Func<IntPtr,bool>,bool> enumerate,Func<IntPtr,bool> eligible,Func<IntPtr,bool> isIconic)
     {
         var ordered=new List<(string Path,bool Minimized)>();
+        var seen=new HashSet<IntPtr>();
         bool complete=enumerate(hwnd =>
         {
-            if (paths.TryGetValue(hwnd,out var path) && eligible(hwnd))
+            if (hwnd!=IntPtr.Zero && seen.Add(hwnd) && paths.TryGetValue(hwnd,out var path) && eligible(hwnd))
                 ordered.Add((path,isIconic(hwnd)));
             return true;
         });
