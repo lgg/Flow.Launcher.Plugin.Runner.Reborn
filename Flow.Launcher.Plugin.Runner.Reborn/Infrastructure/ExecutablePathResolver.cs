@@ -35,9 +35,24 @@ internal static class ExecutablePathResolver
     public static bool CanResolve(string? path, string? workingDirectory = null) =>
         Resolve(path, workingDirectory) != null;
 
-    public static string? Resolve(string? path, string? workingDirectory = null, bool allowRemote = true, bool workingDirectoryIsLiteral = false)
+    public static string? Resolve(string? path, string? workingDirectory = null, bool allowRemote = true, bool workingDirectoryIsLiteral = false) =>
+        ResolveWith(path,workingDirectory,allowRemote,workingDirectoryIsLiteral,new ResolutionOperations());
+
+    internal sealed class ResolutionOperations
     {
-        try { return ResolveCore(path,workingDirectory,allowRemote,workingDirectoryIsLiteral); }
+        internal Func<string,bool> Exists {get;init;} = File.Exists;
+        internal Func<string,bool> IsRemote {get;init;} = IsRemotePath;
+        internal Func<string,string> FullPath {get;init;} = Path.GetFullPath;
+        internal Func<string,string,string> FullPathRelative {get;init;} = Path.GetFullPath;
+        internal Func<IEnumerable<string>> Directories {get;init;} = SearchDirectories;
+        internal Func<string,bool,string?> RegisteredApp {get;init;} = FindRegisteredApp;
+        internal Func<string?> PathExtensions {get;init;} = ()=>Environment.GetEnvironmentVariable("PATHEXT");
+    }
+
+    internal static string? ResolveWith(string? path,string? workingDirectory,bool allowRemote,
+        bool workingDirectoryIsLiteral,ResolutionOperations ops)
+    {
+        try { return ResolveCore(path,workingDirectory,allowRemote,workingDirectoryIsLiteral,ops); }
         catch (ArgumentException) { return null; }
         catch (NotSupportedException) { return null; }
         catch (IOException) { return null; }
@@ -54,7 +69,7 @@ internal static class ExecutablePathResolver
         return extensions.Length == 0 ? DefaultExtensions.ToArray() : extensions;
     }
 
-    private static string? ResolveCore(string? path, string? workingDirectory,bool allowRemote,bool workingDirectoryIsLiteral)
+    private static string? ResolveCore(string? path, string? workingDirectory,bool allowRemote,bool workingDirectoryIsLiteral,ResolutionOperations ops)
     {
         var candidate = Normalize(path);
         if (string.IsNullOrWhiteSpace(candidate) || candidate.IndexOf('\0')>=0) return null;
@@ -62,14 +77,14 @@ internal static class ExecutablePathResolver
         if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri) && uri.IsFile &&
             candidate.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) candidate = uri.LocalPath;
         var extensions = Path.HasExtension(candidate) ? Array.Empty<string>() :
-            Extensions(Environment.GetEnvironmentVariable("PATHEXT"));
+            Extensions(ops.PathExtensions());
 
         string? Find(string full)
         {
-            if (!allowRemote && IsRemotePath(full)) return null;
-            if (File.Exists(full)) return Path.GetFullPath(full);
+            if (!allowRemote && ops.IsRemote(full)) return null;
+            if (ops.Exists(full)) return ops.FullPath(full);
             foreach (var extension in extensions)
-                if (File.Exists(full + extension)) return Path.GetFullPath(full + extension);
+                if (ops.Exists(full + extension)) return ops.FullPath(full + extension);
             return null;
         }
 
@@ -81,10 +96,13 @@ internal static class ExecutablePathResolver
         if (candidate.Contains(Path.DirectorySeparatorChar) || candidate.Contains(Path.AltDirectorySeparatorChar))
         {
             var directory=workingDirectoryIsLiteral ? workingDirectory ?? "" : NormalizeDirectory(workingDirectory);
-            return Path.IsPathFullyQualified(directory) ? Find(Path.GetFullPath(candidate,directory)) : null;
+            // GetFullPath can itself expand short names, so reject an offline
+            // network base before normalizing the relative executable.
+            if (!Path.IsPathFullyQualified(directory) || (!allowRemote && ops.IsRemote(directory))) return null;
+            return Find(ops.FullPathRelative(candidate,directory));
         }
 
-        foreach (var searchDirectory in SearchDirectories())
+        foreach (var searchDirectory in ops.Directories())
         {
             try
             {
@@ -93,10 +111,13 @@ internal static class ExecutablePathResolver
             }
             catch (ArgumentException) { }
             catch (NotSupportedException) { }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (SecurityException) { }
         }
         // ShellExecute also honors Windows App Paths registrations. Resolve the file first
         // so validation, launch and application identity all use the same path.
-        return FindRegisteredApp(candidate,allowRemote);
+        return ops.RegisteredApp(candidate,allowRemote);
     }
 
     private static IEnumerable<string> SearchDirectories() =>
