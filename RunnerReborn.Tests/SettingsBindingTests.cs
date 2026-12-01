@@ -196,4 +196,30 @@ public class SettingsBindingTests
             Assert.Equal(new[]{"a edited","b edited"},f.Host.Settings.Commands.Select(c=>c.Description));
         });
     }
+
+    // d737b66: generated InitializeComponent's already-loaded branch.
+    // Reinitialization must not duplicate the real XAML click handlers.
+    [Fact]
+    public void RepeatedXamlInitializationRetainsControlsAndRegistersHandlersOnlyOnce()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(new Command{Shortcut="a",Path="https://example.com",IconMode=CommandIconMode.Default});
+            var panel=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
+            var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
+            using var visual=new SettingsVisualHost(panel);
+            var list=Assert.IsType<ListBox>(panel.FindName("LbxCommands"));
+            var add=Assert.Single(Descendants(panel).OfType<Button>(),b=>Equals(b.Content,"Add"));
+            panel.InitializeComponent();
+            panel.InitializeComponent();
+            visual.Synchronize();
+            Assert.Same(list,panel.FindName("LbxCommands"));
+            Assert.Same(add,Assert.Single(Descendants(panel).OfType<Button>(),b=>Equals(b.Content,"Add")));
+            add.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent,add));
+            visual.Synchronize();
+            Assert.Equal(2,vm.Commands!.Count);
+            Assert.True(vm.HasUnsavedChanges);
+            Assert.Equal(0,f.Host.SaveCalls);
+        });
+    }
 }

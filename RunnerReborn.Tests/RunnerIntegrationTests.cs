@@ -1101,4 +1101,67 @@ public class RunnerIntegrationTests
         }
         else Assert.Equal(c.Path,start.FileName);
     }
+
+    // d737b66 branch 209: the second serialization can overlap a settings
+    // change after a concurrent invocation forced a monitor-less request.
+    [Theory]
+    [InlineData(false,"removed")]
+    [InlineData(false,"changed")]
+    [InlineData(false,"equivalent")]
+    [InlineData(true,"removed")]
+    [InlineData(true,"changed")]
+    [InlineData(true,"equivalent")]
+    public async Task SupersededHelperRequestIsRevalidatedAfterMonitorlessSerialization(bool batch,string outcome)
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget(batch?"fixture.cmd":"fixture.exe"),template:"{0}");
+        c.RunAsAdministrator=true;
+        c.MoveExistingWindow=true;
+        f.Publish(c);
+        f.Runner.CaptureTarget=_=>Target();
+        f.Runner.HelperExists=_=>true;
+        var requests=new List<HelperLaunchRequest>();
+        f.Runner.BuildHelperStart=(helper,monitor,executable,args,directory,move,hide,values)=>
+        {
+            var start=LaunchOptions.BuildHelper(helper,monitor,executable,args,directory,move,hide,values);
+            var request=HelperLaunchRequest.Parse(start.ArgumentList.ToArray(),_=>true);
+            requests.Add(request);
+            if(requests.Count==1)
+            {
+                using var newer=PlacementCoordinator.Register();
+                Assert.True(PlacementCoordinator.Supersede(WindowPlacementService.PlacementKey(c.Path),newer));
+            }
+            else
+            {
+                if(outcome=="removed")f.Publish();
+                else
+                {
+                    var updated=c.Snapshot();
+                    if(outcome=="changed")updated.Description="new configuration";
+                    f.Publish(updated);
+                }
+            }
+            return start;
+        };
+        bool expected=outcome=="equivalent";
+        Assert.Equal(expected,await Invoke(f,"t value"));
+        Assert.Equal(2,requests.Count);
+        Assert.Equal(Target().Device,requests[0].Monitor);
+        Assert.True(requests[0].MoveExisting);
+        Assert.Equal("",requests[1].Monitor);
+        Assert.False(requests[1].MoveExisting);
+        if(batch)Assert.Equal("value",requests[1].BatchValues!["RUNNER_REBORN_ARG_0"]);
+        if(expected)
+        {
+            var started=HelperLaunchRequest.Parse(Assert.Single(f.Starts).ArgumentList.ToArray(),_=>true);
+            Assert.Equal("",started.Monitor);
+            Assert.Equal(requests[1].Arguments,started.Arguments);
+            Assert.Empty(f.Host.Messages);
+        }
+        else
+        {
+            Assert.Empty(f.Starts);
+            Assert.Equal("Command changed",Assert.Single(f.Host.Messages).Title);
+        }
+    }
 }

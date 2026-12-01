@@ -204,10 +204,13 @@ public partial class RunnerSettings
         }
         Vector diff;
         try { diff=_dragStartPoint.Value-position(); }
-        catch (Exception ex) when (IsDragBoundaryFailure(ex))
+        catch (Exception ex)
         {
+            // A failed pointer observation invalidates the gesture even
+            // when the exception is unexpected and must propagate.
             _dragStartPoint=null;
             _dragCommand=null;
+            if (!IsDragBoundaryFailure(ex)) throw;
             NotifySafely(ex.Message,"Drag unavailable");
             return;
         }
@@ -227,12 +230,14 @@ public partial class RunnerSettings
 
     private void LbxCommands_Drop(object sender, DragEventArgs e)
     {
-        // A copy-only or link-only source has not consented to a move.
-        if ((e.AllowedEffects & DragDropEffects.Move)==0) return;
-        if (!TryDrop(e.Data,e.OriginalSource as DependencyObject,
-            target=>LbxCommands.ItemContainerGenerator.ItemFromContainer(target) as CommandViewModel)) return;
+        // WPF initializes Effects to AllowedEffects. Returning without
+        // clearing it can report a successful move/copy to the drag source
+        // even though this reorder-only list did not accept the payload.
+        bool moved=(e.AllowedEffects & DragDropEffects.Move)!=0 &&
+            TryDrop(e.Data,e.OriginalSource as DependencyObject,
+                target=>LbxCommands.ItemContainerGenerator.ItemFromContainer(target) as CommandViewModel);
+        e.Effects=moved?DragDropEffects.Move:DragDropEffects.None;
         e.Handled=true;
-        e.Effects=DragDropEffects.Move;
     }
 
     internal bool TryDrop(System.Windows.IDataObject data,DependencyObject? source,Func<ListBoxItem,CommandViewModel?> resolveTarget) =>

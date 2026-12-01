@@ -873,6 +873,9 @@ public class SettingsPanelTests
     [Theory]
     [InlineData("move")]
     [InlineData("copy-only")]
+    [InlineData("link-only")]
+    [InlineData("no-effects")]
+    [InlineData("untyped")]
     [InlineData("foreign")]
     [InlineData("same-item")]
     public void RoutedDropUsesActualGeneratedContainerAndHonorsAllowedEffects(string mode)
@@ -889,8 +892,15 @@ public class SettingsPanelTests
             visual.Synchronize();
             var container=Assert.IsType<ListBoxItem>(list.ItemContainerGenerator.ContainerFromItem(target));
             var payload=mode=="foreign"?new CommandViewModel(Cmd("foreign")):before[0];
-            var data=new System.Windows.DataObject(typeof(CommandViewModel),payload);
-            var allowed=mode=="copy-only"?DragDropEffects.Copy:DragDropEffects.Move;
+            var data=mode=="untyped"?new System.Windows.DataObject("unrelated"):
+                new System.Windows.DataObject(typeof(CommandViewModel),payload);
+            var allowed=mode switch
+            {
+                "copy-only"=>DragDropEffects.Copy,
+                "link-only"=>DragDropEffects.Link,
+                "no-effects"=>DragDropEffects.None,
+                _=>DragDropEffects.Move
+            };
             var ctor=typeof(DragEventArgs).GetConstructor(System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic,
                 binder:null,new[]{typeof(System.Windows.IDataObject),typeof(DragDropKeyStates),typeof(DragDropEffects),
                     typeof(DependencyObject),typeof(Point)},modifiers:null);
@@ -911,6 +921,8 @@ public class SettingsPanelTests
             }
             else
             {
+                Assert.True(args.Handled);
+                Assert.Equal(DragDropEffects.None,args.Effects);
                 Assert.Equal(before,vm.Commands);
                 Assert.False(vm.HasUnsavedChanges);
             }
@@ -928,6 +940,47 @@ public class SettingsPanelTests
             try { Assert.Same(parent,RunnerSettings.FindAncestor<ListBoxItem>(child)); }
             finally { ContentOperations.SetParent(child,null); }
             Assert.Null(RunnerSettings.FindAncestor<ListBoxItem>(child));
+        });
+    }
+
+    [Theory]
+    [InlineData("begin")]
+    [InlineData("position")]
+    [InlineData("drag")]
+    [InlineData("drop")]
+    public void UnexpectedDragFailurePropagatesWithoutRetainingStaleGesture(string stage)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd("a"),Cmd("b"));
+            var panel=Panel(f,out var vm);
+            var before=vm.Commands!.ToArray();
+            var item=new ListBoxItem{DataContext=before[0]};
+            var error=new IOException("unexpected drag callback failure");
+            int notices=0;
+            panel.Notify=(_,_)=>notices++;
+            var moved=new List<CommandViewModel>();
+            if(stage=="drop")
+            {
+                Assert.Same(error,Assert.Throws<IOException>(()=>panel.TryDropCore(()=>true,()=>throw error,
+                    item,_=>before[1])));
+            }
+            else
+            {
+                panel.BeginDrag(item,()=>new Point(0,0));
+                if(stage=="begin")Assert.Same(error,Assert.Throws<IOException>(()=>panel.BeginDrag(item,()=>throw error)));
+                else Assert.Same(error,Assert.Throws<IOException>(()=>panel.MoveDrag(true,
+                    ()=>stage=="position"?throw error:new Point(SystemParameters.MinimumHorizontalDragDistance+1,0),
+                    _=>throw error)));
+                panel.MoveDrag(true,()=>new Point(100,100),moved.Add);
+                Assert.Empty(moved);
+            }
+            panel.BeginDrag(item,()=>new Point(0,0));
+            panel.MoveDrag(true,()=>new Point(SystemParameters.MinimumHorizontalDragDistance+1,0),moved.Add);
+            Assert.Same(before[0],Assert.Single(moved));
+            Assert.Equal(0,notices);
+            Assert.Equal(before,vm.Commands);
+            Assert.False(vm.HasUnsavedChanges);
         });
     }
 }

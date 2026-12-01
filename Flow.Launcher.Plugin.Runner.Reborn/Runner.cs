@@ -30,6 +30,8 @@ public class Runner : IPlugin, ISettingProvider
     internal Func<WindowPlacementService.LaunchSnapshot,Process?,string,bool,Action<string>,PlacementCoordinator.Lease?,Task> RelocateWindow {get;set;} = WindowPlacementService.PlaceAsync;
     internal Func<Task<string?>> ExplorerDirectory {get;set;} = ExplorerPathsService.GetForemostPathAsync;
     internal Func<string,bool> HelperExists {get;set;} = File.Exists;
+    internal Func<string,string?,string,string,string?,bool,bool,IReadOnlyDictionary<string,string>?,ProcessStartInfo>
+        BuildHelperStart {get;set;} = LaunchOptions.BuildHelper;
 
     internal static void PublishCommands(IEnumerable<Command> commands) => Volatile.Write(ref _activeCommands,commands.ToArray());
 
@@ -196,7 +198,7 @@ public class Runner : IPlugin, ISettingProvider
                     "PlacementHelper", "RunnerReborn.PlacementHelper.exe");
                 if (HelperExists(helper))
                 {
-                    var helperStart = LaunchOptions.BuildHelper(helper, target?.Device, args.FileName,
+                    var helperStart = BuildHelperStart(helper, target?.Device, args.FileName,
                         args.Arguments, directory, moveExisting, command.HideConsoleWindow,args.BatchValues);
                     if (!EnsureCurrent(command)) return false;
                     // File discovery and helper request serialization may have
@@ -204,7 +206,7 @@ public class Runner : IPlugin, ISettingProvider
                     // this older request while it is still in our process.
                     if (target!=null && !PlacementCoordinator.Supersede(placementKey,ticket))
                     {
-                        helperStart=LaunchOptions.BuildHelper(helper,null,args.FileName,
+                        helperStart=BuildHelperStart(helper,null,args.FileName,
                             args.Arguments,directory,false,command.HideConsoleWindow,args.BatchValues);
                         if (!EnsureCurrent(command)) return false;
                     }
