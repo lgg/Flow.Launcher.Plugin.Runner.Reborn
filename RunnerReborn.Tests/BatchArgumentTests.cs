@@ -115,4 +115,32 @@ public class BatchArgumentTests
         Assert.Equal("\"^\"",CommandArguments.FormatBatch("\"^{0}\"",Array.Empty<string>()).Arguments);
         Assert.Equal("^^%RUNNER_REBORN_ARG_0%",CommandArguments.FormatBatch("^^{0}",new[]{"value"}).Arguments);
     }
+
+    [Theory]
+    [InlineData("!RUNNER_REBORN_BATCH_FILE!")]
+    [InlineData("%RUNNER_REBORN_ARG_")]
+    [InlineData("!runner_reborn_arg_")]
+    public void ReservedTemplateNamespacesAreRejectedEvenWithoutDynamicTerms(string template)
+        => Assert.Throws<FormatException>(()=>CommandArguments.FormatBatch(template,Array.Empty<string>()));
+
+    [Fact] public void QuotedWildcardJoinsTermsThroughSeparateEnvironmentValues()
+    {
+        var expansion=CommandArguments.FormatBatch("\"{*}\"",new[]{"one","two words",""});
+        Assert.Equal("\"%RUNNER_REBORN_ARG_0%%RUNNER_REBORN_ARG_1%%RUNNER_REBORN_ARG_2%%RUNNER_REBORN_ARG_3%\"",expansion.Arguments);
+        Assert.Equal("one",expansion.Environment["RUNNER_REBORN_ARG_0"]);
+        Assert.Equal(" ",expansion.Environment["RUNNER_REBORN_ARG_1"]);
+        Assert.Equal("two words",expansion.Environment["RUNNER_REBORN_ARG_2"]);
+        Assert.Equal(" ",expansion.Environment["RUNNER_REBORN_ARG_3"]);
+        Assert.Equal(4,expansion.Environment.Count);
+    }
+
+    [Fact] public void RepeatedEnvironmentReferencesAreIncludedInExpandedCommandLength()
+    {
+        var expansion=CommandArguments.FormatBatch("{0} {0} {0}",new[]{new string('x',3000)});
+        Assert.Equal(3,expansion.Environment.Count);
+        Assert.Throws<FormatException>(()=>BatchEnvironment.ValidateCommandLength(@"C:\fixture.cmd",expansion.Arguments,expansion.Environment));
+        var values=new System.Collections.Generic.Dictionary<string,string>{{BatchEnvironment.ArgumentPrefix+"0",new string('x',3000)}};
+        Assert.Throws<FormatException>(()=>BatchEnvironment.ValidateCommandLength(@"C:\fixture.cmd",
+            "%RUNNER_REBORN_ARG_0% %RUNNER_REBORN_ARG_0% %RUNNER_REBORN_ARG_0%",values));
+    }
 }

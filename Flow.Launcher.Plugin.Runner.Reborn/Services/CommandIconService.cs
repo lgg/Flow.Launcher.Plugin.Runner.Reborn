@@ -151,7 +151,7 @@ internal static class CommandIconService
     {
         try
         {
-            var relative=ExecutablePathResolver.Normalize(configured);
+            var relative=ExecutablePathResolver.NormalizeDirectory(configured);
             if (string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative) ||
                 ExecutablePathResolver.IsUrl(relative)) return null;
             var directory=Path.GetDirectoryName(Path.GetFullPath(settingsPath))!;

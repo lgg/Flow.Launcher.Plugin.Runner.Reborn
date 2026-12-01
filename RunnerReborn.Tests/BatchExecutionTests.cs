@@ -18,6 +18,18 @@ public class BatchExecutionTests
     [InlineData("a;b")]
     [InlineData("key=value")]
     [InlineData("https://example.com/?key=value")]
+    [InlineData("a&b")]
+    [InlineData("a|b")]
+    [InlineData("a<b")]
+    [InlineData("a>b")]
+    [InlineData("a^b")]
+    [InlineData("a(b)")]
+    [InlineData("a!b")]
+    [InlineData("a%TEMP%b")]
+    [InlineData("two words")]
+    [InlineData("C:\\some folder\\")]
+    [InlineData("a,b;c=d&x|y")]
+
     public async Task DynamicBatchArgumentSurvivesActualCmdParsing(string value)
     {
         var directory=Directory.CreateTempSubdirectory("reborn %test% (batch) ");
