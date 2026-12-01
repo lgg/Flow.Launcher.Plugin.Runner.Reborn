@@ -587,4 +587,36 @@ public class IconServiceTests
             }
         });
     }
+
+    [Theory]
+    [InlineData("custom-hit",true,1)]
+    [InlineData("custom-missing",true,2)]
+    [InlineData("custom-and-default-missing",false,2)]
+    [InlineData("default-hit",true,1)]
+    [InlineData("default-missing",false,1)]
+    [InlineData("relative-globe",true,1)]
+    public void IconPreviewFallbackDecodesOnlyNecessaryImages(string mode,bool expected,int expectedCalls)
+    {
+        Sta(()=>
+        {
+            const string plugin=@"C:\fixture\plugin";
+            string fallback=Path.Combine(plugin,CommandIconService.DefaultIcon);
+            const string custom=@"C:\fixture\custom.png";
+            string path=mode.StartsWith("default",StringComparison.Ordinal)?CommandIconService.DefaultIcon:
+                mode=="relative-globe"?"Images/globe.png":custom;
+            var bitmap=BitmapSource.Create(1,1,96,96,PixelFormats.Bgra32,null,new byte[4],4);
+            var calls=new System.Collections.Generic.List<string>();
+            var image=CommandIconService.PreviewCore(path,plugin,file=>
+            {
+                calls.Add(file);
+                if(mode=="custom-and-default-missing" || mode=="default-missing")return null;
+                if(mode=="custom-missing" && file!=fallback)return null;
+                return bitmap;
+            });
+            Assert.Same(expected?bitmap:null,image);
+            Assert.Equal(expectedCalls,calls.Count);
+            Assert.Equal(Path.IsPathFullyQualified(path)?path:Path.Combine(plugin,path),calls[0]);
+            if(expectedCalls==2)Assert.Equal(fallback,calls[1]);
+        });
+    }
 }

@@ -851,4 +851,89 @@ public class SettingsUiIntegrationTests
             Assert.Equal(dirty,draft.IsDirty);
         });
     }
+
+    [Theory]
+    [InlineData("throw")]
+    [InlineData("null-list")]
+    [InlineData("null-item")]
+    [InlineData("empty-id")]
+    [InlineData("blank-id")]
+    [InlineData("nul-id")]
+    [InlineData("empty-label")]
+    [InlineData("nul-label")]
+    public void FailedDisplayRefreshRetainsPreviousChoicesAndSavedSelection(string mode)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            var command=Cmd();command.MonitorDevice="stable";command.WindowPlacement=PlacementMode.SpecificMonitor;
+            using var f=new FlowHostFixture(command);
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.DisplayProvider=()=>new[]{new DisplayChoice("stable","Original display")};
+            vm.LoadCommands();
+            var model=Assert.Single(vm.Commands!);vm.SelectedCommand=model;
+            var original=vm.Displays;
+            int events=0;
+            vm.PropertyChanged+=(_,args)=>{if(args.PropertyName==nameof(vm.Displays))events++;};
+            vm.DisplayProvider=()=>mode switch
+            {
+                "throw"=>throw new IOException("fixture"),
+                "null-list"=>null!,
+                "null-item"=>new DisplayChoice[]{null!},
+                "empty-id"=>new[]{new DisplayChoice("","Fixture")},
+                "blank-id"=>new[]{new DisplayChoice(" ","Fixture")},
+                "nul-id"=>new[]{new DisplayChoice("bad\0id","Fixture")},
+                "empty-label"=>new[]{new DisplayChoice("new","")},
+                _=>new[]{new DisplayChoice("new","bad\0label")}
+            };
+            vm.RefreshDisplays();
+            Assert.Same(original,vm.Displays);
+            Assert.Equal(0,events);
+            Assert.Same(model,vm.SelectedCommand);
+            Assert.Equal("stable",model.MonitorDevice);
+            Assert.False(vm.HasUnsavedChanges);
+            Assert.Contains(f.Host.Warnings,w=>w.Contains("Could not enumerate displays"));
+            vm.DisplayProvider=()=>new[]{new DisplayChoice("stable","Recovered display")};
+            vm.RefreshDisplays();
+            Assert.Equal(1,events);
+            Assert.Contains(vm.Displays,d=>d.Id=="stable"&&d.Label=="Recovered display");
+        });
+    }
+
+    [Theory]
+    [InlineData("stable")]
+    [InlineData("STABLE")]
+    [InlineData("Stable")]
+    public void DuplicateNativeMonitorIdentitiesPreserveExactSavedChoiceWithoutDuplicateValues(string saved)
+    {
+        var choices=RunnerSettingsViewModel.MergeDisplayChoices(
+            new[]{new DisplayChoice("stable","First"),new DisplayChoice("STABLE","Duplicate"),
+                  new DisplayChoice("stable","Duplicate two"),new DisplayChoice("second","Other")},
+            new[]{saved,saved,""," ","bad\0id"});
+        Assert.Single(choices,d=>d.Id=="stable");
+        Assert.Single(choices,d=>d.Id=="second");
+        Assert.Single(choices,d=>d.Id==saved);
+        Assert.Equal(saved=="stable"?3:4,choices.Count);
+        Assert.Equal(saved=="stable"?"First":"First (saved ID)",Assert.Single(choices,d=>d.Id==saved).Label);
+    }
+
+    [Fact]
+    public void ChangingProviderOwnedArrayAfterRefreshCannotSilentlyMutateDisplayChoices()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var vm=new RunnerSettingsViewModel(f.Context);
+            var observed=new[]{new DisplayChoice("stable","First")};
+            vm.DisplayProvider=()=>observed;
+            vm.LoadCommands();
+            var original=vm.Displays;
+            observed[0]=new DisplayChoice("mutated","Changed externally");
+            Assert.Single(vm.Displays,d=>d.Id=="stable");
+            Assert.DoesNotContain(vm.Displays,d=>d.Id=="mutated");
+            vm.Commands![0].MonitorDevice="offline"; // rebuild from captured native observations
+            Assert.NotSame(original,vm.Displays);
+            Assert.Single(vm.Displays,d=>d.Id=="stable");
+            Assert.DoesNotContain(vm.Displays,d=>d.Id=="mutated");
+        });
+    }
 }

@@ -307,7 +307,7 @@ internal static class CommandIconService
         // Never probe or copy network-backed assets during automatic import.
         try
         {
-            if (source.IndexOf('\0')<0 && !ExecutablePathResolver.IsRemotePath(source))
+            if (source.IndexOf('\0')<0 && Path.IsPathFullyQualified(source) && !ExecutablePathResolver.IsRemotePath(source))
             {
                 command.CustomIconPath=StoreIcon(source);
                 return true;
@@ -327,16 +327,38 @@ internal static class CommandIconService
         ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or
             NotSupportedException or FormatException or System.Security.SecurityException;
 
-    public static ImageSource? Preview(Command command)
+    public static ImageSource? Preview(Command command) =>
+        PreviewCore(Resolve(command),PluginDirectory,path=>LoadImage(path));
+
+    internal static ImageSource? PreviewCore(string path,string pluginDirectory,Func<string,ImageSource?> load)
     {
-        var path = Resolve(command);
-        if (!Path.IsPathFullyQualified(path)) path = Path.Combine(PluginDirectory,path);
-        return LoadImage(path) ?? LoadImage(Path.Combine(PluginDirectory,DefaultIcon));
+        string fallback=Path.Combine(pluginDirectory,DefaultIcon);
+        if (!Path.IsPathFullyQualified(path)) path=Path.Combine(pluginDirectory,path);
+        var image=load(path);
+        // Missing or damaged default assets need only one decode attempt.
+        return image ?? (string.Equals(path,fallback,StringComparison.OrdinalIgnoreCase) ? null : load(fallback));
     }
 
-    private static bool ValidSize(BitmapSource frame) =>
-        frame.PixelWidth>0 && frame.PixelHeight>0 && frame.PixelWidth<=4096 && frame.PixelHeight<=4096 &&
-        (long)frame.PixelWidth*frame.PixelHeight<=MaximumIconPixels;
+    internal static bool ValidSize(int width,int height) =>
+        width>0 && height>0 && width<=4096 && height<=4096 &&
+        (long)width*height<=MaximumIconPixels;
+
+    // WIC can expose many frames and large dimensions without decoding pixels.
+    // Validate all frame metadata before choosing or materializing an image.
+    internal static int SelectBestFrame<T>(IReadOnlyList<T> frames,Func<T,(int Width,int Height)> size)
+    {
+        if (frames.Count==0 || frames.Count>64) return -1;
+        int best=-1;
+        long bestArea=0;
+        for(int i=0;i<frames.Count;i++)
+        {
+            var (width,height)=size(frames[i]);
+            if (!ValidSize(width,height)) return -1;
+            long area=(long)width*height;
+            if (area>bestArea) { best=i;bestArea=area; }
+        }
+        return best;
+    }
 
     private static BitmapSource? LoadImage(string path,int maximumSize=StoredIconSize)
     {
@@ -345,7 +367,7 @@ internal static class CommandIconService
             if (!File.Exists(path)) return null;
             BitmapSource Detach(BitmapSource frame)
             {
-                if (!ValidSize(frame)) throw new InvalidDataException("Icon dimensions exceed the limit.");
+                if (!ValidSize(frame.PixelWidth,frame.PixelHeight)) throw new InvalidDataException("Icon dimensions exceed the limit.");
                 double scale=Math.Min(1d,(double)maximumSize/Math.Max(frame.PixelWidth,frame.PixelHeight));
                 BitmapSource scaled=scale<1d ? new TransformedBitmap(frame,new ScaleTransform(scale,scale)) : frame;
                 var converted=scaled.Format==PixelFormats.Bgra32 ? scaled :
@@ -370,14 +392,8 @@ internal static class CommandIconService
             // Inspect decoder frame metadata before materializing pixels.
             var decoder=BitmapDecoder.Create(stream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnDemand);
             if (decoder is not PngBitmapDecoder && decoder is not IconBitmapDecoder) return null;
-            if (decoder.Frames.Count==0 || decoder.Frames.Count>64) return null;
-            BitmapFrame? best=null;
-            foreach (var frame in decoder.Frames)
-            {
-                if (!ValidSize(frame)) return null;
-                if (best==null || (long)frame.PixelWidth*frame.PixelHeight>(long)best.PixelWidth*best.PixelHeight) best=frame;
-            }
-            return best==null ? null : Detach(best);
+            int best=SelectBestFrame(decoder.Frames,frame=>(frame.PixelWidth,frame.PixelHeight));
+            return best<0 ? null : Detach(decoder.Frames[best]);
         }
         catch (Exception) { return null; }
     }

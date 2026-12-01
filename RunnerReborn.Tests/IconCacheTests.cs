@@ -571,4 +571,63 @@ public class IconCacheTests
         Assert.Null(CommandIconService.FindCustomPathCore("asset.png",false,false,@"C:\profile",ops));
         Assert.Equal(1,canonicalizations);
     }
+
+    [Theory]
+    [InlineData(0,0,false)]
+    [InlineData(0,16,false)]
+    [InlineData(16,0,false)]
+    [InlineData(-1,16,false)]
+    [InlineData(16,-1,false)]
+    [InlineData(1,1,true)]
+    [InlineData(4096,4096,true)]
+    [InlineData(4097,4096,false)]
+    [InlineData(4096,4097,false)]
+    [InlineData(int.MaxValue,int.MaxValue,false)]
+    [InlineData(int.MinValue,16,false)]
+    [InlineData(16,int.MinValue,false)]
+    public void IconFrameDimensionsAreBoundedBeforePixelAllocation(int width,int height,bool valid)
+        => Assert.Equal(valid,CommandIconService.ValidSize(width,height));
+
+    [Theory]
+    [InlineData(0,-1,0)]
+    [InlineData(1,0,1)]
+    [InlineData(64,63,64)]
+    [InlineData(65,-1,0)]
+    public void DecoderFrameCountIsBoundedBeforeReadingDimensions(int count,int expected,int readsExpected)
+    {
+        var frames=new int[count];
+        for(int i=0;i<count;i++)frames[i]=i+1;
+        int reads=0;
+        Assert.Equal(expected,CommandIconService.SelectBestFrame(frames,size=>{reads++;return (size,size);}));
+        Assert.Equal(readsExpected,reads);
+    }
+
+    [Theory]
+    [InlineData(0,16,16)]
+    [InlineData(1,16,16)]
+    [InlineData(2,16,16)]
+    [InlineData(0,0,16)]
+    [InlineData(1,4097,16)]
+    [InlineData(2,16,4097)]
+    public void EveryFrameIsValidatedAndTiedAreasPreserveFirstBestFrame(int index,int width,int height)
+    {
+        var frames=new[]{(Width:16,Height:16),(Width:16,Height:16),(Width:16,Height:16)};
+        frames[index]=(width,height);
+        bool valid=width>0 && width<=4096 && height>0 && height<=4096;
+        int reads=0;
+        Assert.Equal(valid?0:-1,CommandIconService.SelectBestFrame(frames,f=>{reads++;return f;}));
+        Assert.Equal(valid?3:index+1,reads);
+    }
+
+    [Theory]
+    [InlineData("relative.ico")]
+    [InlineData(@"C:relative.ico")]
+    [InlineData("https://example.com/icon.ico")]
+    [InlineData("C:\\bad\0icon.ico")]
+    public void InvalidResolvedImportPathCannotBindToProfileAsset(string source)
+    {
+        var command=new Command{CustomIconPath="existing.ico",IconMode=CommandIconMode.Custom};
+        Assert.False(CommandIconService.ImportResolvedIcon(command,source));
+        Assert.Equal("",command.CustomIconPath);
+    }
 }

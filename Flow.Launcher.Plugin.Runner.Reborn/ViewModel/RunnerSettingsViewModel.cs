@@ -34,7 +34,15 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
     public void RefreshDisplays()
     {
-        try { _nativeDisplays=DisplayProvider(); }
+        try
+        {
+            var observed=DisplayProvider()?.ToArray()
+                ?? throw new InvalidOperationException("Display provider returned no collection.");
+            if (observed.Any(d=>d==null || string.IsNullOrWhiteSpace(d.Id) ||
+                d.Id.IndexOf('\0')>=0 || string.IsNullOrWhiteSpace(d.Label) || d.Label.IndexOf('\0')>=0))
+                throw new InvalidOperationException("Display provider returned an invalid display.");
+            _nativeDisplays=observed;
+        }
         catch (Exception ex) { Warn("Could not enumerate displays: "+ex.Message); }
         RebuildDisplayChoices();
     }
@@ -53,10 +61,12 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     // incorrectly labelling case-only variants as disconnected.
     internal static IReadOnlyList<DisplayChoice> MergeDisplayChoices(IEnumerable<DisplayChoice> nativeDisplays,IEnumerable<string> savedIds)
     {
-        var nativeChoices=nativeDisplays.ToList();
+        // One native identity can appear more than once in an enumeration.
+        // Keep the first observation, then add exact saved case variants below.
+        var nativeChoices=nativeDisplays.DistinctBy(d=>d.Id,StringComparer.OrdinalIgnoreCase).ToList();
         var displays=nativeChoices.ToList();
         displays.Insert(0,new DisplayChoice("","No display selected — primary fallback"));
-        foreach (var id in savedIds.Where(id=>!string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal))
+        foreach (var id in savedIds.Where(id=>!string.IsNullOrWhiteSpace(id) && id.IndexOf('\0')<0).Distinct(StringComparer.Ordinal))
         {
             if (displays.Any(d=>string.Equals(d.Id,id,StringComparison.Ordinal))) continue;
             var native=nativeChoices.FirstOrDefault(d=>string.Equals(d.Id,id,StringComparison.OrdinalIgnoreCase));

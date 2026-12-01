@@ -176,8 +176,11 @@ internal static class SettingsMigration
             catch (EncoderFallbackException ex)
             { throw new InvalidDataException("Invalid Unicode in command field "+field+". Correct the text before saving.",ex); }
         }
+        if (settings.Commands==null)
+            throw new InvalidDataException("Settings must contain a command collection.");
         foreach (var command in settings.Commands)
         {
+            if (command==null) throw new InvalidDataException("Settings cannot contain a null command.");
             ValidateText(command.Shortcut,nameof(Command.Shortcut));
             ValidateText(command.Description,nameof(Command.Description));
             ValidateText(command.Path,nameof(Command.Path));

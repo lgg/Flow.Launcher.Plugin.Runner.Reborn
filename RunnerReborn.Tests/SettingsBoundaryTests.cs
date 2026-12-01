@@ -330,4 +330,32 @@ public class SettingsBoundaryTests
         Assert.True(SettingsMigration.SameCommand(command,Assert.Single(imported.Commands)));
         Assert.False(SettingsMigration.VerifySavedCore(()=>"{\"Commands\":["+record+"]}",new[]{command}));
     }
+
+    [Theory]
+    [InlineData("collection")]
+    [InlineData("record")]
+    public void SavePreflightRejectsMissingCollectionOrRecordWithExplicitDataError(string mode)
+    {
+        var settings=new Settings();
+        if(mode=="collection")settings.Commands=null!;
+        else settings.Commands.Add(null!);
+        Assert.Throws<InvalidDataException>(()=>SettingsMigration.ValidateSavePayload(settings));
+    }
+
+    [Theory]
+    [InlineData(nameof(Command.Description))]
+    [InlineData(nameof(Command.WorkingDirectory))]
+    [InlineData(nameof(Command.ArgumentsFormat))]
+    [InlineData(nameof(Command.MonitorDevice))]
+    [InlineData(nameof(Command.CustomIconPath))]
+    public void OptionalLegacyNullTextCanBeSerializedWithoutUnicodeReplacement(string field)
+    {
+        var command=new Command{Shortcut="fixture",Path="fixture.exe"};
+        typeof(Command).GetProperty(field)!.SetValue(command,null);
+        var settings=new Settings();settings.Commands.Add(command);
+        SettingsMigration.ValidateSavePayload(settings);
+        string json=JsonSerializer.Serialize(settings);
+        Assert.True(SettingsMigration.VerifySavedCore(()=>json,new[]{command}));
+        Assert.Null(typeof(Command).GetProperty(field)!.GetValue(command));
+    }
 }
