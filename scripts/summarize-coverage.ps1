@@ -12,7 +12,15 @@ $coverageFiles = @(Get-ChildItem -LiteralPath $ResultsDirectory -Filter 'coverag
 # Validation runs one test project once. Summing multiple TRX files could
 # let duplicate or unrelated results satisfy the minimum discovery count.
 if ($trxFiles.Count -ne 1) { throw "Expected one TRX test report; found $($trxFiles.Count)." }
-if ($coverageFiles.Count -ne 1) { throw "Expected one Cobertura report; found $($coverageFiles.Count)." }
+if ($coverageFiles.Count -eq 0) { throw 'No Cobertura report found.' }
+# VSTest can retain a second copy of the collector report in the TRX
+# attachments directory. Accept byte-identical copies, never aggregate
+# or arbitrarily choose between distinct reports.
+$coverageHashes = @($coverageFiles | ForEach-Object {
+    (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+} | Sort-Object -Unique)
+if ($coverageHashes.Count -ne 1) { throw "Expected one distinct Cobertura report; found $($coverageHashes.Count)." }
+if ($coverageFiles.Count -gt 1) { Write-Host "Using one of $($coverageFiles.Count) byte-identical Cobertura reports." }
 $total = 0
 $executed = 0
 $passed = 0
