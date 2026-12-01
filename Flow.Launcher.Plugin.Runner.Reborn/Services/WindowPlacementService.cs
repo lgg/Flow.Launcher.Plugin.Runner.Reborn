@@ -25,6 +25,7 @@ internal static class WindowPlacementService
     private const uint NoActivate = 0x0010, NoZOrder = 0x0004, AsyncWindowPos = 0x4000;
     private const uint GwOwner = 4;
     private const uint SnapshotProcesses = 2;
+    private static readonly ProcessOperations NativeProcess = new();
     private static readonly IntPtr InvalidHandle = new(-1);
 
     internal sealed record Target(string Device, IntPtr FlowWindow);
@@ -326,7 +327,7 @@ internal static class WindowPlacementService
         internal ReadPackageName PackageName {get;init;} = GetPackageFamilyName;
     }
 
-    internal static long ReadCreationTime(int pid) => ReadCreationTimeCore(pid,new ProcessOperations());
+    internal static long ReadCreationTime(int pid) => ReadCreationTimeCore(pid,NativeProcess);
 
     internal static long ReadCreationTimeCore(int pid,ProcessOperations ops)
     {
@@ -342,7 +343,7 @@ internal static class WindowPlacementService
     }
 
     internal static (long Started, string? Path, string? PackageFamily) ProcessIdentity(uint pid) =>
-        ProcessIdentityCore(pid,new ProcessOperations());
+        ProcessIdentityCore(pid,NativeProcess);
 
     internal static (long Started,string? Path,string? PackageFamily) ProcessIdentityCore(uint pid,ProcessOperations ops)
     {

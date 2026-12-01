@@ -10,6 +10,7 @@ namespace Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
 internal static class ExecutablePathResolver
 {
+    private static readonly ResolutionOperations NativeResolution = new();
     private static readonly string[] DefaultExtensions = { ".exe", ".com", ".bat", ".cmd" };
 
     internal static string UnquoteLiteralPath(string? value)
@@ -36,7 +37,7 @@ internal static class ExecutablePathResolver
         Resolve(path, workingDirectory) != null;
 
     public static string? Resolve(string? path, string? workingDirectory = null, bool allowRemote = true, bool workingDirectoryIsLiteral = false) =>
-        ResolveWith(path,workingDirectory,allowRemote,workingDirectoryIsLiteral,new ResolutionOperations());
+        ResolveWith(path,workingDirectory,allowRemote,workingDirectoryIsLiteral,NativeResolution);
 
     internal sealed class ResolutionOperations
     {
