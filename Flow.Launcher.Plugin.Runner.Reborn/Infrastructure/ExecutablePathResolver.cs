@@ -84,8 +84,14 @@ internal static class ExecutablePathResolver
         var candidate = pathIsNormalized ? path ?? "" : Normalize(path);
         if (string.IsNullOrWhiteSpace(candidate) || candidate.IndexOf('\0')>=0) return null;
         if (IsUrl(candidate)) return candidate;
-        if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri) && uri.IsFile &&
-            candidate.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) candidate = uri.LocalPath;
+        if (candidate.StartsWith("file:",StringComparison.OrdinalIgnoreCase))
+        {
+            // A malformed/relative file URI is not an executable name, nor
+            // an App Paths registration. Accept only a fully qualified decoded path.
+            if (!Uri.TryCreate(candidate,UriKind.Absolute,out var uri) || !uri.IsFile) return null;
+            candidate=uri.LocalPath;
+            if (!Path.IsPathFullyQualified(candidate)) return null;
+        }
         // A syntactically valid file URI may decode a percent-escaped NUL.
         // Validate the actual filesystem string before any drive or file probe.
         if (string.IsNullOrWhiteSpace(candidate) || candidate.IndexOf('\0')>=0) return null;
@@ -112,6 +118,7 @@ internal static class ExecutablePathResolver
 
         if (Path.IsPathFullyQualified(candidate)) return Find(candidate);
         if (Path.IsPathRooted(candidate)) return null; // Reject drive-relative paths such as C:foo.
+        if (candidate.Contains(':')) return null; // No alternate-stream or malformed protocol search.
         // A working directory is not an implicit executable search directory.
         // In particular, {explorer} may refer to an untrusted download folder.
         // Require an explicit relative path such as .\\tool.exe to opt in.
@@ -193,6 +200,10 @@ internal static class ExecutablePathResolver
         Func<RegistryHive,RegistryView,string,string?> read,Func<string,bool> exists,
         Func<string,bool> isRemote,Func<string,string> fullPath)
     {
+        // Only bare executable names may reach App Paths. In particular
+        // reject colon-bearing URI text or registry path separators.
+        if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(Path.GetInvalidFileNameChars())>=0)
+            return null;
         if (!Path.HasExtension(name)) name += ".exe";
         if (!Path.GetExtension(name).Equals(".exe", StringComparison.OrdinalIgnoreCase)) return null;
         foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })

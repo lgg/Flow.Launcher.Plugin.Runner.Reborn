@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Flow.Launcher.Plugin.Runner.Reborn;
+using Flow.Launcher.Plugin.Runner.Reborn.Services;
 using Flow.Launcher.Plugin.Runner.Reborn.ViewModel;
 using Xunit;
 

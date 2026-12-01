@@ -287,4 +287,26 @@ public class HelperLaunchRequestTests
     [Fact]
     public void NullArgumentArrayIsRejectedWithoutProbingTarget()
         => Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(null!,_=>throw new InvalidOperationException("No target probe")));
+
+    [Theory]
+    [InlineData("exe",true)]
+    [InlineData("exe",false)]
+    [InlineData("cmd",true)]
+    [InlineData("cmd",false)]
+    [InlineData("directory",false)]
+    public void DefaultTargetProbeUsesActualFileExistenceWithoutLaunching(string kind,bool exists)
+    {
+        var folder=System.IO.Directory.CreateTempSubdirectory("reborn-helper-file-");
+        try
+        {
+            string target=System.IO.Path.Combine(folder.FullName,kind=="directory"?"fixture":"fixture."+kind);
+            if(kind=="directory")System.IO.Directory.CreateDirectory(target);
+            else if(exists)System.IO.File.WriteAllText(target,"fixture only; never execute");
+            var request=new HelperLaunchRequest("",target,"",folder.FullName,false,false);
+            var fields=request.ToArguments();
+            if(exists)Assert.Equal(request,HelperLaunchRequest.Parse(fields));
+            else Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(fields));
+        }
+        finally {folder.Delete(true);}
+    }
 }

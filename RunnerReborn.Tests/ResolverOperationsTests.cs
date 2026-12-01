@@ -531,4 +531,22 @@ public class ResolverOperationsTests
         };
         Assert.Null(ResolveWith(path,null,false,true,ops,pathIsNormalized:true));
     }
+
+    [Theory]
+    [InlineData("file:relative.exe")]
+    [InlineData("FILE:relative.exe")]
+    [InlineData("file:")]
+    [InlineData("file:relative/path.exe")]
+    public void MalformedFileUriCannotBeSearchedAsExecutableOrRegistryName(string configured)
+    {
+        var ops=new ResolutionOperations
+        {
+            Exists=_=>throw new InvalidOperationException("No file"),
+            Directories=()=>throw new InvalidOperationException("No PATH"),
+            RegisteredApp=(_,_)=>throw new InvalidOperationException("No registry"),
+            IsRemote=_=>throw new InvalidOperationException("No drive"),
+            FullPathRelative=(_,_)=>throw new InvalidOperationException("No relative normalization")
+        };
+        Assert.Null(Resolve(configured,ops,@"C:\fixture"));
+    }
 }

@@ -859,6 +859,11 @@ internal static class WindowPlacementService
 
     internal static bool IsTerminalAlias(string path) => TerminalAliasFamily(path)!=null;
 
+    // Both launch processes apply the same policy independently. Keep the
+    // decision in one shared implementation to prevent future policy drift.
+    internal static bool AllowsExistingWindowMove(string executable,string arguments,bool requested) =>
+        requested && (!IsTerminalAlias(executable) || TerminalArguments.AllowsExistingWindowRelocation(arguments));
+
     internal static string? TerminalAliasFamily(string path)
     {
         if (ExecutablePathResolver.IsUrl(path)) return null;

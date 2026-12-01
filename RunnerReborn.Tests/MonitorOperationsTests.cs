@@ -314,4 +314,24 @@ public class MonitorOperationsTests
         Assert.False(ApplyNativePositionHint(start,snapshot,prepare:(_,_,_)=>throw new InvalidOperationException("fixture")));
         Assert.Equal("new-tab",start.Arguments);
     }
+
+    [Theory]
+    [InlineData(false,false,"-w new",false)]
+    [InlineData(false,true,"-w new",true)]
+    [InlineData(false,true,"--unknown",true)]
+    [InlineData(true,false,"-w existing",false)]
+    [InlineData(true,true,"-w new",false)]
+    [InlineData(true,true,"--window=-1",false)]
+    [InlineData(true,true,"--window=-2147483649",false)]
+    [InlineData(true,true,"--unknown",false)]
+    [InlineData(true,true,"-w existing",true)]
+    [InlineData(true,true,"-w 0",true)]
+    [InlineData(true,true,"new-tab pwsh -w new",true)]
+    [InlineData(true,true,"",true)]
+    public void SharedMoveExistingPolicyRequiresOptInAndRespectsTerminalNewWindowIntent(
+        bool terminal,bool requested,string arguments,bool expected)
+    {
+        string path=terminal?TerminalAlias:@"C:\fixture\wt.exe";
+        Assert.Equal(expected,AllowsExistingWindowMove(path,arguments,requested));
+    }
 }

@@ -175,4 +175,23 @@ public class RegistryResolutionTests
         Assert.Equal(good,result);
         Assert.Equal(2,calls);
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("bad\0name.exe")]
+    [InlineData(@"sub\tool.exe")]
+    [InlineData("sub/tool.exe")]
+    [InlineData(@"C:tool.exe")]
+    [InlineData("file:tool.exe")]
+    [InlineData("tool?.exe")]
+    [InlineData("tool*.exe")]
+    [InlineData("tool|.exe")]
+    [InlineData("tool\".exe")]
+    public void AppPathsLookupRejectsNonBareNamesBeforeRegistryAccess(string name)
+        => Assert.Null(ExecutablePathResolver.FindRegisteredAppCore(name,false,
+            (_,_,_)=>throw new InvalidOperationException("No registry lookup"),
+            _=>throw new InvalidOperationException("No file probe"),
+            _=>throw new InvalidOperationException("No drive query"),
+            _=>throw new InvalidOperationException("No normalization")));
 }

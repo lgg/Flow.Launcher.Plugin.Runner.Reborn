@@ -69,4 +69,22 @@ public class MonitorSelectionTests
         Assert.Equal(1,primaryCalls);
     }
 
+
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(false,true)]
+    [InlineData(true,false)]
+    [InlineData(true,true)]
+    public void FlowWindowLookupFallsBackOnlyWhenNativeMonitorIsMissing(bool windowMonitor,bool primaryMonitor)
+    {
+        int calls=0,primaryCalls=0;
+        var chosen=MonitorSelection.Choose(PlacementMode.FlowLauncher,new IntPtr(7),"ignored",
+            hwnd=>{calls++;Assert.Equal(new IntPtr(7),hwnd);return windowMonitor?Flow:IntPtr.Zero;},
+            ()=>throw new InvalidOperationException("No cursor query"),
+            _=>throw new InvalidOperationException("No saved display query"),
+            ()=>{primaryCalls++;return primaryMonitor?Primary:IntPtr.Zero;});
+        Assert.Equal(windowMonitor?Flow:primaryMonitor?Primary:IntPtr.Zero,chosen);
+        Assert.Equal(1,calls);
+        Assert.Equal(windowMonitor?0:1,primaryCalls);
+    }
 }
