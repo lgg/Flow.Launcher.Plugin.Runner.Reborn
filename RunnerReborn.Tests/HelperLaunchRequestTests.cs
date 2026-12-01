@@ -60,4 +60,29 @@ public class HelperLaunchRequestTests
         var values=new System.Collections.Generic.Dictionary<string,string>{{"RUNNER_REBORN_ARG_00","one"}};
         Assert.Throws<FormatException>(()=>BatchEnvironment.Validate(values));
     }
+
+    [Theory]
+    [InlineData(0xD800)]
+    [InlineData(0xDC00)]
+    public void InvalidUnicodeBatchValuesAreRejectedBeforeEitherLaunchMode(int surrogate)
+    {
+        string value="before"+(char)surrogate+"after";
+        var values=new System.Collections.Generic.Dictionary<string,string>{{"RUNNER_REBORN_ARG_0",value}};
+        const string args="%RUNNER_REBORN_ARG_0%";
+        Assert.Throws<FormatException>(()=>CommandArguments.FormatBatch("{0}",new[]{value}));
+        Assert.Throws<FormatException>(()=>LaunchOptions.Build(@"C:\tool.cmd",args,null,false,true,values));
+        Assert.Throws<FormatException>(()=>LaunchOptions.BuildHelper(@"C:\helper.exe",null,@"C:\tool.cmd",args,null,false,true,values));
+        Assert.Throws<FormatException>(()=>new HelperLaunchRequest("",@"C:\tool.cmd",args,"",false,true,values).ToArguments());
+    }
+
+    [Fact] public void ValidUnicodeBatchValuesSurviveOrdinaryAndElevatedPreparation()
+    {
+        const string value="工具 😀 \ufffd текст";
+        var expansion=CommandArguments.FormatBatch("{0}",new[]{value});
+        var ordinary=LaunchOptions.Build(@"C:\tool.cmd",expansion.Arguments,null,false,true,expansion.Environment);
+        var elevated=LaunchOptions.BuildHelper(@"C:\helper.exe",null,@"C:\tool.cmd",expansion.Arguments,null,false,true,expansion.Environment);
+        var request=HelperLaunchRequest.Parse(System.Linq.Enumerable.ToArray(elevated.ArgumentList),_=>true);
+        Assert.Equal(value,ordinary.Environment["RUNNER_REBORN_ARG_0"]);
+        Assert.Equal(value,request.BatchValues!["RUNNER_REBORN_ARG_0"]);
+    }
 }

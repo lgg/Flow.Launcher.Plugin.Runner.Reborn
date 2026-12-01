@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
+using System.Text;
 
 namespace Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
@@ -32,6 +32,7 @@ internal static class BatchEnvironment
         if (values==null) return;
         if (values.Count>1025) throw new FormatException("Too many batch arguments.");
         long total=0;
+        var strict=new UTF8Encoding(false,true);
         var keys=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var pair in values)
         {
@@ -41,6 +42,12 @@ internal static class BatchEnvironment
                 !string.Equals(pair.Key,ArgumentPrefix+index.ToString(CultureInfo.InvariantCulture),StringComparison.Ordinal) || !keys.Add(pair.Key) ||
                 string.IsNullOrEmpty(pair.Value) || pair.Value.IndexOfAny(new[]{'"','\r','\n','\0'})>=0)
                 throw new FormatException("Invalid batch argument environment.");
+            // The elevated helper transports values in JSON. Its encoder
+            // would silently replace an unpaired UTF-16 surrogate. Apply
+            // the same lossless-input requirement to both launch modes.
+            try { strict.GetByteCount(pair.Value); }
+            catch (EncoderFallbackException ex)
+            { throw new FormatException("Batch arguments contain invalid Unicode text.",ex); }
             total+=pair.Key.Length+pair.Value.Length+2L;
             if (total>32767) throw new FormatException("Batch argument environment is too large.");
         }
