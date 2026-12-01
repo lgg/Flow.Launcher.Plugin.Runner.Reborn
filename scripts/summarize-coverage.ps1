@@ -108,13 +108,24 @@ $gapClasses = @(foreach ($class in $classes) {
             branchesValid = $valid
         }
     })
-    if ($uncovered.Count -gt 0 -or $branchGaps.Count -gt 0 -or $lines.Count -eq 0) {
+    $methodGaps = @(foreach ($method in $class.SelectNodes("./*[local-name()='methods']/*[local-name()='method']")) {
+        $methodLines = @($method.SelectNodes("./*[local-name()='lines']/*[local-name()='line']"))
+        if (@($methodLines | Where-Object { [int]$_.GetAttribute('hits') -gt 0 }).Count -gt 0) { continue }
+        [ordered]@{
+            name = $method.GetAttribute('name')
+            signature = $method.GetAttribute('signature')
+            reportedLineCount = $methodLines.Count
+            lines = @($methodLines | ForEach-Object { [int]$_.GetAttribute('number') } | Sort-Object -Unique)
+        }
+    })
+    if ($uncovered.Count -gt 0 -or $branchGaps.Count -gt 0 -or $methodGaps.Count -gt 0 -or $lines.Count -eq 0) {
         [ordered]@{
             file = $class.GetAttribute('filename')
             class = $class.GetAttribute('name')
             reportedLineCount = $lines.Count
             uncoveredLines = $uncovered
             incompleteBranchLines = $branchGaps
+            methodsWithoutHits = $methodGaps
         }
     }
 })
@@ -124,7 +135,7 @@ $gaps = [ordered]@{
     commit = $head
     runId = $env:GITHUB_RUN_ID
     runAttempt = $env:GITHUB_RUN_ATTEMPT
-    note = 'Class-level collector evidence; source lines can occur in multiple classes. Use coverage-summary.json for aggregate counters.'
+    note = 'Class-level collector evidence; source lines can occur in multiple classes. Methods without reported hits may have no reported source lines. Use coverage-summary.json for aggregate counters.'
     classesWithGaps = @($gapClasses | Sort-Object { $_.file }, { $_.class })
 }
 $gaps | ConvertTo-Json -Depth 8 | Set-Content -Encoding utf8 (Join-Path $ResultsDirectory 'coverage-gaps.json')
@@ -142,7 +153,7 @@ $markdown = @"
 | Methods with at least one hit | $coveredMethods / $($methods.Count) |
 
 Method totals are based on the methods emitted by Cobertura, not a claim of full application coverage.
-The coverage-gaps.json artifact lists uncovered class-level source lines and incomplete branch evidence from this same report.
+The coverage-gaps.json artifact lists uncovered class-level source lines, incomplete branch evidence, and emitted methods without reported hits (including signature and available source lines).
 "@
 $markdown | Set-Content -Encoding utf8 (Join-Path $ResultsDirectory 'coverage-summary.md')
 if ($env:GITHUB_STEP_SUMMARY) { $markdown | Add-Content -Encoding utf8 $env:GITHUB_STEP_SUMMARY }

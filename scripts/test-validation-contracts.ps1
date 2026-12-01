@@ -38,14 +38,18 @@ function New-Reports([string]$Directory,[string]$Scope,[string]$Mode) {
     if ($Mode -ne 'no-trx') { Set-Content -LiteralPath (Join-Path $Directory 'fixture.trx') -Value $trx -Encoding utf8 }
     if ($Mode -eq 'multiple-trx') { Set-Content -LiteralPath (Join-Path $Directory 'duplicate.trx') -Value $trx -Encoding utf8 }
     if ($Mode -eq 'wrong-assembly') { $assembly = 'Unexpected.Test.Assembly' }
-    $linesCovered = if ($Mode -eq 'zero-lines') { 0 } elseif ($Mode -eq 'impossible-lines') { 3 } else { 1 }
-    $branchesCovered = if ($Mode -eq 'zero-branches') { 0 } else { 1 }
+    $linesCovered = if ($Mode -eq 'zero-lines') { 0 } elseif ($Mode -eq 'impossible-lines') { 3 } elseif ($Mode -eq 'method-only') { 2 } else { 1 }
+    $branchesCovered = if ($Mode -eq 'zero-branches') { 0 } elseif ($Mode -eq 'method-only') { 2 } else { 1 }
     $hits = if ($Mode -eq 'zero-methods') { 0 } else { 1 }
+    $secondLineHits = if ($Mode -eq 'method-only') { 1 } else { 0 }
+    $condition = if ($Mode -eq 'method-only') { '100% (2/2)' } else { '50% (1/2)' }
+    $missedMethod = if ($Mode -eq 'method-only') { '<method name="Execute" signature="(int)"><lines/></method>' } else { '<method name="Execute" signature="(int)"><lines><line number="2" hits="0" /></lines></method>' }
+    $emptyMethod = if ($Mode -eq 'empty-method') { '<method name="NoSource" signature="()"><lines/></method>' } else { '' }
     $coverage = @"
 <coverage lines-covered="$linesCovered" lines-valid="2" branches-covered="$branchesCovered" branches-valid="2">
   <packages><package name="$assembly"><classes><class name="Fixture" filename="Fixture.cs">
-    <methods><method name="Execute"><lines><line number="1" hits="$hits" /></lines></method></methods>
-    <lines><line number="1" hits="1" branch="true" condition-coverage="50% (1/2)" /><line number="2" hits="0" branch="false" /></lines>
+    <methods><method name="Execute" signature="()"><lines><line number="1" hits="$hits" /></lines></method>$missedMethod$emptyMethod</methods>
+    <lines><line number="1" hits="1" branch="true" condition-coverage="$condition" /><line number="2" hits="$secondLineHits" branch="false" /></lines>
   </class></classes></package></packages>
 </coverage>
 "@
@@ -85,7 +89,7 @@ try {
         'zero-methods'='inconsistent production counters'
     }
     foreach ($scope in @('Plugin','Helper')) {
-        foreach ($mode in @('normal','identical-copy')) {
+        foreach ($mode in @('normal','identical-copy','method-only','empty-method')) {
             $directory = Join-Path $fixtureRoot "$scope-$mode"
             New-Reports $directory $scope $mode
             & $scriptPath -ResultsDirectory $directory -Scope $scope
@@ -94,17 +98,34 @@ try {
             $minimum = if ($scope -eq 'Helper') { [int]$policy.MinimumExpectedHelperTests } else { [int]$policy.MinimumExpectedTests }
             $provenance = [pscustomobject]@{commit=$report.commit;runId='fixture-run';runAttempt='fixture-attempt'}
             Assert-ValidatedSummary $report $provenance $scope $minimum
-            if ($gaps.scope -cne $scope -or $gaps.assembly -cne $report.assembly -or
-                $gaps.classesWithGaps.Count -ne 1 -or $gaps.classesWithGaps[0].uncoveredLines[0] -ne 2 -or
-                $gaps.classesWithGaps[0].incompleteBranchLines[0].branchesCovered -ne 1 -or
-                $gaps.classesWithGaps[0].incompleteBranchLines[0].branchesValid -ne 2) {
-                throw 'Expected class-level line and branch gaps were not retained.'
+            if ($gaps.scope -cne $scope -or $gaps.assembly -cne $report.assembly -or $gaps.classesWithGaps.Count -ne 1) {
+                throw 'Expected class-level evidence was not retained.'
+            }
+            $gap = $gaps.classesWithGaps[0]
+            $expectedMethods = if ($mode -eq 'empty-method') { 3 } else { 2 }
+            if ($report.methodsReported -ne $expectedMethods -or $report.methodsWithHits -ne 1 -or
+                $gap.methodsWithoutHits.Count -ne ($expectedMethods-1) -or
+                $gap.methodsWithoutHits[0].name -cne 'Execute' -or
+                $gap.methodsWithoutHits[0].signature -cne '(int)') { throw 'Expected uncovered overload was not retained.' }
+            if ($mode -eq 'method-only') {
+                if ($gap.uncoveredLines.Count -ne 0 -or $gap.incompleteBranchLines.Count -ne 0 -or
+                    $gap.methodsWithoutHits[0].reportedLineCount -ne 0 -or $gap.methodsWithoutHits[0].lines.Count -ne 0) {
+                    throw 'Method-only gap must not manufacture source lines or branches.'
+                }
+            } else {
+                if ($gap.uncoveredLines[0] -ne 2 -or $gap.incompleteBranchLines[0].branchesCovered -ne 1 -or
+                    $gap.incompleteBranchLines[0].branchesValid -ne 2 -or $gap.methodsWithoutHits[0].lines[0] -ne 2 -or
+                    $gap.methodsWithoutHits[0].reportedLineCount -ne 1) { throw 'Expected line, branch and method evidence was not retained.' }
+            }
+            if ($mode -eq 'empty-method' -and ($gap.methodsWithoutHits[1].name -cne 'NoSource' -or
+                $gap.methodsWithoutHits[1].reportedLineCount -ne 0 -or $gap.methodsWithoutHits[1].lines.Count -ne 0)) {
+                throw 'Method with no reported lines must remain distinguishable.'
             }
             $script:cases++
             if ($mode -eq 'normal') {
                 $mutations = [ordered]@{
                     scope='wrong';assembly='wrong';minimumExpectedTests=0;executedTests=0;passedTests=0;totalTests=0;failedTests=1
-                    commit='wrong';runId='wrong';runAttempt='wrong';linesValid=0;linesCovered=3;branchesValid=0;branchesCovered=3;methodsReported=0;methodsWithHits=2
+                    commit='wrong';runId='wrong';runAttempt='wrong';linesValid=0;linesCovered=3;branchesValid=0;branchesCovered=3;methodsReported=0;methodsWithHits=3
                 }
                 foreach ($field in $mutations.Keys) {
                     $copy = $report | ConvertTo-Json | ConvertFrom-Json

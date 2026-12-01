@@ -229,3 +229,7 @@ Added 86 shared cases for invalid search roots/canonical outputs, actual search 
 ## Explorer COM fault isolation and native observation invariants (source only)
 
 Added 31 plugin-only cases for expected per-entry COM/binder/value failures at four access points and concurrent waiters sharing one STA discovery. Added 13 shared cases for duplicate/zero HWNDs, malformed PID/timestamp observations and fail-closed identity checks. Isolate expected argument/state errors per Explorer item; de-duplicate native HWND observations and reject invalid PID/handle before reads/ranking, preserving an unknown timestamp in the baseline. Floors: 1927 plugin, 1160 helper. No execution.
+
+## Method-level coverage evidence (source only)
+
+Coverage gap reports now retain emitted methods without any reported hit, signatures, source lines and explicit empty-line cases, even when class-level lines and branches are fully hit. Added four script cases across both report scopes and strengthened the existing positive report fixtures to verify overloaded methods are distinguished. 127 total script scenarios (80 report/release + 47 ZIP). No coverage report fabricated or execution performed.
