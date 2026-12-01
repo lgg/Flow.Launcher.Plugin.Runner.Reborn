@@ -2,10 +2,6 @@ name: Validate Reborn
 run-name: Validate Reborn on GitHub-hosted Windows (${{ github.ref_name }})
 on:
   workflow_dispatch:
-  # Explicitly authorized hosted validation; code-only pushes do not trigger CI.
-  push:
-    branches: [reborn-v3]
-    paths: ['.github/workflows/build.yml']
 
 permissions:
   contents: read
@@ -16,7 +12,7 @@ concurrency:
 
 jobs:
   validate:
-    if: ${{ github.ref == 'refs/heads/reborn-v3' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && vars.REBORN_CI_AUTHORIZED == 'true') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/reborn-v3' || (github.ref == 'refs/heads/master' && vars.REBORN_CI_AUTHORIZED == 'true')) }}
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
