@@ -1006,4 +1006,56 @@ public class RunnerIntegrationTests
         }
         finally {Environment.SetEnvironmentVariable(variable,prior);}
     }
+
+    [Theory]
+    [InlineData("exe",false,"alternate")]
+    [InlineData("exe",false,"blank")]
+    [InlineData("exe",false,"unset")]
+    [InlineData("exe",true,"alternate")]
+    [InlineData("exe",true,"blank")]
+    [InlineData("exe",true,"unset")]
+    [InlineData("cmd",false,"alternate")]
+    [InlineData("cmd",false,"blank")]
+    [InlineData("cmd",false,"unset")]
+    [InlineData("cmd",true,"alternate")]
+    [InlineData("cmd",true,"blank")]
+    [InlineData("cmd",true,"unset")]
+    public async Task ExecutableTemplateIsCapturedBeforeExplorerDiscovery(string extension,bool relative,string change)
+    {
+        using var f=new FlowHostFixture();
+        string variable="REBORN_EXECUTABLE_CAPTURE_"+Guid.NewGuid().ToString("N");
+        string? prior=Environment.GetEnvironmentVariable(variable);
+        string name="original."+extension,other="alternate."+extension;
+        string original=f.FileTarget(name),alternate=f.FileTarget(other);
+        try
+        {
+            Environment.SetEnvironmentVariable(variable,relative?@".\"+name:original);
+            var c=Cmd("%"+variable+"%");
+            c.WorkingDirectory="{explorer}";
+            f.Publish(c);
+            int reads=0;
+            f.Runner.ExplorerDirectory=()=>
+            {
+                reads++;
+                Environment.SetEnvironmentVariable(variable,change switch
+                {
+                    "alternate"=>relative?@".\"+other:alternate,
+                    "blank"=>" ",
+                    _=>null
+                });
+                return Task.FromResult<string?>(f.Folder.FullName);
+            };
+            Assert.True(await Invoke(f));
+            Assert.Equal(1,reads);
+            var start=Assert.Single(f.Starts);
+            Assert.Equal(f.Folder.FullName,start.WorkingDirectory);
+            if(extension=="cmd")Assert.Equal(original,start.Environment[BatchEnvironment.FileVariable]);
+            else Assert.Equal(original,start.FileName);
+            Assert.Empty(f.Host.Messages);
+            Assert.Empty(f.Host.Warnings);
+            Assert.Empty(f.Host.Exceptions);
+        }
+        finally {Environment.SetEnvironmentVariable(variable,prior);}
+    }
+
 }

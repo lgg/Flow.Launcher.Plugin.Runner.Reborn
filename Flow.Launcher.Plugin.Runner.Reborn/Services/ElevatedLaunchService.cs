@@ -78,7 +78,13 @@ internal static class ElevatedLaunchService
             Task placement;
             try
             {
-                placement=ops.Place(snapshot,process,request.Executable,request.MoveExisting,message=>warning=message);
+                // The wire flag is an opt-in, not authorization to relocate an
+                // unrelated existing Terminal window. Enforce the same argument
+                // policy independently in the elevated process.
+                bool moveExisting=request.MoveExisting &&
+                    (!WindowPlacementService.IsTerminalAlias(request.Executable) ||
+                     TerminalArguments.AllowsExistingWindowRelocation(request.Arguments));
+                placement=ops.Place(snapshot,process,request.Executable,moveExisting,message=>warning=message);
             }
             catch (Exception ex)
             {

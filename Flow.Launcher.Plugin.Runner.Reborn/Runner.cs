@@ -112,10 +112,11 @@ public class Runner : IPlugin, ISettingProvider
             // Capture the directory template once. In particular, do not
             // expand it again after asynchronous Explorer discovery, where a
             // changed environment variable could redirect an explicit relative target.
+            string executable=ExecutablePathResolver.Normalize(command.Path);
             string directory=ExecutablePathResolver.NormalizeDirectory(command.WorkingDirectory);
             if (string.Equals(directory,"{explorer}",StringComparison.OrdinalIgnoreCase))
                 directory=await ExplorerDirectory() ?? "";
-            return await Task.Run(() => RunCommand(command, GetProcessArguments(command, terms, directory), target,ticket));
+            return await Task.Run(() => RunCommand(command, GetProcessArguments(command, terms, executable, directory), target,ticket));
         }
         catch (FormatException ex)
         {
@@ -364,10 +365,10 @@ public class Runner : IPlugin, ISettingProvider
         }
     }
 
-    private ProcessArguments GetProcessArguments(Command c, IEnumerable<string>? terms, string directory)
+    private ProcessArguments GetProcessArguments(Command c, IEnumerable<string>? terms, string capturedExecutable,string directory)
     {
-        var resolved=ExecutablePathResolver.Resolve(c.Path,directory,workingDirectoryIsLiteral:true);
-        var executable = resolved ?? ExecutablePathResolver.Normalize(c.Path);
+        var resolved=ExecutablePathResolver.ResolveCaptured(capturedExecutable,directory);
+        var executable = resolved ?? capturedExecutable;
         var batch=resolved!=null && LaunchOptions.IsBatch(resolved) ? CommandArguments.FormatBatch(c.ArgumentsFormat,terms) : null;
         return new ProcessArguments
         {

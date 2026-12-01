@@ -509,4 +509,39 @@ public class IconServiceTests
             finally {CommandIconService.ConfigureStorage(null);folder.Delete(true);}
         });
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReusingVerifiedStoredIconInvalidatesStaleNegativeCache(bool absoluteReference)
+    {
+        Sta(()=>
+        {
+            var folder=Directory.CreateTempSubdirectory("reborn-icon-reuse-");
+            try
+            {
+                CommandIconService.ConfigureStorage(folder.FullName);
+                string source=Path.Combine(folder.FullName,"source.ico");
+                WriteIco(source,16);
+                string stored=CommandIconService.StoreIcon(source);
+                string absolute=Path.Combine(folder.FullName,stored);
+                string reference=absoluteReference?absolute:stored;
+                byte[] original=File.ReadAllBytes(absolute);
+                var timestamp=new DateTime(2020,1,1,0,0,0,DateTimeKind.Utc);
+                File.WriteAllBytes(absolute,new byte[original.Length]);
+                File.SetLastWriteTimeUtc(absolute,timestamp);
+                var observed=File.GetLastWriteTimeUtc(absolute);
+                Assert.Null(CommandIconService.ResolveCustom(reference));
+                File.WriteAllBytes(absolute,original);
+                File.SetLastWriteTimeUtc(absolute,observed);
+                Assert.Equal(observed,File.GetLastWriteTimeUtc(absolute));
+                // Metadata is unchanged: the cached negative observation is stale.
+                Assert.Null(CommandIconService.ResolveCustom(reference));
+                Assert.Equal(stored,CommandIconService.StoreIcon(source));
+                Assert.Equal(absolute,CommandIconService.ResolveCustom(reference),ignoreCase:true);
+            }
+            finally {CommandIconService.ConfigureStorage(null);folder.Delete(true);}
+        });
+    }
+
 }

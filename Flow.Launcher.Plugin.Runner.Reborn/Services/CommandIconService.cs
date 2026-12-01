@@ -191,7 +191,13 @@ internal static class CommandIconService
         {
             using var existing=File.OpenRead(destination);
             if (CryptographicOperations.FixedTimeEquals(SHA256.HashData(existing),SHA256.HashData(data)))
+            {
+                // A failed decode (e.g. a transient sharing violation or an
+                // externally repaired file with unchanged metadata) may have
+                // cached a negative result. We have just verified these bytes.
+                Validation.Invalidate(destination);
                 return Path.Combine("Icons",name);
+            }
         }
         // Repair a corrupt cached asset without ever exposing a partially written image.
         var temp = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";

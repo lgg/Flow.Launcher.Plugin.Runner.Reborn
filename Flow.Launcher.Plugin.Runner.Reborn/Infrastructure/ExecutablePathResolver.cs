@@ -39,6 +39,12 @@ internal static class ExecutablePathResolver
     public static string? Resolve(string? path, string? workingDirectory = null, bool allowRemote = true, bool workingDirectoryIsLiteral = false) =>
         ResolveWith(path,workingDirectory,allowRemote,workingDirectoryIsLiteral,NativeResolution);
 
+    // Launch captures both templates before asynchronous Explorer discovery.
+    // The captured executable text may itself contain literal percent signs
+    // or significant whitespace; do not normalize it a second time.
+    internal static string? ResolveCaptured(string path,string directory) =>
+        ResolveWith(path,directory,true,true,NativeResolution,pathIsNormalized:true);
+
     internal sealed class ResolutionOperations
     {
         internal Func<string,bool> Exists {get;init;} = File.Exists;
@@ -51,9 +57,9 @@ internal static class ExecutablePathResolver
     }
 
     internal static string? ResolveWith(string? path,string? workingDirectory,bool allowRemote,
-        bool workingDirectoryIsLiteral,ResolutionOperations ops)
+        bool workingDirectoryIsLiteral,ResolutionOperations ops,bool pathIsNormalized=false)
     {
-        try { return ResolveCore(path,workingDirectory,allowRemote,workingDirectoryIsLiteral,ops); }
+        try { return ResolveCore(path,workingDirectory,allowRemote,workingDirectoryIsLiteral,ops,pathIsNormalized); }
         catch (ArgumentException) { return null; }
         catch (NotSupportedException) { return null; }
         catch (IOException) { return null; }
@@ -70,9 +76,9 @@ internal static class ExecutablePathResolver
         return extensions.Length == 0 ? DefaultExtensions.ToArray() : extensions;
     }
 
-    private static string? ResolveCore(string? path, string? workingDirectory,bool allowRemote,bool workingDirectoryIsLiteral,ResolutionOperations ops)
+    private static string? ResolveCore(string? path, string? workingDirectory,bool allowRemote,bool workingDirectoryIsLiteral,ResolutionOperations ops,bool pathIsNormalized)
     {
-        var candidate = Normalize(path);
+        var candidate = pathIsNormalized ? path ?? "" : Normalize(path);
         if (string.IsNullOrWhiteSpace(candidate) || candidate.IndexOf('\0')>=0) return null;
         if (IsUrl(candidate)) return candidate;
         if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri) && uri.IsFile &&

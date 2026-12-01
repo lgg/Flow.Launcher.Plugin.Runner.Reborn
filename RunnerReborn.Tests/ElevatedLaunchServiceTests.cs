@@ -325,4 +325,75 @@ public class ElevatedLaunchServiceTests
         Assert.Equal(fail?0:1,process.DisposeCalls);
         Assert.Equal(fail?0x10u:0x30u,Assert.Single(notices));
     }
+
+    [Theory]
+    [InlineData("generic","-w new",false,false)]
+    [InlineData("generic","-w new",true,false)]
+    [InlineData("generic","--window=-2",false,false)]
+    [InlineData("generic","--window=-2",true,false)]
+    [InlineData("generic","--unknown -w new",false,false)]
+    [InlineData("generic","--unknown -w new",true,false)]
+    [InlineData("generic","-w named",false,false)]
+    [InlineData("generic","-w named",true,true)]
+    [InlineData("generic","new-tab pwsh -w new",false,false)]
+    [InlineData("generic","new-tab pwsh -w new",true,true)]
+    [InlineData("generic","-w 0",false,false)]
+    [InlineData("generic","-w 0",true,true)]
+    [InlineData("stable","-w new",false,false)]
+    [InlineData("stable","-w new",true,false)]
+    [InlineData("stable","--window=-2",false,false)]
+    [InlineData("stable","--window=-2",true,false)]
+    [InlineData("stable","--unknown -w new",false,false)]
+    [InlineData("stable","--unknown -w new",true,false)]
+    [InlineData("stable","-w named",false,false)]
+    [InlineData("stable","-w named",true,true)]
+    [InlineData("stable","new-tab pwsh -w new",false,false)]
+    [InlineData("stable","new-tab pwsh -w new",true,true)]
+    [InlineData("stable","-w 0",false,false)]
+    [InlineData("stable","-w 0",true,true)]
+    [InlineData("preview","-w new",false,false)]
+    [InlineData("preview","-w new",true,false)]
+    [InlineData("preview","--window=-2",false,false)]
+    [InlineData("preview","--window=-2",true,false)]
+    [InlineData("preview","--unknown -w new",false,false)]
+    [InlineData("preview","--unknown -w new",true,false)]
+    [InlineData("preview","-w named",false,false)]
+    [InlineData("preview","-w named",true,true)]
+    [InlineData("preview","new-tab pwsh -w new",false,false)]
+    [InlineData("preview","new-tab pwsh -w new",true,true)]
+    [InlineData("preview","-w 0",false,false)]
+    [InlineData("preview","-w 0",true,true)]
+    [InlineData("ordinary","-w new",false,false)]
+    [InlineData("ordinary","-w new",true,true)]
+    [InlineData("ordinary","--window=-2",false,false)]
+    [InlineData("ordinary","--window=-2",true,true)]
+    [InlineData("ordinary","--unknown -w new",false,false)]
+    [InlineData("ordinary","--unknown -w new",true,true)]
+    [InlineData("ordinary","-w named",false,false)]
+    [InlineData("ordinary","-w named",true,true)]
+    [InlineData("ordinary","new-tab pwsh -w new",false,false)]
+    [InlineData("ordinary","new-tab pwsh -w new",true,true)]
+    [InlineData("ordinary","-w 0",false,false)]
+    [InlineData("ordinary","-w 0",true,true)]
+    public async Task ElevatedPlacementIndependentlyEnforcesTerminalExistingWindowPolicy(string kind,string arguments,bool requested,bool expected)
+    {
+        string aliases=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Microsoft","WindowsApps");
+        string executable=kind switch
+        {
+            "generic"=>Path.Combine(aliases,"wt.exe"),
+            "stable"=>Path.Combine(aliases,"Microsoft.WindowsTerminal_8wekyb3d8bbwe","wt.exe"),
+            "preview"=>Path.Combine(aliases,"Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe","wt.exe"),
+            _=>@"C:\fixture\wt.exe"
+        };
+        var fixture=new Fixture();
+        var request=new HelperLaunchRequest("display",executable,arguments,@"C:\work",requested,false);
+        Assert.Equal(0,await fixture.Run(request.ToArguments()));
+        var start=Assert.Single(fixture.Starts);
+        Assert.Equal(executable,start.FileName);
+        Assert.Equal(arguments,start.Arguments);
+        Assert.Equal(1,fixture.PlacementCalls);
+        Assert.Equal(expected,fixture.MoveExisting!.Value);
+        Assert.Empty(fixture.Notices);
+    }
+
 }
