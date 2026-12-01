@@ -27,6 +27,8 @@ try {
     if ($manifest.ID -ne 'B84A2F8D94C7428FADB32642E1805B61') { throw 'Unexpected plugin ID' }
     if ($manifest.Name -ne 'Plugin Runner Reborn' -or $manifest.Author -ne 'lgg (@lgg)') { throw 'Metadata mismatch' }
     if ($manifest.Website -ne 'https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn') { throw 'Repository URL mismatch' }
+    if ($manifest.ExecuteFileName -cne 'Flow.Launcher.Plugin.Runner.Reborn.dll' -or
+        ([string]$manifest.IcoPath).Replace('\','/') -cne 'Images/reborn.png') { throw 'Unexpected plugin binary or icon path' }
     if (!(Test-Path (Join-Path $package $manifest.ExecuteFileName))) { throw 'Plugin assembly missing' }
     if (!(Test-Path (Join-Path $package $manifest.IcoPath))) { throw 'Plugin icon missing' }
     if (!(Test-Path (Join-Path $package 'PlacementHelper/RunnerReborn.PlacementHelper.exe'))) { throw 'Placement helper missing' }
@@ -47,34 +49,15 @@ try {
     if ($fileVersion -ne ($manifest.Version + '.0')) { throw "File version mismatch: $fileVersion vs $($manifest.Version)" }
 
     Compress-Archive -Path (Join-Path $package '*') -DestinationPath $zip -Force
-    $archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
-    try {
-        $names = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\','/') })
-        $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-        foreach ($name in $names) {
-            if (!$seen.Add($name)) { throw "Duplicate ZIP entry: $name" }
-            if ($name.StartsWith('/') -or $name.Contains(':') -or ($name.Split('/') -contains '..')) { throw "Unsafe ZIP path: $name" }
-        }
-        foreach ($required in @('plugin.json',$manifest.ExecuteFileName,$manifest.IcoPath.Replace('\','/'),'Images/globe.png','PlacementHelper/RunnerReborn.PlacementHelper.exe','PlacementHelper/RunnerReborn.PlacementHelper.dll','PlacementHelper/RunnerReborn.PlacementHelper.runtimeconfig.json','PlacementHelper/RunnerReborn.PlacementHelper.deps.json','PlacementHelper/coreclr.dll','PlacementHelper/hostfxr.dll','PlacementHelper/hostpolicy.dll','License.txt')) {
-            if (!$seen.Contains($required)) { throw "Required ZIP entry missing: $required" }
-        }
-        $expectedHashes = [ordered]@{}
-        $expectedHashes[[string]$manifest.ExecuteFileName] = $builtHash
-        $expectedHashes['PlacementHelper/RunnerReborn.PlacementHelper.dll'] = $provenance.helperDllSha256
-        $expectedHashes['PlacementHelper/RunnerReborn.PlacementHelper.exe'] = $provenance.helperExeSha256
-        foreach ($path in $expectedHashes.Keys) {
-            $entry = @($archive.Entries | Where-Object { $_.FullName.Replace('\','/') -ceq $path })
-            if ($entry.Count -ne 1) { throw "Missing or ambiguous binary ZIP entry: $path" }
-            $stream = $entry[0].Open()
-            try {
-                $actualHash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash
-                if ($actualHash -ne $expectedHashes[$path]) { throw "Archived binary differs from validated build: $path" }
-            }
-            finally { $stream.Dispose() }
-        }
-        if ($seen.Contains('Flow.Launcher.Plugin.dll')) { throw 'Host SDK bundled in ZIP root' }
-    }
-    finally { $archive.Dispose() }
+    . (Join-Path $PSScriptRoot 'validate-package.ps1')
+    $expectedHashes = [ordered]@{}
+    $expectedHashes[[string]$manifest.ExecuteFileName] = $builtHash
+    $expectedHashes['PlacementHelper/RunnerReborn.PlacementHelper.dll'] = $provenance.helperDllSha256
+    $expectedHashes['PlacementHelper/RunnerReborn.PlacementHelper.exe'] = $provenance.helperExeSha256
+    Assert-RebornPackageArchive -Path $zip -RequiredEntries @('plugin.json',$manifest.ExecuteFileName,$manifest.IcoPath,
+        'Images/globe.png','PlacementHelper/RunnerReborn.PlacementHelper.exe','PlacementHelper/RunnerReborn.PlacementHelper.dll',
+        'PlacementHelper/RunnerReborn.PlacementHelper.runtimeconfig.json','PlacementHelper/RunnerReborn.PlacementHelper.deps.json',
+        'PlacementHelper/coreclr.dll','PlacementHelper/hostfxr.dll','PlacementHelper/hostpolicy.dll','License.txt') -ExpectedHashes $expectedHashes
     $hash = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash
     $metadata = [ordered]@{
         version = $manifest.Version

@@ -24,9 +24,14 @@ public class SettingsBindingTests
 
     private static (DependencyObject Element,DependencyProperty Property) Editor(DependencyObject root,string field)
     {
-        var properties=new[]{TextBox.TextProperty,ToggleButton.IsCheckedProperty,
-            Selector.SelectedValueProperty,Selector.SelectedItemProperty};
-        return Assert.Single(Descendants(root).SelectMany(element=>properties
+        static IEnumerable<DependencyProperty> Properties(DependencyObject element) => element switch
+        {
+            TextBox => new[]{TextBox.TextProperty},
+            ToggleButton => new[]{ToggleButton.IsCheckedProperty},
+            ComboBox => new[]{Selector.SelectedValueProperty,Selector.SelectedItemProperty},
+            _ => Array.Empty<DependencyProperty>()
+        };
+        return Assert.Single(Descendants(root).SelectMany(element=>Properties(element)
             .Where(property=>BindingOperations.GetBinding(element,property)?.Path?.Path=="SelectedCommand."+field)
             .Select(property=>(element,property))));
     }

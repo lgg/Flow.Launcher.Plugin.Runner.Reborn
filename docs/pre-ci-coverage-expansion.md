@@ -195,3 +195,7 @@ Added 36 monitor-movement cases across four desktop layouts, three window states
 ## Filesystem identity and real batch composition (source only)
 
 Added 63 cases to each assembly: six registry embedded-NUL cases, 34 extended DOS/UNC device-name identity cases, eight malformed picker results, seven literal-path round trips, and eight multi-argument owned cmd.exe fixtures. Registry paths with embedded NUL are rejected before drive/file/canonicalization probes. Picker results must be fully qualified literal paths without NUL. The existing actual Windows cmd fixture is extended to cover wildcard, sparse, repeated, optional, quoted, literal-percent and explicit-empty argument composition. New floors: 1628 plugin and 936 helper. No execution or coverage measurement.
+
+## Packaging ZIP integrity (source only)
+
+Extracted actual ZIP validation into a reusable, non-extracting contract and added 47 owned synthetic ZIP scenarios. Corrected single-backslash normalization, validated the fixed binary/icon manifest paths, and reject directory/file collisions, duplicate Windows path aliases, traversal, reserved device names, incomplete archives, unexpected host SDKs and binary hash/case mismatches. The manual-only workflow will run these fixtures with the existing 76 report/release-gate cases after authorization. No fixtures, build or workflow executed.

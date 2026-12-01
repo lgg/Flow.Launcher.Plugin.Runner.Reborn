@@ -35,3 +35,5 @@ Archive verification also checks the helper's self-contained runtime inventory a
 Build provenance also includes the actual test assembly (`Flow.Launcher.Plugin.Runner.Reborn.Tests.dll`), in addition to the test copy of the production plugin and both helper binaries. Verification rejects missing or changed test binaries before packaging.
 
 Before restoring packages, the authorized workflow executes isolated synthetic report/release-gate fixtures in temporary storage. The report parser requires every TRX result row to pass with a unique execution ID and verifies the exact expected Cobertura assembly name for each scope. Both summaries must have consistent positive coverage counters and matching nonempty source/run/attempt provenance. Synthetic reports never enter the real coverage artifacts or the xUnit count.
+
+The authorized workflow also executes `scripts/test-package-contracts.ps1` before compilation. It creates only temporary synthetic ZIPs and exercises the same archive validator used by packaging, including slash normalization, traversal and Windows alias rejection, required files and binary hashes. It never publishes or extracts an archive.

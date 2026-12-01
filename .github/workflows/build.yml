@@ -49,7 +49,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'dotnet environment check failed' }
       - name: Validate report and release-gate contracts
         shell: pwsh
-        run: ./scripts/test-validation-contracts.ps1
+        run: |
+          ./scripts/test-validation-contracts.ps1
+          ./scripts/test-package-contracts.ps1
       - name: Restore
         run: dotnet restore Flow.Launcher.Plugin.Runner.Reborn.sln
       - name: Build
