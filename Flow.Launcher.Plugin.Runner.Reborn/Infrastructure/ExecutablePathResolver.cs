@@ -308,14 +308,20 @@ internal static class ExecutablePathResolver
     // File dialogs return literal paths, whereas manually configured paths
     // are templates. A file URI is the existing unambiguous representation
     // for a literal path containing percent-delimited environment names.
-    internal static string FormatSelectedPath(string path)
+    internal static string FormatSelectedPath(string path) =>
+        FormatSelectedPathCore(path,Path.GetFullPath,NormalizeDirectory);
+
+    // Keep native path canonicalization and the decoding verification at the
+    // boundary. A selected path must never silently become another reference.
+    internal static string FormatSelectedPathCore(string path,Func<string,string> fullPath,
+        Func<string,string> decode)
     {
         if (string.IsNullOrEmpty(path) || path.IndexOf('\0')>=0 || !Path.IsPathFullyQualified(path))
             throw new ArgumentException("Expected a complete absolute file or directory path.");
         // Normalize trims unquoted outer whitespace. A selected literal
         // name ending in whitespace must retain it even without percent signs.
         if (!path.Contains('%')) return path.Trim()==path ? path : "\""+path+"\"";
-        string full=Path.GetFullPath(path);
+        string full=fullPath(path);
         // A file URI cannot preserve the special semantics of every extended
         // Windows namespace. Never silently turn such a selection into a
         // different file (e.g. a directory whose name ends with a dot).
@@ -345,7 +351,7 @@ internal static class ExecutablePathResolver
             uri="file:///"+full[..2]+"/"+EscapeSegments(full[3..]);
         }
         // Check the same decoding path used at launch before storing it.
-        if (!string.Equals(NormalizeDirectory(uri),full,StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(decode(uri),full,StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("The selected path cannot be stored losslessly as a file URI.");
         return uri;
     }

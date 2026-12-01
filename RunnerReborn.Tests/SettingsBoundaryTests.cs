@@ -456,4 +456,78 @@ public class SettingsBoundaryTests
         settings.Commands[0]=normalized;
         SettingsMigration.ValidateSavePayload(settings);
     }
+
+    // d737b66 coverage: deferred deserialization failures at 79, 140/142.
+    [Theory]
+    [InlineData("invalid-operation")]
+    [InlineData("json")]
+    [InlineData("null")]
+    public void ImportDecoderFailureRejectsOnlyAffectedRecord(string mode)
+    {
+        const string json="""[{"Shortcut":"a","Path":"a.exe"},{"Shortcut":"bad","Path":"bad.exe"},{"Shortcut":"b","Path":"b.exe"}]""";
+        var result=SettingsMigration.ParseForImportCore(json,element=>
+        {
+            if(element.GetProperty("Shortcut").GetString()=="bad")
+            {
+                if(mode=="invalid-operation")throw new InvalidOperationException("deferred decode");
+                if(mode=="json")throw new JsonException("malformed record");
+                return null;
+            }
+            return element.Deserialize<Command>();
+        });
+        Assert.Equal(1,result.SkippedInvalid);
+        Assert.Equal(new[]{"a","b"},System.Linq.Enumerable.Select(result.Commands,c=>c.Shortcut));
+    }
+
+    [Theory]
+    [InlineData("invalid-operation")]
+    [InlineData("json")]
+    [InlineData("null")]
+    [InlineData("null-collection")]
+    [InlineData("valid")]
+    public void SaveDecoderMustProduceExactValidHostObject(string mode)
+    {
+        var command=new Command{Shortcut="fixture",Path="fixture.exe"};
+        var settings=new Settings();settings.Commands.Add(command);
+        string json=JsonSerializer.Serialize(settings);
+        int reads=0;
+        bool verified=SettingsMigration.VerifySavedCore(()=>json,new[]{command},element=>
+        {
+            reads++;
+            Assert.Equal(JsonValueKind.Array,element.GetProperty("Commands").ValueKind);
+            return mode switch
+            {
+                "invalid-operation"=>throw new InvalidOperationException("deferred decode"),
+                "json"=>throw new JsonException("bad host object"),
+                "null"=>null,
+                "null-collection"=>new Settings{Commands=null!},
+                _=>element.Deserialize<Settings>()
+            };
+        });
+        Assert.Equal(mode=="valid",verified);
+        Assert.Equal(1,reads);
+    }
+
+    [Theory]
+    [InlineData("argument")]
+    [InlineData("unsupported")]
+    [InlineData("io")]
+    [InlineData("denied")]
+    [InlineData("security")]
+    public void FailedLegacyParentLookupDoesNotPreventStandardProfileSearch(string kind)
+    {
+        const string expected=@"C:\roaming\FlowLauncher\Settings\Plugins\Wox.Plugin.Runner\Settings.json";
+        var probes=new List<string>();
+        Assert.Equal(expected,SettingsMigration.FindLegacyFile(@"C:\profile\Reborn",
+            path=>{probes.Add(path);return path==expected;},@"C:\roaming",@"C:\local",
+            _=>throw (kind switch
+            {
+                "argument"=>new ArgumentException("fixture"),
+                "unsupported"=>new NotSupportedException("fixture"),
+                "io"=>new IOException("fixture"),
+                "denied"=>new UnauthorizedAccessException("fixture"),
+                _=>(Exception)new System.Security.SecurityException("fixture")
+            })));
+        Assert.Equal(expected,Assert.Single(probes));
+    }
 }

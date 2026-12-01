@@ -703,4 +703,76 @@ public class ResolverOperationsTests
         Assert.Equal(1,registry);
         Assert.Equal(stage==2?new[]{@"C:\missing\tool.exe"}:Array.Empty<string>(),probes);
     }
+
+    // d737b66 coverage: ResolveWith 66–70 and per-directory boundary 160.
+    [Theory]
+    [InlineData("argument",0)]
+    [InlineData("unsupported",0)]
+    [InlineData("io",0)]
+    [InlineData("denied",0)]
+    [InlineData("security",0)]
+    [InlineData("argument",1)]
+    [InlineData("unsupported",1)]
+    [InlineData("io",1)]
+    [InlineData("denied",1)]
+    [InlineData("security",1)]
+    [InlineData("argument",2)]
+    [InlineData("unsupported",2)]
+    [InlineData("io",2)]
+    [InlineData("denied",2)]
+    [InlineData("security",2)]
+    public void ExpectedResolutionBoundaryFailuresReturnUnresolvedOrContinueSearch(string failure,int stage)
+    {
+        const string good=@"C:\good\tool.exe";
+        var probes=new List<string>();
+        int registry=0;
+        var ops=new ResolutionOperations
+        {
+            Directories=()=>stage==0?Array.Empty<string>():new[]{@"C:\bad",@"C:\good"},
+            IsRemote=path=>path.StartsWith(@"C:\bad",StringComparison.Ordinal)
+                ?throw Failure(failure):false,
+            Exists=p=>{probes.Add(p);return p==good;},
+            FullPath=p=>p,
+            FullPathRelative=(_,_)=>throw Failure(failure),
+            RegisteredApp=(_,_)=>{registry++;throw Failure(failure);}
+        };
+        var result=Resolve(stage==1?@".\tool.exe":"tool.exe",ops,@"C:\base");
+        Assert.Equal(stage==2?good:null,result);
+        Assert.Equal(stage==0?1:0,registry);
+        Assert.Equal(stage==2?new[]{good}:Array.Empty<string>(),probes);
+    }
+
+    // d737b66 coverage: URI serialization guards 338/343–344/348–349.
+    [Theory]
+    [InlineData(@"\\server%literal%")]
+    [InlineData("")]
+    [InlineData("relative")]
+    [InlineData(@"C:relative")]
+    [InlineData("bad")]
+    [InlineData(@"C:/folder%literal%")]
+    public void MalformedCanonicalPickerPathCannotBecomeAFileUri(string canonical)
+    {
+        int canonicalizations=0;
+        Assert.Throws<ArgumentException>(()=>FormatSelectedPathCore(@"C:\fixture%literal%",
+            path=>{canonicalizations++;Assert.Equal(@"C:\fixture%literal%",path);return canonical;},
+            _=>throw new InvalidOperationException("Malformed canonical path must not be decoded")));
+        Assert.Equal(1,canonicalizations);
+    }
+
+    [Theory]
+    [InlineData(@"C:\fixture%literal%",@"C:\other")]
+    [InlineData(@"\\server\share\fixture%literal%",@"\\server\other\fixture%literal%")]
+    [InlineData(@"C:\fixture%literal%","")]
+    public void PickerUriMustDecodeToExactCanonicalIdentity(string canonical,string decoded)
+    {
+        int decodes=0;
+        var error=Assert.Throws<ArgumentException>(()=>FormatSelectedPathCore(canonical,p=>p,uri=>
+        {
+            decodes++;
+            Assert.StartsWith("file:",uri);
+            return decoded;
+        }));
+        Assert.Contains("losslessly",error.Message);
+        Assert.Equal(1,decodes);
+    }
 }

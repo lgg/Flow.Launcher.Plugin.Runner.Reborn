@@ -63,7 +63,10 @@ internal static class SettingsMigration
 
     public static List<Command> Parse(string json) => ParseForImport(json).Commands;
 
-    internal static ImportResult ParseForImport(string json)
+    internal static ImportResult ParseForImport(string json) =>
+        ParseForImportCore(json,element=>element.Deserialize<Command>(Options));
+
+    internal static ImportResult ParseForImportCore(string json,Func<JsonElement,Command?> deserialize)
     {
         using var document=JsonDocument.Parse(json);
         var entries=CommandArray(document.RootElement);
@@ -74,7 +77,7 @@ internal static class SettingsMigration
             if (element.ValueKind!=JsonValueKind.Object || HasInvalidOrDuplicateProperties(element))
             { skipped++;continue; }
             Command? command;
-            try { command=element.Deserialize<Command>(Options); }
+            try { command=deserialize(element); }
             catch (JsonException) { skipped++;continue; }
             catch (InvalidOperationException) { skipped++;continue; } // deferred JSON string decoding
             if (command==null || !IsValidCommand(command)) { skipped++;continue; }
@@ -119,7 +122,7 @@ internal static class SettingsMigration
         }
     }
 
-    private static List<Command?> DeserializeSaved(string json)
+    private static List<Command?> DeserializeSaved(string json,Func<JsonElement,Settings?> deserialize)
     {
         // Match Flow's JsonStorage<Settings> loader, not the permissive importer.
         // An array or a lower-case "commands" key is not a valid host payload.
@@ -134,7 +137,7 @@ internal static class SettingsMigration
         Settings loaded;
         try
         {
-            loaded=root.Deserialize<Settings>()
+            loaded=deserialize(root)
                 ?? throw new InvalidDataException("No host settings found.");
         }
         catch (InvalidOperationException ex)
@@ -246,13 +249,14 @@ internal static class SettingsMigration
         VerifySavedCore(()=>ReadText(path),expected);
 
     // Share persistence verification with deterministic failure fixtures.
-    internal static bool VerifySavedCore(Func<string> read,IReadOnlyList<Command> expected)
+    internal static bool VerifySavedCore(Func<string> read,IReadOnlyList<Command> expected,
+        Func<JsonElement,Settings?>? deserialize=null)
     {
         try
         {
             // Do not filter or normalize the persisted payload: otherwise an extra
             // invalid entry or incorrect enum could be mistaken for a successful save.
-            var actual = DeserializeSaved(read());
+            var actual = DeserializeSaved(read(),deserialize ?? (root=>root.Deserialize<Settings>()));
             return actual.Count == expected.Count && actual.Zip(expected, SameCommand).All(equal => equal);
         }
         catch (InvalidDataException) { return false; }
@@ -270,7 +274,7 @@ internal static class SettingsMigration
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
 
     internal static string? FindLegacyFile(string? currentSettingsDirectory,Func<string,bool> exists,
-        string applicationData,string localApplicationData)
+        string applicationData,string localApplicationData,Func<string,string?>? parentDirectory=null)
     {
         // Host metadata and special-folder APIs may provide empty or malformed
         // roots. Never look for migration data relative to the process cwd.
@@ -292,7 +296,7 @@ internal static class SettingsMigration
         string? parent=null;
         if (UsableRoot(currentSettingsDirectory))
         {
-            try { parent=Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(currentSettingsDirectory!)); }
+            try { parent=(parentDirectory ?? Path.GetDirectoryName)(Path.TrimEndingDirectorySeparator(currentSettingsDirectory!)); }
             catch (Exception ex) when (ex is ArgumentException or IOException or
                 UnauthorizedAccessException or NotSupportedException or System.Security.SecurityException) { }
         }

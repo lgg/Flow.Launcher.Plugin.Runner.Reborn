@@ -60,9 +60,11 @@ internal static class ExplorerPathsService
     }
 
     private static List<string> GetOpenExplorerPaths() =>
-        DiscoverPaths(CreateShell,paths=>OrderPaths(paths,
-            callback=>EnumWindows((hwnd,_)=>callback(hwnd),IntPtr.Zero),
-            IsEligibleExplorerWindow,IsIconic));
+        DiscoverPaths(CreateShell,OrderNativePaths);
+
+    internal static List<string> OrderNativePaths(IReadOnlyDictionary<IntPtr,string> paths) =>
+        OrderPaths(paths,callback=>EnumWindows((hwnd,_)=>callback(hwnd),IntPtr.Zero),
+            IsEligibleExplorerWindow,IsIconic);
 
     // The injected boundary represents COM activation and Z-order enumeration,
     // not an alternative implementation of the Explorer filtering algorithm.

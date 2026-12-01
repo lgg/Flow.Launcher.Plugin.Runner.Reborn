@@ -1075,4 +1075,33 @@ public class SettingsUiIntegrationTests
             Assert.Equal(model.IconMode,f.Host.Settings.Commands[1].IconMode);
         });
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReloadReplacesPinnedDraftWithoutLeakingOldFilterOrSubscription(bool discard)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            var command=Cmd();command.Description="original match";
+            using var f=new FlowHostFixture(command);
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            vm.SearchText="match";
+            var old=Assert.Single(vm.Commands!);
+            vm.SelectedCommand=old;
+            old.Description="no longer visible";
+            Assert.Same(old,Assert.Single(vm.FilteredCommands!.Cast<CommandViewModel>()));
+            if(discard)vm.DiscardChanges();else vm.LoadCommands();
+            var fresh=Assert.Single(vm.Commands!);
+            Assert.NotSame(old,fresh);
+            Assert.Equal("original match",fresh.Description);
+            Assert.Same(fresh,Assert.Single(vm.FilteredCommands!.Cast<CommandViewModel>()));
+            Assert.Null(vm.SelectedCommand);
+            Assert.False(vm.HasUnsavedChanges);
+            old.Description="detached mutation";
+            Assert.False(vm.HasUnsavedChanges);
+            Assert.Same(fresh,Assert.Single(vm.FilteredCommands.Cast<CommandViewModel>()));
+        });
+    }
 }
