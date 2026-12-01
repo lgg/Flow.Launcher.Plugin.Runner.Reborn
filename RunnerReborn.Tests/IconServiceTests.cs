@@ -638,7 +638,7 @@ public class IconServiceTests
                 string file=Path.Combine(folder.FullName,"owned.exe");
                 if(mode!="missing")File.WriteAllText(file,"fixture");
                 int calls=0;
-                var loaded=CommandIconService.LoadImageCore(file,32,path=>
+                var loaded=CommandIconService.LoadImageCore(file,32,(path,detach)=>
                 {
                     Assert.Equal(file,path);
                     calls++;
@@ -648,7 +648,7 @@ public class IconServiceTests
                     // exceeds the dimensional guard before pixel copying.
                     int width=mode=="oversized"?4097:64;
                     int height=mode=="oversized"?1:32;
-                    return BitmapSource.Create(width,height,96,96,PixelFormats.Bgra32,null,new byte[width*height*4],width*4);
+                    return detach(BitmapSource.Create(width,height,96,96,PixelFormats.Bgra32,null,new byte[width*height*4],width*4));
                 });
                 Assert.Equal(mode=="missing"?0:1,calls);
                 if(mode=="valid")
@@ -677,7 +677,7 @@ public class IconServiceTests
                 string path=Path.Combine(folder.FullName,"owned.exe");
                 File.WriteAllText(path,"fixture");
                 int calls=0;
-                Assert.Null(CommandIconService.LoadImageCore(path,size,_=>{calls++;return null;}));
+                Assert.Null(CommandIconService.LoadImageCore(path,size,(_,_)=>{calls++;return null;}));
                 Assert.Equal(0,calls);
             }
             finally {folder.Delete(true);}

@@ -7,7 +7,9 @@ internal static class Program
 {
     // No IPC, arbitrary HWND operations, stored credentials or automatic elevation.
     // Launched via the Windows UAC prompt only for a command explicitly marked Run as Administrator.
-    private static Task<int> Main(string[] args) =>
+    // Internal visibility permits the friend test assembly to exercise the
+    // real entry point under its collector; the executable contract is unchanged.
+    internal static Task<int> Main(string[] args) =>
         RunAsync(args,MessageBox);
 
     // Keep the OS notification boundary explicit. The helper's entry-point

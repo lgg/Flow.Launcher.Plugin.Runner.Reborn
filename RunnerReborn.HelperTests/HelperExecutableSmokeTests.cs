@@ -74,4 +74,50 @@ public class HelperExecutableSmokeTests
         }
         finally {directory.Delete(true);}
     }
+
+    // Exercise the real entry point inside the instrumented helper assembly.
+    // The existing release EXE tests still independently verify the packaged
+    // binary. No runas/UAC or placement; the only child is our own batch file.
+    [Fact]
+    public async Task InstrumentedEntryPointLaunchesOwnedBatchAndReturnsSuccess()
+    {
+        var directory=Directory.CreateTempSubdirectory("reborn instrumented entry ");
+        try
+        {
+            string script=Path.Combine(directory.FullName,"owned capture.cmd");
+            string output=Path.Combine(directory.FullName,"result.txt");
+            const string value="instrumented entry point";
+            File.WriteAllText(script,"@echo off\r\nsetlocal DisableDelayedExpansion\r\n"+
+                "set \"REBORN_HELPER_CAPTURE=%~1\"\r\n> \"%~dp0result.txt\" set REBORN_HELPER_CAPTURE\r\n");
+            var expansion=CommandArguments.FormatBatch("{0}",new[]{value});
+            var request=new HelperLaunchRequest("",script,expansion.Arguments,directory.FullName,false,true,expansion.Environment);
+            // Validate the request before calling Main, whose real native
+            // error notification could otherwise open an interactive dialog.
+            var args=request.ToArguments();
+            var parsed=HelperLaunchRequest.Parse(args,File.Exists);
+            Assert.Equal(script,parsed.Executable);
+            Assert.Equal("",parsed.Monitor);
+            using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            Assert.Equal(0,await Task.Run(()=>global::Program.Main(args)).WaitAsync(timeout.Token));
+            while(true)
+            {
+                timeout.Token.ThrowIfCancellationRequested();
+                try
+                {
+                    if(File.Exists(output))
+                    {
+                        string actual=File.ReadAllText(output);
+                        if(actual.EndsWith("\n",StringComparison.Ordinal))
+                        {
+                            Assert.Equal("REBORN_HELPER_CAPTURE="+value,actual.TrimEnd('\r','\n'));
+                            break;
+                        }
+                    }
+                }
+                catch(IOException) { /* owned writer has not closed the file */ }
+                await Task.Delay(50,timeout.Token);
+            }
+        }
+        finally {directory.Delete(true);}
+    }
 }

@@ -363,16 +363,18 @@ internal static class CommandIconService
     private static BitmapSource? LoadImage(string path,int maximumSize=StoredIconSize) =>
         LoadImageCore(path,maximumSize,ReadAssociatedImage);
 
-    private static BitmapSource? ReadAssociatedImage(string path)
+    private static BitmapSource? ReadAssociatedImage(string path,Func<BitmapSource,BitmapSource> detach)
     {
         using var icon=System.Drawing.Icon.ExtractAssociatedIcon(path);
-        return icon==null?null:Imaging.CreateBitmapSourceFromHIcon(icon.Handle,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());
+        // Keep the native HICON alive until the scaled/frozen pixel copy has
+        // been materialized, as in the original implementation.
+        return icon==null?null:detach(Imaging.CreateBitmapSourceFromHIcon(icon.Handle,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions()));
     }
 
     // Shell icon extraction is a native boundary; it can return no image
     // or an image that is too large to safely materialize.
     internal static BitmapSource? LoadImageCore(string path,int maximumSize,
-        Func<string,BitmapSource?> associatedImage)
+        Func<string,Func<BitmapSource,BitmapSource>,BitmapSource?> associatedImage)
     {
         try
         {
@@ -394,8 +396,7 @@ internal static class CommandIconService
 
             if (Path.GetExtension(path).Equals(".exe",StringComparison.OrdinalIgnoreCase))
             {
-                var image=associatedImage(path);
-                return image==null?null:Detach(image);
+                return associatedImage(path,Detach);
             }
 
             using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
