@@ -105,3 +105,20 @@ The suite defines **944 cases in 36 test files**, independently recounted from a
 Corrections: discard zero Explorer HWNDs before native ranking; record STA observations outside the discovery worker's exception-swallowing boundary so an assertion cannot accidentally pass when discovery returns null; use deterministic icon validation cache metadata and explicit invalidation tests; keep public xUnit theory signatures independent of the internal window-evidence enum. The process ownership fixtures use an unstarted Process subclass and assert disposal and lease transfer without launching any application. Coverage filters remain unchanged.
 
 No builds, test executions or new coverage measurements were performed. The count is source-derived, not verified by test discovery. The minimum discovery floor is 944. Further source-only additions should address concrete uncovered behaviors rather than duplicate cases: new measured per-file coverage and compilation results are necessary to identify the remaining coverage gaps reliably. Obtain explicit owner authorization before any CI run. Actual UAC, multi-monitor hardware, WPF host integration and native API errors remain verification boundaries. No merge or release.
+
+## Sixth source-only pass
+
+The suite defines **1,022 cases in 36 test files**, independently recounted from all files (438 + 584). Added 78 cases since the previous 944-case pass, and 688 since the verified 334-case baseline.
+
+| Area | Added |
+|---|---:|
+| Window identity recheck and cancellation during confirmation | 8 |
+| Template metadata, formatting and exact limits | 33 |
+| Terminal global options and command segments | 23 |
+| Settings publication, persistence and retry | 7 |
+| Query ranking, empty quoted aliases and autocomplete | 7 |
+| **Total** | **78** |
+
+Revalidate window identity immediately before native relocation writes, reducing the handle-reuse race during geometry collection. Check cancellation before and after confirmation delays, identity checks and completed monitor observations, restoring DPI context on failure. The new host-save fixture observes active results while the host is writing and verifies rollback or publication after persisted payload verification; assertions are outside the production exception boundary. No coverage filter changes.
+
+No build, test execution or coverage measurement. The count is source-derived, and the minimum discovery floor is 1022. Static inspection cannot establish compilation or actual line/branch coverage. The remaining coverage gaps must ultimately be measured with the expanded suite on explicitly approved Windows CI; avoid adding duplicate scenarios just to increase counts. No merge or release.
