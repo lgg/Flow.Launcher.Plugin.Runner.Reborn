@@ -158,7 +158,7 @@ public class SettingsTests
     {
         var settings=new Settings();
         settings.Commands.Add(new Command{Shortcut="t",Path="wt.exe",Description=new string('x',SettingsMigration.MaxSettingsBytes)});
-        Assert.Throws<System.IO.InvalidDataException>(()=>SettingsMigration.ValidateSaveSize(settings));
+        Assert.Throws<System.IO.InvalidDataException>(()=>SettingsMigration.ValidateSavePayload(settings));
     }
     [Fact] public void VerifySavedRejectsImporterOnlyShapesAndCase()
     {
@@ -357,5 +357,36 @@ public class SettingsTests
             Assert.False(SettingsMigration.VerifySaved(path,expected));
         }
         finally { File.Delete(path); }
+    }
+
+    [Theory]
+    [InlineData(nameof(Command.Shortcut))]
+    [InlineData(nameof(Command.Description))]
+    [InlineData(nameof(Command.Path))]
+    [InlineData(nameof(Command.WorkingDirectory))]
+    [InlineData(nameof(Command.ArgumentsFormat))]
+    [InlineData(nameof(Command.MonitorDevice))]
+    [InlineData(nameof(Command.CustomIconPath))]
+    public void SavePreflightRejectsUnpairedSurrogatesInEveryPersistedTextField(string field)
+    {
+        foreach (char invalid in new[]{'\uD800','\uDC00'})
+        {
+            var command=new Command{Shortcut="t",Path="wt.exe"};
+            typeof(Command).GetProperty(field)!.SetValue(command,"before"+invalid+"after");
+            var settings=new Settings();
+            settings.Commands.Add(command);
+            var error=Assert.Throws<InvalidDataException>(()=>SettingsMigration.ValidateSavePayload(settings));
+            Assert.Contains(field,error.Message);
+        }
+    }
+
+    [Fact] public void SavePreflightAcceptsValidSupplementaryAndReplacementCharacters()
+    {
+        var settings=new Settings();
+        var command=new Command{Shortcut="t",Path=@"C:\工具\😀.exe",Description="Valid \ufffd",ArgumentsFormat="текст 😀"};
+        settings.Commands.Add(command);
+        SettingsMigration.ValidateSavePayload(settings);
+        var roundTrip=JsonSerializer.Deserialize<Settings>(JsonSerializer.Serialize(settings))!;
+        Assert.True(SettingsMigration.SameCommand(command,Assert.Single(roundTrip.Commands)));
     }
 }

@@ -138,9 +138,29 @@ internal static class SettingsMigration
         (command.MonitorDevice?.IndexOf('\0')??-1)<0 &&
         (command.CustomIconPath?.IndexOf('\0')??-1)<0;
 
-    // Reject oversized settings before publishing them to the host storage.
-    internal static void ValidateSaveSize(Settings settings)
+    // Reject malformed or oversized settings before writing to host storage.
+    // The default JSON encoder replaces unpaired UTF-16 surrogates, so a
+    // post-write comparison alone cannot prevent an altered file on disk.
+    internal static void ValidateSavePayload(Settings settings)
     {
+        var strict=new UTF8Encoding(false,true);
+        void ValidateText(string? value,string field)
+        {
+            if (value==null) return;
+            try { strict.GetByteCount(value); }
+            catch (EncoderFallbackException ex)
+            { throw new InvalidDataException("Invalid Unicode in command field "+field+". Correct the text before saving.",ex); }
+        }
+        foreach (var command in settings.Commands)
+        {
+            ValidateText(command.Shortcut,nameof(Command.Shortcut));
+            ValidateText(command.Description,nameof(Command.Description));
+            ValidateText(command.Path,nameof(Command.Path));
+            ValidateText(command.WorkingDirectory,nameof(Command.WorkingDirectory));
+            ValidateText(command.ArgumentsFormat,nameof(Command.ArgumentsFormat));
+            ValidateText(command.MonitorDevice,nameof(Command.MonitorDevice));
+            ValidateText(command.CustomIconPath,nameof(Command.CustomIconPath));
+        }
         if (JsonSerializer.SerializeToUtf8Bytes(settings,new JsonSerializerOptions{WriteIndented=true}).Length>MaxSettingsBytes)
             throw new InvalidDataException("Settings exceed the supported 8 MB size. Reduce the configuration before saving.");
     }

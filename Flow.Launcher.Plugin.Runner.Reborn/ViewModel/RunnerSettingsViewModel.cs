@@ -262,7 +262,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         var replacement = new ObservableCollection<Command>(Commands.Select(c => c.GetCommand()));
         try
         {
-            SettingsMigration.ValidateSaveSize(new Settings{Commands=replacement});
+            SettingsMigration.ValidateSavePayload(new Settings{Commands=replacement});
             Runner.Settings.Commands=replacement;
             _context!.API.SaveSettingJsonStorage<Settings>();
             var directory = _context.CurrentPluginMetadata.PluginSettingsDirectoryPath;
