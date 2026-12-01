@@ -311,3 +311,7 @@ Added 170 PowerShell fixtures across both production scopes: malformed JSON summ
 ## Test-oracle integrity (source only)
 
 Strengthened existing elevated launch and placement fixtures to record callback observations and assert them after production exception handling, instead of asserting inside optional diagnostic/placement callbacks that may catch those exceptions. Flow host proxy records unsupported calls and callback assertion exceptions and verifies them after fixture cleanup. No new case count or production runtime behavior change; this is to reduce false positives in the accumulated suite. No execution.
+
+## Captured working-directory lifetime (source only)
+
+Added 16 plugin integration cases for absolute and explicit-relative exe/cmd targets, a literal percent-delimited Explorer folder, environment template changes during discovery, and missing Explorer results. Normalize the configured directory exactly once before awaiting discovery; pass the captured directory as a literal to both executable resolution and working-directory selection. This avoids redirecting the launch to a different directory after a variable change and prevents an unavailable Explorer capture from silently becoming a different relative executable. Existing directory-selection rules and helper protocol unchanged. Floors: 2363 plugin, 1357 helper; 297 script cases. No execution.

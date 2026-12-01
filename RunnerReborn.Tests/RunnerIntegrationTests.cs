@@ -899,4 +899,111 @@ public class RunnerIntegrationTests
         }
         Assert.Equal(mode is "start-error" or "prepare-error"?1:0,f.Host.Exceptions.Count);
     }
+
+    [Theory]
+    [InlineData("exe",false,"other-directory")]
+    [InlineData("exe",false,"blank")]
+    [InlineData("exe",false,"unexpanded")]
+    [InlineData("exe",true,"other-directory")]
+    [InlineData("exe",true,"blank")]
+    [InlineData("exe",true,"unexpanded")]
+    [InlineData("cmd",false,"other-directory")]
+    [InlineData("cmd",false,"blank")]
+    [InlineData("cmd",false,"unexpanded")]
+    [InlineData("cmd",true,"other-directory")]
+    [InlineData("cmd",true,"blank")]
+    [InlineData("cmd",true,"unexpanded")]
+    public async Task ExplorerDirectoryTemplateIsResolvedOnceAndCapturedPathRemainsLiteral(string extension,bool relative,string change)
+    {
+        using var f=new FlowHostFixture();
+        string variable="REBORN_DIRECTORY_FIXTURE_"+Guid.NewGuid().ToString("N");
+        string? prior=Environment.GetEnvironmentVariable(variable);
+        string name="tool."+extension;
+        string original=Path.Combine(f.Folder.FullName,"captured %"+variable+"%");
+        string alternate=Path.Combine(f.Folder.FullName,"alternate");
+        Directory.CreateDirectory(original);
+        Directory.CreateDirectory(alternate);
+        string target=Path.Combine(original,name);
+        File.WriteAllText(target,"fixture only; never execute");
+        File.WriteAllText(Path.Combine(alternate,name),"different fixture");
+        try
+        {
+            Environment.SetEnvironmentVariable(variable,"{explorer}");
+            var c=Cmd(relative?@".\"+name:target);
+            // Preserve a literal percent-delimited name in an absolute target.
+            if(!relative)c.Path=ExecutablePathResolver.FormatSelectedPath(target);
+            c.WorkingDirectory="%"+variable+"%";
+            f.Publish(c);
+            int reads=0;
+            f.Runner.ExplorerDirectory=()=>
+            {
+                reads++;
+                Environment.SetEnvironmentVariable(variable,change switch
+                {
+                    "other-directory"=>alternate,
+                    "blank"=>" ",
+                    _=>null
+                });
+                return Task.FromResult<string?>(original);
+            };
+            Assert.True(await Invoke(f));
+            Assert.Equal(1,reads);
+            var start=Assert.Single(f.Starts);
+            Assert.Equal(original,start.WorkingDirectory);
+            if(extension=="cmd")Assert.Equal(target,start.Environment[BatchEnvironment.FileVariable]);
+            else Assert.Equal(target,start.FileName);
+            Assert.Empty(f.Host.Messages);
+            Assert.Empty(f.Host.Warnings);
+            Assert.Empty(f.Host.Exceptions);
+        }
+        finally {Environment.SetEnvironmentVariable(variable,prior);}
+    }
+
+    [Theory]
+    [InlineData("exe",false)]
+    [InlineData("exe",true)]
+    [InlineData("cmd",false)]
+    [InlineData("cmd",true)]
+    public async Task MissingCapturedExplorerDoesNotSwitchToChangedEnvironmentDirectory(string extension,bool relative)
+    {
+        using var f=new FlowHostFixture();
+        string variable="REBORN_MISSING_DIRECTORY_"+Guid.NewGuid().ToString("N");
+        string? prior=Environment.GetEnvironmentVariable(variable);
+        string name="tool."+extension;
+        string original=f.FileTarget(name);
+        string alternate=Path.Combine(f.Folder.FullName,"alternate");
+        Directory.CreateDirectory(alternate);
+        File.WriteAllText(Path.Combine(alternate,name),"different fixture");
+        try
+        {
+            Environment.SetEnvironmentVariable(variable,"{explorer}");
+            var c=Cmd(relative?@".\"+name:original);
+            c.WorkingDirectory="%"+variable+"%";
+            f.Publish(c);
+            int reads=0;
+            f.Runner.ExplorerDirectory=()=>
+            {
+                reads++;
+                Environment.SetEnvironmentVariable(variable,alternate);
+                return Task.FromResult<string?>(null);
+            };
+            Assert.Equal(!relative,await Invoke(f));
+            Assert.Equal(1,reads);
+            if(relative)
+            {
+                Assert.Empty(f.Starts);
+                Assert.Equal("Error: File Not Found",Assert.Single(f.Host.Messages).Title);
+            }
+            else
+            {
+                var start=Assert.Single(f.Starts);
+                Assert.Equal(f.Folder.FullName,start.WorkingDirectory);
+                if(extension=="cmd")Assert.Equal(original,start.Environment[BatchEnvironment.FileVariable]);
+                else Assert.Equal(original,start.FileName);
+                Assert.Empty(f.Host.Messages);
+            }
+            Assert.Empty(f.Host.Exceptions);
+        }
+        finally {Environment.SetEnvironmentVariable(variable,prior);}
+    }
 }

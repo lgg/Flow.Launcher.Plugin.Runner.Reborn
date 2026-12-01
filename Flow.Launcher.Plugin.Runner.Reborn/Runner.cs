@@ -109,9 +109,13 @@ public class Runner : IPlugin, ISettingProvider
             WindowPlacementService.Target? target=null;
             try { target=CaptureTarget(command); }
             catch (Exception ex) { Warn(Context,"Monitor capture failed; launching with system placement: "+ex.Message); }
-            string? explorer = string.Equals(ExecutablePathResolver.Normalize(command.WorkingDirectory), "{explorer}", StringComparison.OrdinalIgnoreCase)
-                ? await ExplorerDirectory() : null;
-            return await Task.Run(() => RunCommand(command, GetProcessArguments(command, terms, explorer), target,ticket));
+            // Capture the directory template once. In particular, do not
+            // expand it again after asynchronous Explorer discovery, where a
+            // changed environment variable could redirect an explicit relative target.
+            string directory=ExecutablePathResolver.NormalizeDirectory(command.WorkingDirectory);
+            if (string.Equals(directory,"{explorer}",StringComparison.OrdinalIgnoreCase))
+                directory=await ExplorerDirectory() ?? "";
+            return await Task.Run(() => RunCommand(command, GetProcessArguments(command, terms, directory), target,ticket));
         }
         catch (FormatException ex)
         {
@@ -360,11 +364,9 @@ public class Runner : IPlugin, ISettingProvider
         }
     }
 
-    private ProcessArguments GetProcessArguments(Command c, IEnumerable<string>? terms, string? explorer)
+    private ProcessArguments GetProcessArguments(Command c, IEnumerable<string>? terms, string directory)
     {
-        bool useExplorer=string.Equals(ExecutablePathResolver.Normalize(c.WorkingDirectory),"{explorer}",StringComparison.OrdinalIgnoreCase);
-        var configuredDirectory=useExplorer ? explorer : c.WorkingDirectory;
-        var resolved=ExecutablePathResolver.Resolve(c.Path,configuredDirectory,workingDirectoryIsLiteral:useExplorer);
+        var resolved=ExecutablePathResolver.Resolve(c.Path,directory,workingDirectoryIsLiteral:true);
         var executable = resolved ?? ExecutablePathResolver.Normalize(c.Path);
         var batch=resolved!=null && LaunchOptions.IsBatch(resolved) ? CommandArguments.FormatBatch(c.ArgumentsFormat,terms) : null;
         return new ProcessArguments
@@ -373,8 +375,7 @@ public class Runner : IPlugin, ISettingProvider
             IsResolved = resolved != null,
             Arguments = batch?.Arguments ?? CommandArguments.Format(c.ArgumentsFormat,terms),
             BatchValues = batch?.Environment,
-            WorkingDirectory = ExecutablePathResolver.WorkingDirectory(c.WorkingDirectory, executable,
-                () => explorer)
+            WorkingDirectory = ExecutablePathResolver.WorkingDirectoryFromLiteral(directory,executable,Path.GetFullPath)
         };
     }
 

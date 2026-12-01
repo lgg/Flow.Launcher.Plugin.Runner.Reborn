@@ -301,6 +301,14 @@ internal static class ExecutablePathResolver
     {
         var path=NormalizeDirectory(configured);
         if (string.Equals(path,"{explorer}",StringComparison.OrdinalIgnoreCase)) path=explorer() ?? "";
+        return WorkingDirectoryFromLiteral(path,executable,fullPath);
+    }
+
+    // The captured directory is already normalized (or a literal Explorer
+    // path). Preserve percent signs and the selected directory across awaits.
+    internal static string? WorkingDirectoryFromLiteral(string path,string executable,
+        Func<string,string,string> fullPath)
+    {
         var executableDirectory = IsUrl(executable) ? null : Path.GetDirectoryName(executable);
         if (string.IsNullOrWhiteSpace(path)) return executableDirectory;
         if (Path.IsPathFullyQualified(path)) return path;
