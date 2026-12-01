@@ -54,7 +54,11 @@ public class NativeProcessOperationsTests
                 Assert.Equal(Handle,h);
                 PackageSizes.Add(length);
                 if(name==null){length=PackageLength;return PackageProbeError;}
-                if(PackageReadError==0 && Family!=null)name.Append(Family);
+                if(PackageReadError==0)
+                {
+                    if(Family!=null)name.Append(Family);
+                    length=(uint)name.Length+1;
+                }
                 return PackageReadError;
             }
         };
@@ -268,7 +272,7 @@ public class NativeProcessOperationsTests
         {
             Open=_=>Handle, Close=closed.Add, Times=_=>(true,fileTime),
             ImageName=(IntPtr h,System.Text.StringBuilder name,ref int length)=>
-            {name.Append(@"C:\fixture\app.exe");return (true,0);},
+            {name.Append(@"C:\fixture\app.exe");length=name.Length;return (true,0);},
             PackageName=(IntPtr h,ref uint length,System.Text.StringBuilder? name)=>
                 throw new InvalidOperationException("Ordinary executable must not probe package family")
         };
@@ -449,4 +453,90 @@ public class NativeProcessOperationsTests
     [Fact]
     public void InvalidNativeWindowHandleHasNoClassIdentity()
         => Assert.Null(ReadClassName(IntPtr.Zero));
+
+    [Theory]
+    [InlineData("zero",false)]
+    [InlineData("negative",false)]
+    [InlineData("short",false)]
+    [InlineData("long",false)]
+    [InlineData("capacity",false)]
+    [InlineData("overflow",false)]
+    [InlineData("valid",false)]
+    [InlineData("zero",true)]
+    [InlineData("negative",true)]
+    [InlineData("short",true)]
+    [InlineData("long",true)]
+    [InlineData("capacity",true)]
+    [InlineData("overflow",true)]
+    [InlineData("valid",true)]
+    public void ProcessImageLengthMustMatchNativeTextInInitialAndRetryBuffers(string kind,bool retry)
+    {
+        const string path=@"C:\fixture\app.exe";
+        int calls=0,packages=0;
+        var closes=new List<IntPtr>();
+        var ops=new ProcessOperations
+        {
+            Open=_=>Handle,Close=closes.Add,Times=_=>(true,Created.ToFileTimeUtc()),
+            ImageName=(IntPtr h,StringBuilder name,ref int length)=>
+            {
+                calls++;
+                if(retry && calls==1)return(false,122);
+                int capacity=length;
+                name.Append(path);
+                length=kind switch
+                {
+                    "zero"=>0,"negative"=>-1,"short"=>path.Length-1,
+                    "long"=>path.Length+1,"capacity"=>capacity,
+                    "overflow"=>int.MaxValue,_=>path.Length
+                };
+                return(true,0);
+            },
+            PackageName=(IntPtr h,ref uint length,StringBuilder? name)=>{packages++;return 5;}
+        };
+        var id=ProcessIdentityCore(42,ops);
+        Assert.Equal(Created.Ticks,id.Started);
+        Assert.Equal(kind=="valid"?path:null,id.Path);
+        Assert.Null(id.PackageFamily);
+        Assert.Equal(retry?2:1,calls);
+        Assert.Equal(kind=="valid"?0:1,packages);
+        Assert.Equal(Handle,Assert.Single(closes));
+    }
+
+    [Theory]
+    [InlineData("zero")]
+    [InlineData("short")]
+    [InlineData("long")]
+    [InlineData("capacity")]
+    [InlineData("overflow")]
+    [InlineData("valid")]
+    public void PackageIdentityRequiresMatchingNativeLengthIncludingTerminator(string kind)
+    {
+        const string family="Microsoft.WindowsTerminal_8wekyb3d8bbwe";
+        var closes=new List<IntPtr>();
+        int reads=0;
+        var ops=new ProcessOperations
+        {
+            Open=_=>Handle,Close=closes.Add,Times=_=>(true,Created.ToFileTimeUtc()),
+            ImageName=(IntPtr h,StringBuilder text,ref int length)=>(false,5),
+            PackageName=(IntPtr h,ref uint length,StringBuilder? name)=>
+            {
+                reads++;
+                if(name==null){length=64;return 122;}
+                name.Append(family);
+                length=kind switch
+                {
+                    "zero"=>0u,"short"=>(uint)family.Length,
+                    "long"=>(uint)family.Length+2,"capacity"=>64u,
+                    "overflow"=>uint.MaxValue,_=>(uint)family.Length+1
+                };
+                return 0;
+            }
+        };
+        var id=ProcessIdentityCore(42,ops);
+        Assert.Equal(Created.Ticks,id.Started);
+        Assert.Null(id.Path);
+        Assert.Equal(kind=="valid"?family:null,id.PackageFamily);
+        Assert.Equal(2,reads);
+        Assert.Equal(Handle,Assert.Single(closes));
+    }
 }

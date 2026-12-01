@@ -436,12 +436,12 @@ internal static class WindowPlacementService
             int size=text.Capacity;
             string? path=null;
             var image=ops.ImageName(handle,text,ref size);
-            if (image.Success) path=text.ToString();
+            if (image.Success) path=ReadImageResult(text,size,1024);
             else if (image.Error==122)
             {
                 text=new StringBuilder(32768);
                 size=text.Capacity;
-                if (ops.ImageName(handle,text,ref size).Success) path=text.ToString();
+                if (ops.ImageName(handle,text,ref size).Success) path=ReadImageResult(text,size,32768);
             }
             if (path!=null && (string.IsNullOrWhiteSpace(path) || path.IndexOf('\0')>=0 ||
                 !Path.IsPathFullyQualified(path))) path=null;
@@ -451,11 +451,15 @@ internal static class WindowPlacementService
                 uint length=0;
                 if (ops.PackageName(handle,ref length,null)==122 && length>0 && length<1024)
                 {
-                    var value=new StringBuilder((int)length);
+                    uint capacity=length;
+                    var value=new StringBuilder((int)capacity);
                     if (ops.PackageName(handle,ref length,value)==0)
                     {
+                        // GetPackageFamilyName counts the terminating NUL.
+                        // A truncated or inconsistent buffer is not identity.
                         var name=value.ToString();
-                        if (!string.IsNullOrWhiteSpace(name) && name.IndexOf('\0')<0) family=name;
+                        if (length>0 && length<=capacity && length==(uint)name.Length+1 &&
+                            !string.IsNullOrWhiteSpace(name) && name.IndexOf('\0')<0) family=name;
                     }
                 }
             }
@@ -463,6 +467,11 @@ internal static class WindowPlacementService
         }
         finally { ops.Close(handle); }
     }
+
+    // QueryFullProcessImageName counts characters excluding its terminator.
+    // Do not accept a mismatched reported length as positive executable identity.
+    private static string? ReadImageResult(StringBuilder text,int length,int capacity) =>
+        length>0 && length<capacity && length==text.Length ? text.ToString() : null;
 
     // GetWindowLongW returns zero both for a valid empty extended style
     // and for failure. With SetLastError=true, .NET clears and captures the
