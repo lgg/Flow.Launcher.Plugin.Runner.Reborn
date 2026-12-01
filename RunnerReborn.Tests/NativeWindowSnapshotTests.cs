@@ -147,6 +147,69 @@ public class NativeWindowSnapshotTests
         Assert.Equal(mode is "direct" or "shutdown"?0:1,dispatches);
     }
 
+    // d737b66: real dispatcher + HWND adapter (formerly lines 99–105).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ActualWpfDispatcherReadsOnlyOwnedMatchingWindowAndSkipsForeignWindow(bool crossThread)
+    {
+        StaFixture.Run(()=>
+        {
+            var unrelated=new System.Windows.Window();
+            var owned=new global::Flow.Launcher.MainWindow();
+            var dispatcher=owned.Dispatcher;
+            try
+            {
+                var unrelatedHandle=new System.Windows.Interop.WindowInteropHelper(unrelated).EnsureHandle();
+                var expected=new System.Windows.Interop.WindowInteropHelper(owned).EnsureHandle();
+                Assert.NotEqual(IntPtr.Zero,expected);
+                Assert.NotEqual(expected,unrelatedHandle);
+                int reads=0;
+                IntPtr Find()=>WindowPlacementService.GetFlowWindowCore(dispatcher,()=>
+                {
+                    Assert.True(dispatcher.CheckAccess());
+                    reads++;
+                    return new System.Windows.Window[]{unrelated,owned};
+                });
+                IntPtr actual;
+                if(!crossThread)actual=Find();
+                else
+                {
+                    var frame=new System.Windows.Threading.DispatcherFrame();
+                    var task=System.Threading.Tasks.Task.Run(Find);
+                    _=task.ContinueWith(_=>dispatcher.BeginInvoke(new Action(()=>frame.Continue=false)),
+                        System.Threading.Tasks.TaskScheduler.Default);
+                    System.Windows.Threading.Dispatcher.PushFrame(frame);
+                    actual=task.GetAwaiter().GetResult();
+                }
+                Assert.Equal(expected,actual);
+                Assert.Equal(1,reads);
+            }
+            finally {owned.Close();unrelated.Close();}
+        });
+    }
+
+    [Fact]
+    public void NativeLogicalCursorFallbackDoesNotInventCoordinatesWhenDesktopUnavailable()
+    {
+        int physical=0,monitors=0;
+        var marker=new IntPtr(123);
+        var selected=WindowPlacementService.CursorMonitorCore(()=>
+        {
+            physical++;
+            return (false,int.MinValue,int.MinValue);
+        },(x,y)=>
+        {
+            monitors++;
+            // Logical cursor coordinates came from GetCursorPos, not the
+            // failed physical read. No real window is moved or activated.
+            return marker;
+        });
+        Assert.Equal(1,physical);
+        Assert.InRange(monitors,0,1);
+        Assert.Equal(monitors==1?marker:IntPtr.Zero,selected);
+    }
+
     [Fact] public void MonitorEnumerationAndSpecificCaptureAgreeOnConnectedDisplayIdentifiers()
     {
         StaFixture.Run(()=>

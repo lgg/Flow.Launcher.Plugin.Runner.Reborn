@@ -15,16 +15,16 @@ internal static class MonitorSelection
     internal static IntPtr Choose(PlacementMode mode,IntPtr flowWindow,string? device,
         Func<IntPtr,IntPtr> fromWindow,Func<IntPtr> fromCursor,Func<string?,IntPtr> fromDevice,Func<IntPtr> primary)
     {
-        if (!Enum.IsDefined(mode) || mode == PlacementMode.SystemDefault) return IntPtr.Zero;
-        if (mode==PlacementMode.PrimaryMonitor || (mode==PlacementMode.FlowLauncher && flowWindow==IntPtr.Zero))
-            return primary();
-        var selected = mode switch
+        // One switch handles the entire enum, including unknown values. The
+        // fallback is evaluated exactly once and only for a missing selection.
+        IntPtr OrPrimary(IntPtr selected)=>selected!=IntPtr.Zero?selected:primary();
+        return mode switch
         {
-            PlacementMode.FlowLauncher when flowWindow != IntPtr.Zero => fromWindow(flowWindow),
-            PlacementMode.MouseCursor => fromCursor(),
-            PlacementMode.SpecificMonitor => fromDevice(device),
+            PlacementMode.FlowLauncher => flowWindow==IntPtr.Zero?primary():OrPrimary(fromWindow(flowWindow)),
+            PlacementMode.MouseCursor => OrPrimary(fromCursor()),
+            PlacementMode.SpecificMonitor => OrPrimary(fromDevice(device)),
+            PlacementMode.PrimaryMonitor => primary(),
             _ => IntPtr.Zero
         };
-        return selected != IntPtr.Zero ? selected : primary();
     }
 }

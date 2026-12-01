@@ -290,4 +290,30 @@ public class CommandArgumentsTests
         // The dynamic values themselves fit the limit, but the reconstructed token does not.
         Assert.Throws<FormatException>(()=>CommandArguments.Format(prefix+"{0}",new[]{new string('y',9)}));
     }
+
+    // d737b66: opaque marker parser's fail-closed error line 139.
+    [Theory]
+    [InlineData("0",1,false)]
+    [InlineData("",1,true)]
+    [InlineData("-1",1,true)]
+    [InlineData("2147483648",1,true)]
+    [InlineData(" 0",1,true)]
+    [InlineData("0x",1,true)]
+    [InlineData("1",1,true)]
+    [InlineData("0",0,true)]
+    public void DecodedMarkerIndexMustBeCanonicalIntegerWithinSubstitutionTable(string index,int count,bool fails)
+    {
+        const string prefix="literal";
+        string decoded=prefix+index+'\uE001'+"suffix";
+        if(fails)Assert.Throws<FormatException>(()=>CommandArguments.ReadMarkerIndex(decoded,prefix.Length,'\uE001',count,out _));
+        else
+        {
+            Assert.Equal(0,CommandArguments.ReadMarkerIndex(decoded,prefix.Length,'\uE001',count,out int end));
+            Assert.Equal(prefix.Length+index.Length,end);
+        }
+    }
+
+    [Fact]
+    public void MissingMarkerTerminatorCannotIndexSubstitutionTable()
+        => Assert.Throws<FormatException>(()=>CommandArguments.ReadMarkerIndex("prefix0",6,'\uE001',1,out _));
 }

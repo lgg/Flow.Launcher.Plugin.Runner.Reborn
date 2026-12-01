@@ -96,14 +96,20 @@ internal static class WindowPlacementService
         if (app == null) return IntPtr.Zero;
         // Query actions normally run on the UI thread. Never use another application's foreground monitor.
         // An unavailable or shutting-down host must fall back, not hang the launch worker.
-        return ResolveFlowWindow(
-            ()=>FindFlowWindow(app.Windows.OfType<System.Windows.Window>(),
-                window=>window.GetType().FullName,window=>new WindowInteropHelper(window).Handle),
-            app.Dispatcher.CheckAccess,
-            find=>app.Dispatcher.Invoke(find,System.Windows.Threading.DispatcherPriority.Send,
-                CancellationToken.None,TimeSpan.FromSeconds(2)),
-            ()=>app.Dispatcher.HasShutdownStarted || app.Dispatcher.HasShutdownFinished);
+        return GetFlowWindowCore(app.Dispatcher,()=>app.Windows.OfType<System.Windows.Window>());
     }
+
+    // Use the real WPF dispatcher/interop adapters with a supplied window
+    // collection. This avoids creating a process-global Application in tests.
+    internal static IntPtr GetFlowWindowCore(System.Windows.Threading.Dispatcher dispatcher,
+        Func<IEnumerable<System.Windows.Window>> windows) =>
+        ResolveFlowWindow(
+            ()=>FindFlowWindow(windows(),window=>window.GetType().FullName,
+                window=>new WindowInteropHelper(window).Handle),
+            dispatcher.CheckAccess,
+            find=>dispatcher.Invoke(find,System.Windows.Threading.DispatcherPriority.Send,
+                CancellationToken.None,TimeSpan.FromSeconds(2)),
+            ()=>dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished);
 
     internal static IntPtr FindFlowWindow<T>(IEnumerable<T> windows,Func<T,string?> typeName,
         Func<T,IntPtr> getHandle)
@@ -815,10 +821,13 @@ internal static class WindowPlacementService
     }
 
 #if !PLACEMENT_HELPER
-    private static IntPtr CursorMonitor() => MonitorSelection.FromCursor(
-        ()=>{bool ok=GetPhysicalCursorPos(out var p);return (ok,p.X,p.Y);},
-        ()=>{bool ok=GetCursorPos(out var p);return (ok,p.X,p.Y);},
-        (x,y)=>MonitorFromPoint(new Point{X=x,Y=y},Nearest));
+    private static IntPtr CursorMonitor() => CursorMonitorCore(
+        ()=>{bool ok=GetPhysicalCursorPos(out var p);return (ok,p.X,p.Y);});
+
+    internal static IntPtr CursorMonitorCore(Func<(bool Success,int X,int Y)> physical,
+        Func<int,int,IntPtr>? fromPoint=null) => MonitorSelection.FromCursor(
+        physical,()=>{bool ok=GetCursorPos(out var p);return (ok,p.X,p.Y);},
+        fromPoint ?? ((x,y)=>MonitorFromPoint(new Point{X=x,Y=y},Nearest)));
 #endif
 
     private static IntPtr ResolveMonitor(string? device) =>

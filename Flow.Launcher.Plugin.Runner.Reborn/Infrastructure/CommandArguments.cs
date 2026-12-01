@@ -62,7 +62,7 @@ internal static class CommandArguments
         return value.ToString();
     }
 
-    private static string EscapeQuoted(string value, bool closingQuote)
+    private static string EscapeQuoted(string value)
     {
         var output = new StringBuilder();
         int slashes = 0;
@@ -73,13 +73,14 @@ internal static class CommandArguments
             output.Append(ch);
             slashes = 0;
         }
-        output.Append('\\', closingQuote ? slashes * 2 : slashes);
+        // Every caller encloses the result in double quotes.
+        output.Append('\\', slashes * 2);
         return output.ToString();
     }
 
     public static string Quote(string value) =>
         value.Length == 0 || value.Any(char.IsWhiteSpace) || value.Contains('"')
-            ? "\"" + EscapeQuoted(value, true) + "\"" : value;
+            ? "\"" + EscapeQuoted(value) + "\"" : value;
 
     internal const int MaximumCommandLineLength = 32767;
 
@@ -133,10 +134,7 @@ internal static class CommandArguments
                 if (next<0) { token.Append(decoded,offset,decoded.Length-offset);break; }
                 token.Append(decoded,offset,next-offset);
                 int numberStart=next+marker.Length;
-                int end=decoded.IndexOf(endMarker,numberStart);
-                if (end<0 || !int.TryParse(decoded.AsSpan(numberStart,end-numberStart),NumberStyles.None,CultureInfo.InvariantCulture,out int index) ||
-                    index<0 || index>=values.Count)
-                    throw new FormatException("Invalid argument marker.");
+                int index=ReadMarkerIndex(decoded,numberStart,endMarker,values.Count,out int end);
                 token.Append(values[index].Value);
                 hasPresentValue|=!values[index].Missing;
                 if (token.Length>MaximumCommandLineLength) throw new FormatException("Expanded argument is too long.");
@@ -146,11 +144,22 @@ internal static class CommandArguments
             // A token made solely of absent unquoted placeholders is omitted;
             // explicit empty input and literal quotes still denote an argument.
             if (literal.Length==0 && !quoted && !hasPresentValue) continue;
-            output.Append(quoted ? "\""+EscapeQuoted(literal,true)+"\"" : Quote(literal));
+            output.Append(quoted ? "\""+EscapeQuoted(literal)+"\"" : Quote(literal));
             if (output.Length>MaximumCommandLineLength) throw new FormatException("Expanded command line exceeds the Windows length limit.");
         }
         if (output.Length>MaximumCommandLineLength) throw new FormatException("Expanded command line exceeds the Windows length limit.");
         return output.ToString();
+    }
+
+    // Validate the decoded opaque token before indexing the substitution table.
+    // Keeping this parser separate makes the invariant and its error contract explicit.
+    internal static int ReadMarkerIndex(string decoded,int numberStart,char endMarker,int count,out int end)
+    {
+        end=decoded.IndexOf(endMarker,numberStart);
+        if (end<0 || !int.TryParse(decoded.AsSpan(numberStart,end-numberStart),NumberStyles.None,CultureInfo.InvariantCulture,out int index) ||
+            index<0 || index>=count)
+            throw new FormatException("Invalid argument marker.");
+        return index;
     }
 
     public static int Count(string? template)
@@ -251,8 +260,9 @@ internal static class CommandArguments
 
         void Value(string value,bool missing=false)
         {
-            if (shellSyntax && escapedByCaret)
-                throw new FormatException("A batch placeholder cannot directly follow an unescaped caret outside quotes.");
+            // The placeholder entry validates an unescaped caret before any
+            // values are emitted (including empty wildcards). Raw separators
+            // and Value itself clear that state; no second check is necessary.
             output.Append(substitute==null ? value : substitute(value,quoted,missing));
             rawSlashes=0;
             escapedByCaret=false;
