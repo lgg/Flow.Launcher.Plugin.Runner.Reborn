@@ -26,6 +26,8 @@ public class FakeFlowApi : DispatchProxy
     internal Func<string,string,int> Fuzzy {get;set;} = (_,_)=>0;
     internal bool SkipSave {get;set;}
     internal bool FailSave {get;set;}
+    internal Action? BeforeSave {get;set;}
+    internal Func<string,string>? TransformSavedPayload {get;set;}
     internal bool FailRequery {get;set;}
     internal int SaveCalls {get;private set;}
     internal int RequeryCalls {get;private set;}
@@ -40,7 +42,12 @@ public class FakeFlowApi : DispatchProxy
             case "SaveSettingJsonStorage":
                 SaveCalls++;
                 if (FailSave) throw new IOException("fixture storage failed");
-                if (!SkipSave) File.WriteAllText(Path.Combine(DirectoryPath,"Settings.json"),JsonSerializer.Serialize(Settings));
+                BeforeSave?.Invoke();
+                if (!SkipSave)
+                {
+                    var payload=JsonSerializer.Serialize(Settings);
+                    File.WriteAllText(Path.Combine(DirectoryPath,"Settings.json"),TransformSavedPayload?.Invoke(payload) ?? payload);
+                }
                 return null;
             case "ShowMsg": Messages.Add(((string)args![0]!,(string)args[1]!)); return null;
             case "LogWarn": Warnings.Add((string)args![1]!); return null;

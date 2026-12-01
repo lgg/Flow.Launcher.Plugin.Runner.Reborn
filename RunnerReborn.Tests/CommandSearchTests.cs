@@ -92,4 +92,33 @@ public class CommandSearchTests
         var valid=C("T");
         Assert.Same(valid,Assert.Single(CommandSearch.Find(new[]{invalid,valid},"t",NoFuzzy)).Command);
     }
+
+    [Theory]
+    [InlineData("\"\"")]
+    [InlineData("\" \"")]
+    [InlineData("\"\t\" tail")]
+    public void EmptyQuotedShortcutNeverInvokesFuzzySearch(string query)
+        => Assert.Empty(CommandSearch.Find(new[]{C("t")},query,NoFuzzy));
+
+    [Fact] public void FuzzyRankingPreservesConfigurationOrderForTiesAndRejectsNegativeScores()
+    {
+        var a=C("a");var b=C("b");var c=C("c");var d=C("d");
+        var matches=CommandSearch.Find(new[]{a,b,c,d},"other \"\"",(q,alias)=>alias switch
+        { "a"=>10,"b"=>20,"c"=>20,_=>-1 });
+        Assert.Equal(new[]{b,c,a},matches.Select(m=>m.Command));
+        Assert.All(matches,m=>{Assert.False(m.Exact);Assert.Equal(new[]{""},m.Terms);});
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" \t")]
+    public void NullOrBlankKeywordDoesNotAddPrefixAndExplicitTermsRoundTrip(string? keyword)
+    {
+        var command=C("t","{*}");
+        string[] terms={"","two words","a\"b",@"C:\some folder\"};
+        string complete=CommandSearch.AutoComplete(keyword,command,terms);
+        Assert.Equal(new[]{"t"}.Concat(terms),CommandArguments.Parse(complete));
+        Assert.Equal("t ",CommandSearch.AutoComplete(keyword,command,Array.Empty<string>()));
+    }
 }

@@ -337,4 +337,91 @@ public class SettingsUiIntegrationTests
             Assert.Equal(1,changes);
         });
     }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("corrupt")]
+    [InlineData("old")]
+    [InlineData("extra")]
+    [InlineData("success")]
+    public void UnconfirmedSettingsAreNeverPublishedDuringHostSave(string outcome)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            var prior=f.Host.Settings.Commands;
+            var oldPayload=System.Text.Json.JsonSerializer.Serialize(f.Host.Settings);
+            var entry=Assert.Single(vm.Commands!);
+            entry.Description="replacement";
+            int observations=0;
+            f.Host.BeforeSave=()=>
+            {
+                observations++;
+                Assert.Equal("replacement",Assert.Single(f.Host.Settings.Commands).Description);
+                Assert.Equal("t",Assert.Single(f.Runner.Query(FlowHostFixture.QueryFor("t"))).Title);
+            };
+            f.Host.SkipSave=outcome=="missing";
+            f.Host.TransformSavedPayload=payload=>outcome switch
+            {
+                "corrupt"=>"{",
+                "old"=>oldPayload,
+                "extra"=>payload.Replace("\"Commands\":[","\"Commands\":[null,"),
+                _=>payload
+            };
+            vm.SaveChanges();
+            Assert.Equal(1,observations);
+            Assert.Equal(1,f.Host.SaveCalls);
+            bool succeeded=outcome=="success";
+            Assert.Equal(succeeded?"replacement":"t",Assert.Single(f.Runner.Query(FlowHostFixture.QueryFor("t"))).Title);
+            Assert.Equal(!succeeded,vm.HasUnsavedChanges);
+            Assert.Equal(!succeeded,entry.IsDirty);
+            if(!succeeded)Assert.Same(prior,f.Host.Settings.Commands);
+            Assert.Equal(succeeded?1:0,f.Host.RequeryCalls);
+            Assert.Contains(f.Host.Messages,m=>m.Title==(succeeded?"Your changes have been saved!":"Could not save settings"));
+        });
+    }
+
+    [Fact] public void FailedSaveCanBeRetriedWithoutDiscardingDraftOrPublishingOldCommands()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            var entry=Assert.Single(vm.Commands!);
+            entry.Shortcut="new";
+            f.Host.TransformSavedPayload=_=>"{}";
+            vm.SaveChanges();
+            Assert.True(vm.HasUnsavedChanges);
+            Assert.Empty(f.Runner.Query(FlowHostFixture.QueryFor("new")));
+            Assert.Single(f.Runner.Query(FlowHostFixture.QueryFor("t")));
+            f.Host.TransformSavedPayload=null;
+            vm.SaveChanges();
+            Assert.False(vm.HasUnsavedChanges);
+            Assert.False(entry.IsDirty);
+            Assert.Empty(f.Runner.Query(FlowHostFixture.QueryFor("t")));
+            Assert.Equal("new",Assert.Single(f.Runner.Query(FlowHostFixture.QueryFor("new"))).Title);
+            Assert.Equal(2,f.Host.SaveCalls);
+            Assert.Equal(1,f.Host.RequeryCalls);
+        });
+    }
+
+    [Fact] public void EmptyCollectionCanBePersistedAndRemovesAllActiveResults()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd("a"),Cmd("b"));
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            foreach(var command in vm.Commands!.ToArray())vm.Delete(command);
+            Assert.True(vm.HasUnsavedChanges);
+            vm.SaveCommand.Execute(null);
+            Assert.Empty(f.Host.Settings.Commands);
+            Assert.Empty(f.Runner.Query(FlowHostFixture.QueryFor("")));
+            Assert.False(vm.HasUnsavedChanges);
+            Assert.Equal(1,f.Host.SaveCalls);
+        });
+    }
 }
