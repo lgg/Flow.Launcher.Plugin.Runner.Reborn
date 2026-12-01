@@ -95,13 +95,36 @@ internal static class WindowPlacementService
         var app = Application.Current;
         if (app == null) return IntPtr.Zero;
         // Query actions normally run on the UI thread. Never use another application's foreground monitor.
-        IntPtr Find()
-        {
-            var main = app.Windows.OfType<System.Windows.Window>().FirstOrDefault(window =>
-                window.GetType().FullName == "Flow.Launcher.MainWindow");
-            return main == null ? IntPtr.Zero : new WindowInteropHelper(main).Handle;
-        }
-        return app.Dispatcher.CheckAccess() ? Find() : app.Dispatcher.Invoke(Find);
+        // An unavailable or shutting-down host must fall back, not hang the launch worker.
+        return ResolveFlowWindow(
+            ()=>FindFlowWindow(app.Windows.OfType<System.Windows.Window>(),
+                window=>window.GetType().FullName,window=>new WindowInteropHelper(window).Handle),
+            app.Dispatcher.CheckAccess,
+            find=>app.Dispatcher.Invoke(find,System.Windows.Threading.DispatcherPriority.Send,
+                CancellationToken.None,TimeSpan.FromSeconds(2)),
+            ()=>app.Dispatcher.HasShutdownStarted || app.Dispatcher.HasShutdownFinished);
+    }
+
+    internal static IntPtr FindFlowWindow<T>(IEnumerable<T> windows,Func<T,string?> typeName,
+        Func<T,IntPtr> getHandle)
+    {
+        foreach (var window in windows)
+            if (string.Equals(typeName(window),"Flow.Launcher.MainWindow",StringComparison.Ordinal))
+            {
+                var handle=getHandle(window);
+                if (handle!=IntPtr.Zero) return handle;
+            }
+        return IntPtr.Zero;
+    }
+
+    internal static IntPtr ResolveFlowWindow(Func<IntPtr> find,Func<bool> checkAccess,
+        Func<Func<IntPtr>,IntPtr> dispatch,Func<bool> shuttingDown)
+    {
+        if (shuttingDown()) return IntPtr.Zero;
+        try { return checkAccess() ? find() : dispatch(()=>shuttingDown()?IntPtr.Zero:find()); }
+        catch (TimeoutException) { return IntPtr.Zero; }
+        catch (OperationCanceledException) { return IntPtr.Zero; }
+        catch (InvalidOperationException) { return IntPtr.Zero; }
     }
 
     #endif

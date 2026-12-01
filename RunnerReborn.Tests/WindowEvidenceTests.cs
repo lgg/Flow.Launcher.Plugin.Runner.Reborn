@@ -291,4 +291,19 @@ public class WindowEvidenceTests
         Assert.Equal(match,MatchesExecutable(@"C:\fixture\WindowsTerminal.exe",expected,family));
         Assert.False(MatchesExecutable(@"C:\fixture\unrelated.exe",expected,family));
     }
+
+    [Theory]
+    [InlineData(0L,false,true)]
+    [InlineData(0L,true,false)]
+    [InlineData(100L,false,true)]
+    [InlineData(100L,true,true)]
+    [InlineData(101L,false,false)]
+    [InlineData(101L,true,false)]
+    public void RootParentCanBeTrustedOnlyWithMatchingCreationOrConfirmedExit(long live,bool listed,bool expected)
+    {
+        var parents=new Dictionary<int,int>{{Other,Root}};
+        if(listed)parents[Root]=0;
+        Assert.Equal(expected,IsVerifiedDescendant(Other,200,Root,100,parents,
+            new Dictionary<int,long>(),pid=>{Assert.Equal(Root,pid);return live;}));
+    }
 }

@@ -464,4 +464,26 @@ public class PlacementOrchestrationTests
         if(expected)Assert.Equal(activated,Assert.Single(h.Moves));
         else Assert.Contains("No safely identifiable",Assert.Single(h.Reports));
     }
+
+    [Fact]
+    public async Task DefaultPlacementTimeBudgetCanCompleteBeforeTimeoutWithoutInjectedClock()
+    {
+        var window=W(1,RootPid,150);
+        int reads=0,moves=0,confirmations=0;
+        var reports=new List<string>();
+        var ops=new PlacementOperations
+        {
+            Root=_=>(RootPid,150L),Parents=()=>null,Foreground=()=>window.Handle,
+            HasExited=_=>false,
+            Windows=()=>{reads++;return new[]{window};},
+            Move=(w,device)=>{Assert.Equal(window,w);Assert.Equal("fixture-monitor",device);moves++;return true;},
+            Confirm=(w,device,token)=>{Assert.Equal(window,w);confirmations++;return Task.FromResult(true);},
+            Delay=_=>Task.CompletedTask
+        };
+        await PlaceCoreAsync(Snapshot(),null,Exe,false,reports.Add,ops);
+        Assert.Equal(2,reads);
+        Assert.Equal(1,moves);
+        Assert.Equal(1,confirmations);
+        Assert.Empty(reports);
+    }
 }

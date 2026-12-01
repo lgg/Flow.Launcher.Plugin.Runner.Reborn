@@ -22,6 +22,10 @@ public class NativeWindowSnapshotTests
             Assert.Equal(Environment.ProcessId,fixture!.Pid);
             Assert.False(WindowPlacementService.IsMovableWindow(handle));
             Assert.False(WindowPlacementService.IsMovableWindow(IntPtr.Zero));
+#if !HELPER_TESTS
+            Assert.False(ExplorerPathsService.IsEligibleExplorerWindow(handle));
+            Assert.False(ExplorerPathsService.IsEligibleExplorerWindow(IntPtr.Zero));
+#endif
         }
         finally { DestroyWindow(handle); }
     }
@@ -44,6 +48,9 @@ public class NativeWindowSnapshotTests
                 Assert.True(candidate.Started>0);
                 Assert.Equal("Static",candidate.ClassName,ignoreCase:true);
                 Assert.True(WindowPlacementService.IsMovableWindow(handle));
+#if !HELPER_TESTS
+                Assert.True(ExplorerPathsService.IsEligibleExplorerWindow(handle));
+#endif
                 var windows=new WindowPlacementService.PlacementOperations().Windows();
                 Assert.Contains(windows,w=>w.Handle==handle && w.Pid==candidate.Pid && w.Started==candidate.Started);
                 Assert.True(WindowPlacementService.StillSameWindow(candidate));
@@ -89,6 +96,57 @@ public class NativeWindowSnapshotTests
     }
 
 #if !HELPER_TESTS
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(false,true)]
+    [InlineData(true,false)]
+    [InlineData(true,true)]
+    public void FlowWindowLookupOnlyReadsExactHostWindowAndSkipsUncreatedHandles(bool firstCreated,bool secondCreated)
+    {
+        var windows=new[]{(Name:"Other.MainWindow",Handle:new IntPtr(900)),
+            (Name:"Flow.Launcher.MainWindow",Handle:firstCreated?new IntPtr(1):IntPtr.Zero),
+            (Name:"Flow.Launcher.MainWindow",Handle:secondCreated?new IntPtr(2):IntPtr.Zero)};
+        int handles=0;
+        var found=WindowPlacementService.FindFlowWindow(windows,w=>w.Name,w=>
+        {
+            Assert.Equal("Flow.Launcher.MainWindow",w.Name);
+            handles++;
+            return w.Handle;
+        });
+        Assert.Equal(firstCreated?new IntPtr(1):secondCreated?new IntPtr(2):IntPtr.Zero,found);
+        Assert.Equal(firstCreated?1:2,handles);
+    }
+
+    [Theory]
+    [InlineData("direct")]
+    [InlineData("dispatch")]
+    [InlineData("shutdown")]
+    [InlineData("shutdown-after-dispatch")]
+    [InlineData("timeout")]
+    [InlineData("canceled")]
+    [InlineData("invalid")]
+    public void FlowWindowLookupNeverBlocksOrUsesForeignWindowWhenDispatcherUnavailable(string mode)
+    {
+        int finds=0,dispatches=0,shutdownChecks=0;
+        var result=WindowPlacementService.ResolveFlowWindow(
+            ()=>{finds++;return new IntPtr(7);},()=>mode=="direct",
+            find=>
+            {
+                dispatches++;
+                return mode switch
+                {
+                    "timeout"=>throw new TimeoutException(),
+                    "canceled"=>throw new OperationCanceledException(),
+                    "invalid"=>throw new InvalidOperationException(),
+                    _=>find()
+                };
+            },()=>++shutdownChecks>= (mode=="shutdown"?1:mode=="shutdown-after-dispatch"?2:int.MaxValue));
+        bool success=mode is "direct" or "dispatch";
+        Assert.Equal(success?new IntPtr(7):IntPtr.Zero,result);
+        Assert.Equal(success?1:0,finds);
+        Assert.Equal(mode is "direct" or "shutdown"?0:1,dispatches);
+    }
+
     [Fact] public void MonitorEnumerationAndSpecificCaptureAgreeOnConnectedDisplayIdentifiers()
     {
         StaFixture.Run(()=>

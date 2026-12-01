@@ -294,4 +294,24 @@ public class MonitorOperationsTests
         Assert.True(root.Started>0);
         Assert.Equal(Started(current),root.Started);
     }
+
+    [Theory]
+    [InlineData("https://example.com")]
+    [InlineData("shell:Downloads")]
+    [InlineData("mailto:fixture@example.com")]
+    public void ProtocolsAreNeverIdentifiedAsWindowsTerminalAlias(string protocol)
+    {
+        Assert.Null(TerminalAliasFamily(protocol));
+        Assert.False(IsTerminalAlias(protocol));
+        Assert.Equal(protocol,PlacementKey(protocol));
+    }
+
+    [Fact]
+    public void NativeHintFailureWithoutDiagnosticDoesNotChangeLaunchArguments()
+    {
+        var start=new System.Diagnostics.ProcessStartInfo(TerminalAlias,"new-tab");
+        var snapshot=new LaunchSnapshot(new Target("fixture",IntPtr.Zero),new Dictionary<IntPtr,Window>(),IntPtr.Zero);
+        Assert.False(ApplyNativePositionHint(start,snapshot,prepare:(_,_,_)=>throw new InvalidOperationException("fixture")));
+        Assert.Equal("new-tab",start.Arguments);
+    }
 }

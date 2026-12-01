@@ -150,7 +150,7 @@ internal static class ExplorerPathsService
     // Do not probe every open folder with Directory.Exists. An unrelated offline
     // network window could stall the entire COM discovery before ranking.
     // The chosen working directory is checked by the launch worker.
-    private static bool IsEligibleExplorerWindow(IntPtr hwnd) =>
+    internal static bool IsEligibleExplorerWindow(IntPtr hwnd) =>
         IsEligibleExplorerWindowCore(hwnd,IsWindowVisible,h=>
         {
             int status=DwmGetWindowAttribute(h,14,out int cloaked,sizeof(int));

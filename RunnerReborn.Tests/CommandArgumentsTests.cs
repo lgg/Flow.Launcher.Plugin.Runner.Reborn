@@ -260,4 +260,34 @@ public class CommandArgumentsTests
         Assert.Equal("static\t\"two words\"\ttail",formatted);
         Assert.Equal(new[]{"static","two words","tail"},CommandArguments.ParseNative(formatted));
     }
+
+    [Theory]
+    [InlineData("\"a\"\"b\" {0}","a\"b")]
+    [InlineData("\"\"\"\" {0}","\"")]
+    [InlineData("\"a\"\"{0}\"","a\"tail")]
+    [InlineData("\"a\"\"b{0}\"","a\"btail")]
+    public void DoubledQuoteSyntaxAndDynamicSubstitutionPreserveExactNativeArguments(string template,string first)
+    {
+        var actual=CommandArguments.ParseNative(CommandArguments.Format(template,new[]{"tail"}));
+        if(template.EndsWith(" {0}",StringComparison.Ordinal))
+            Assert.Equal(new[]{first,"tail"},actual);
+        else Assert.Equal(new[]{first},actual);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void EmptyNativeQueryAndLiteralFormatterReturnEmpty(string? input)
+    {
+        Assert.Empty(CommandArguments.ParseNative(input));
+        Assert.Equal("",CommandArguments.Format(input,Array.Empty<string>()));
+    }
+
+    [Fact]
+    public void StaticPrefixInsideDynamicTokenCountsTowardCommandLengthLimit()
+    {
+        string prefix=new string('x',CommandArguments.MaximumCommandLineLength-8);
+        // The dynamic values themselves fit the limit, but the reconstructed token does not.
+        Assert.Throws<FormatException>(()=>CommandArguments.Format(prefix+"{0}",new[]{new string('y',9)}));
+    }
 }
