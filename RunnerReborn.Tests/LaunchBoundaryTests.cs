@@ -245,4 +245,49 @@ public class LaunchBoundaryTests
     public void DirectoryOrNonExecutableCannotBeUsedAsElevatedHelper(string helper)
         => Assert.Equal("helper",Assert.Throws<ArgumentException>(()=>LaunchOptions.BuildHelper(
             helper,null,@"C:\fixture\app.exe","",null,false,false)).ParamName);
+
+    [Theory]
+    [InlineData("argument",0)]
+    [InlineData("io",0)]
+    [InlineData("denied",0)]
+    [InlineData("unsupported",0)]
+    [InlineData("security",0)]
+    [InlineData("argument",1)]
+    [InlineData("io",1)]
+    [InlineData("denied",1)]
+    [InlineData("unsupported",1)]
+    [InlineData("security",1)]
+    [InlineData("argument",2)]
+    [InlineData("io",2)]
+    [InlineData("denied",2)]
+    [InlineData("unsupported",2)]
+    [InlineData("security",2)]
+    [InlineData("argument",3)]
+    [InlineData("io",3)]
+    [InlineData("denied",3)]
+    [InlineData("unsupported",3)]
+    [InlineData("security",3)]
+    public void ExpectedWorkingDirectoryProbeErrorsUseDocumentedFallback(string kind,int mode)
+    {
+        const string requested=@"D:\work",fallback=@"C:\fixture";
+        string target=mode==2?"https://example.com":fallback+(mode==3?@"\tool.cmd":@"\tool.exe");
+        var probes=new List<string>();
+        var actual=LaunchOptions.SelectWorkingDirectory(target,requested,path=>
+        {
+            probes.Add(path);
+            if(path==fallback && mode==0)return true;
+            if(path==fallback && mode==3)return true;
+            throw kind switch
+            {
+                "argument"=>new ArgumentException("fixture"),
+                "io"=>new IOException("fixture"),
+                "denied"=>new UnauthorizedAccessException("fixture"),
+                "unsupported"=>new NotSupportedException("fixture"),
+                _=>new System.Security.SecurityException("fixture")
+            };
+        },out bool unavailable);
+        Assert.True(unavailable);
+        Assert.Equal(mode is 0 or 3?fallback:null,actual);
+        Assert.Equal(mode==2?new[]{requested}:new[]{requested,fallback},probes);
+    }
 }

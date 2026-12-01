@@ -58,8 +58,16 @@ internal static class LaunchOptions
         Func<string,bool> exists,out bool requestedUnavailable)
     {
         bool batch=IsBatch(executable);
-        bool Usable(string? path)=>!string.IsNullOrWhiteSpace(path) && path.IndexOf('\0')<0 && Path.IsPathFullyQualified(path) &&
-            (!batch || !ExecutablePathResolver.IsUncPath(path)) && exists(path);
+        bool Usable(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || path.IndexOf('\0')>=0 ||
+                !Path.IsPathFullyQualified(path) || (batch && ExecutablePathResolver.IsUncPath(path)))
+                return false;
+            try { return exists(path); }
+            catch (Exception ex) when (ex is ArgumentException or IOException or
+                UnauthorizedAccessException or NotSupportedException or System.Security.SecurityException)
+            { return false; }
+        }
         bool requestedUsable=Usable(requested);
         requestedUnavailable=!string.IsNullOrWhiteSpace(requested) && !requestedUsable;
         if (requestedUsable) return requested;

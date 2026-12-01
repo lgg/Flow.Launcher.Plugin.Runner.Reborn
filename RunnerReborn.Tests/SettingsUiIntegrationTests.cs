@@ -937,4 +937,102 @@ public class SettingsUiIntegrationTests
             Assert.DoesNotContain(vm.Displays,d=>d.Id=="mutated");
         });
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("relative")]
+    [InlineData(@"C:relative")]
+    [InlineData(@"\relative")]
+    [InlineData("C:\\bad\0profile")]
+    [InlineData("https://example.com")]
+    public void InvalidHostProfileCannotStartSaveOrConfirmRelativeFile(string? directory)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            var model=Assert.Single(vm.Commands!);
+            model.Description="Pending";
+            var metadata=f.Context.CurrentPluginMetadata;
+            var property=metadata.GetType().GetProperty(nameof(metadata.PluginSettingsDirectoryPath))!;
+            var original=metadata.PluginSettingsDirectoryPath;
+            try
+            {
+                property.SetValue(metadata,directory);
+                vm.SaveChanges();
+                Assert.Equal(0,f.Host.SaveCalls);
+                Assert.Equal(0,f.Host.RequeryCalls);
+                Assert.Equal("Could not save settings",Assert.Single(f.Host.Messages).Title);
+                Assert.Equal("",Assert.Single(f.Host.Settings.Commands).Description);
+                Assert.True(vm.HasUnsavedChanges);
+                Assert.True(model.IsDirty);
+                Assert.False(File.Exists(Path.Combine(f.Folder.FullName,"Settings.json")));
+                property.SetValue(metadata,original);
+                vm.SaveChanges();
+                Assert.Equal(1,f.Host.SaveCalls);
+                Assert.Equal("Pending",Assert.Single(f.Host.Settings.Commands).Description);
+                Assert.False(vm.HasUnsavedChanges);
+            }
+            finally {property.SetValue(metadata,original);}
+        });
+    }
+
+    [Theory]
+    [InlineData("path")]
+    [InlineData("field")]
+    [InlineData("add")]
+    [InlineData("remove")]
+    [InlineData("reorder")]
+    [InlineData("replace")]
+    public void HostMutationDuringSaveCannotConfirmDifferentPayloadOrDestination(string mode)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd("a"),Cmd("b"));
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            var model=vm.Commands![0];
+            model.Description="Pending";
+            var metadata=f.Context.CurrentPluginMetadata;
+            var property=metadata.GetType().GetProperty(nameof(metadata.PluginSettingsDirectoryPath))!;
+            var original=metadata.PluginSettingsDirectoryPath;
+            f.Host.BeforeSave=()=>
+            {
+                var pending=f.Host.Settings.Commands;
+                switch(mode)
+                {
+                    case "path":property.SetValue(metadata,Path.Combine(f.Folder.FullName,"other"));break;
+                    case "field":pending[0].Description="Host changed";break;
+                    case "add":pending.Add(Cmd("c"));break;
+                    case "remove":pending.RemoveAt(0);break;
+                    case "reorder":pending.Move(0,1);break;
+                    case "replace":f.Host.Settings.Commands=new System.Collections.ObjectModel.ObservableCollection<Command>(pending);break;
+                }
+            };
+            try
+            {
+                vm.SaveChanges();
+                Assert.Equal(1,f.Host.SaveCalls);
+                Assert.Equal(0,f.Host.RequeryCalls);
+                Assert.Equal("Could not save settings",Assert.Single(f.Host.Messages).Title);
+                Assert.Equal(new[]{"a","b"},f.Host.Settings.Commands.Select(c=>c.Shortcut));
+                Assert.Equal("",f.Host.Settings.Commands[0].Description);
+                Assert.Equal("a",Assert.Single(f.Runner.Query(FlowHostFixture.QueryFor("a"))).Title);
+                Assert.Equal("Pending",model.Description);
+                Assert.True(vm.HasUnsavedChanges);
+                Assert.True(model.IsDirty);
+                property.SetValue(metadata,original);
+                f.Host.BeforeSave=null;
+                vm.SaveChanges();
+                Assert.Equal(2,f.Host.SaveCalls);
+                Assert.Equal(1,f.Host.RequeryCalls);
+                Assert.Equal("Pending",f.Host.Settings.Commands[0].Description);
+                Assert.False(vm.HasUnsavedChanges);
+            }
+            finally {property.SetValue(metadata,original);}
+        });
+    }
 }

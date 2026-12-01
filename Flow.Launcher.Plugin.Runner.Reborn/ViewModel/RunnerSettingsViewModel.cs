@@ -316,12 +316,23 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         try
         {
             SettingsMigration.ValidateSavePayload(new Settings{Commands=replacement});
+            // Capture and validate the host's destination before entering the
+            // storage API. A changed or malformed profile path must not make
+            // an unrelated cwd-relative Settings.json appear to confirm a save.
+            var directory=_context?.CurrentPluginMetadata.PluginSettingsDirectoryPath;
+            if (string.IsNullOrWhiteSpace(directory) || directory.IndexOf('\0')>=0 ||
+                !Path.IsPathFullyQualified(directory))
+                throw new IOException("Flow Launcher did not provide an absolute settings directory.");
+            var savedPath=Path.Combine(directory,"Settings.json");
+            var expected=replacement.Select(c=>c.Snapshot()).ToArray();
             _confirmedBeforeSave=prior.Select(c=>c.Snapshot()).ToArray();
             Runner.Settings.Commands=replacement;
             _context!.API.SaveSettingJsonStorage<Settings>();
-            var directory = _context.CurrentPluginMetadata.PluginSettingsDirectoryPath;
-            if (string.IsNullOrWhiteSpace(directory) ||
-                !SettingsMigration.VerifySaved(Path.Combine(directory, "Settings.json"), replacement))
+            if (!string.Equals(directory,_context.CurrentPluginMetadata.PluginSettingsDirectoryPath,StringComparison.OrdinalIgnoreCase) ||
+                !ReferenceEquals(Runner.Settings.Commands,replacement) ||
+                replacement.Count!=expected.Length ||
+                !replacement.Zip(expected,SettingsMigration.SameCommand).All(equal=>equal) ||
+                !SettingsMigration.VerifySaved(savedPath,expected))
                 throw new IOException("Flow Launcher did not confirm the saved settings file. Your draft is retained and the active configuration restored. Check the Flow logs and folder permissions before retrying.");
         }
         catch (Exception ex)
