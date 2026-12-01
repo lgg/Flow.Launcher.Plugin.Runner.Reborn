@@ -108,7 +108,9 @@ internal static class CommandIconService
 
         internal string Resolve(Command command,long now,Func<string?,string?,string?> resolve)
         {
-            var key=(command.Path ?? "",command.WorkingDirectory ?? "");
+            var configuredPath=command.Path;
+            var configuredDirectory=command.WorkingDirectory;
+            var key=(configuredPath ?? "",configuredDirectory ?? "");
             long generation,sequence;
             lock (_gate)
             {
@@ -116,7 +118,8 @@ internal static class CommandIconService
                 generation=_generation;
                 sequence=++_sequence;
             }
-            var path=resolve(command.Path,command.WorkingDirectory);
+            // Resolve the same captured text used to form the cache key.
+            var path=resolve(configuredPath,configuredDirectory);
             string icon=path==null ? DefaultIcon : ExecutablePathResolver.IsUrl(path) ? "Images/globe.png" : path;
             lock (_gate)
             {
@@ -150,7 +153,7 @@ internal static class CommandIconService
         try
         {
             var path=literal ? configured ?? "" : ExecutablePathResolver.NormalizeDirectory(configured);
-            if (string.IsNullOrEmpty(path) || path.IndexOf('\0')>=0) return null;
+            if (string.IsNullOrEmpty(path) || path.IndexOf('\0')>=0 || ExecutablePathResolver.IsUrl(path)) return null;
             if (!Path.IsPathFullyQualified(path))
             {
                 if (Path.IsPathRooted(path)) return null;
@@ -161,6 +164,8 @@ internal static class CommandIconService
                 var absolute=ops.FullPath(directory);
                 if (string.IsNullOrWhiteSpace(absolute) || absolute.IndexOf('\0')>=0 ||
                     !Path.IsPathFullyQualified(absolute)) return null;
+                if (!allowRemote && !string.Equals(directory,absolute,StringComparison.OrdinalIgnoreCase) && ops.IsRemote(absolute))
+                    return null;
                 var root=Path.EndsInDirectorySeparator(absolute) ? absolute : absolute+Path.DirectorySeparatorChar;
                 path=ops.FullPath(Path.Combine(root,path));
                 if (!path.StartsWith(root,StringComparison.OrdinalIgnoreCase) || path.IndexOf('\0')>=0) return null;
@@ -200,12 +205,18 @@ internal static class CommandIconService
 
     public static string StoreIcon(string path)
     {
-        var source=FindCustomPath(path,allowRemote:true,literal:true)
+        // A corrupt host profile location must not create Icons in the
+        // working directory or a drive-relative location. Capture it once.
+        var storage=_storageDirectory;
+        if (storage!=null && (string.IsNullOrWhiteSpace(storage) || storage.IndexOf('\0')>=0 ||
+            !Path.IsPathFullyQualified(storage)))
+            throw new InvalidDataException("The Runner icon storage directory is not an absolute path.");
+        var source=FindCustomPathCore(path,true,true,storage ?? PluginDirectory,NativePaths)
             ?? throw new InvalidDataException("Choose a valid PNG, ICO or EXE file.");
         var bitmap=LoadImage(source,StoredIconSize)
             ?? throw new InvalidDataException("The selected file has no valid, supported icon.");
-        if (_storageDirectory==null) return ExecutablePathResolver.FormatSelectedPath(source);
-        var icons=Path.Combine(_storageDirectory,"Icons");
+        if (storage==null) return ExecutablePathResolver.FormatSelectedPath(source);
+        var icons=Path.Combine(storage,"Icons");
         Directory.CreateDirectory(icons);
         // Store a normalized, bounded PNG, not a second read of potentially changed
         // source bytes. This also strips unnecessary ICO frames and image metadata.
@@ -251,6 +262,7 @@ internal static class CommandIconService
     {
         try
         {
+            if (string.IsNullOrWhiteSpace(settingsPath) || settingsPath.IndexOf('\0')>=0) return null;
             var relative=ExecutablePathResolver.NormalizeDirectory(configured);
             if (string.IsNullOrWhiteSpace(relative) || relative.IndexOf('\0')>=0 || Path.IsPathRooted(relative) ||
                 ExecutablePathResolver.IsUrl(relative)) return null;

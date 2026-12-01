@@ -116,10 +116,12 @@ internal static class LaunchOptions
         string arguments, string? workingDirectory, bool moveExisting, bool hideConsole,IReadOnlyDictionary<string,string>? batchEnvironment=null)
     {
         // Validate the actual child launch before requesting administrator consent.
-        if (string.IsNullOrWhiteSpace(helper) || helper.IndexOf('\0')>=0 || !Path.IsPathFullyQualified(helper))
-            throw new ArgumentException("Invalid placement helper path.",nameof(helper));
+        if (string.IsNullOrWhiteSpace(helper) || helper.IndexOf('\0')>=0 || !Path.IsPathFullyQualified(helper) ||
+            !string.Equals(Path.GetExtension(helper),".exe",StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrEmpty(Path.GetDirectoryName(helper)))
+            throw new ArgumentException("Invalid placement helper executable path.",nameof(helper));
         Validate(executable,arguments,workingDirectory,false,batchEnvironment);
-        var info = new ProcessStartInfo(helper) { UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(helper) ?? "" };
+        var info = new ProcessStartInfo(helper) { UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(helper)! };
         var request = new HelperLaunchRequest(monitor ?? "",executable,arguments,workingDirectory ?? "",moveExisting,hideConsole,batchEnvironment);
         var values=request.ToArguments();
         long length=CommandArguments.Quote(helper).Length+2L;

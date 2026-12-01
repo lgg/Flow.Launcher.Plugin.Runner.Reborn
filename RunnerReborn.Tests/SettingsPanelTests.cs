@@ -706,4 +706,88 @@ public class SettingsPanelTests
             Assert.Null(RunnerSettings.FindAncestor<ListBoxItem>(new DependencyObject()));
         });
     }
+
+    private static Exception DragFailure(string mode) => mode switch
+    {
+        "argument"=>new ArgumentException("fixture"),
+        "invalid"=>new InvalidOperationException("fixture"),
+        "unsupported"=>new NotSupportedException("fixture"),
+        "com"=>new System.Runtime.InteropServices.COMException("fixture"),
+        "security"=>new System.Security.SecurityException("fixture"),
+        _=>throw new ArgumentOutOfRangeException(nameof(mode))
+    };
+
+    [Theory]
+    [InlineData("argument",0)]
+    [InlineData("invalid",0)]
+    [InlineData("unsupported",0)]
+    [InlineData("com",0)]
+    [InlineData("security",0)]
+    [InlineData("argument",1)]
+    [InlineData("invalid",1)]
+    [InlineData("unsupported",1)]
+    [InlineData("com",1)]
+    [InlineData("security",1)]
+    [InlineData("argument",2)]
+    [InlineData("invalid",2)]
+    [InlineData("unsupported",2)]
+    [InlineData("com",2)]
+    [InlineData("security",2)]
+    public void FailedExternalDropProviderCannotMutateSettingsOrSelection(string kind,int stage)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd("a"),Cmd("b"));
+            var panel=Panel(f,out var vm);
+            var before=vm.Commands!.ToArray();
+            vm.SelectedCommand=before[0];
+            int calls=0;
+            Assert.False(panel.TryDropCore(
+                ()=>{if(calls++==stage)throw DragFailure(kind);return true;},
+                ()=>{if(calls++==stage)throw DragFailure(kind);return before[0];},
+                new ListBoxItem{DataContext=before[1]},
+                _=>{if(calls++==stage)throw DragFailure(kind);return before[1];}));
+            Assert.Equal(stage+1,calls);
+            Assert.Equal(before,vm.Commands);
+            Assert.Same(before[0],vm.SelectedCommand);
+            Assert.False(vm.HasUnsavedChanges);
+            Assert.Equal(0,f.Host.SaveCalls);
+        });
+    }
+
+    [Theory]
+    [InlineData("argument","begin")]
+    [InlineData("invalid","begin")]
+    [InlineData("com","begin")]
+    [InlineData("argument","position")]
+    [InlineData("invalid","position")]
+    [InlineData("com","position")]
+    [InlineData("argument","drag")]
+    [InlineData("invalid","drag")]
+    [InlineData("com","drag")]
+    public void FailedDragStageResetsGestureAndAllowsNextValidDrag(string kind,string stage)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var panel=Panel(f,out var vm);
+            var command=Assert.Single(vm.Commands!);
+            var item=new ListBoxItem{DataContext=command};
+            var notices=new List<string>();
+            panel.Notify=(message,title)=>{Assert.Equal("Drag unavailable",title);notices.Add(message);};
+            var moves=new List<CommandViewModel>();
+            panel.BeginDrag(item,()=>new Point(0,0)); // existing gesture cannot survive a failed new one
+            if(stage=="begin") panel.BeginDrag(item,()=>throw DragFailure(kind));
+            else panel.MoveDrag(true,()=>stage=="position"?throw DragFailure(kind):
+                new Point(SystemParameters.MinimumHorizontalDragDistance+1,0),
+                _=>throw DragFailure(kind));
+            Assert.Equal("fixture",Assert.Single(notices));
+            panel.MoveDrag(true,()=>new Point(100,100),moves.Add);
+            Assert.Empty(moves);
+            panel.BeginDrag(item,()=>new Point(0,0));
+            panel.MoveDrag(true,()=>new Point(SystemParameters.MinimumHorizontalDragDistance+1,0),moves.Add);
+            Assert.Same(command,Assert.Single(moves));
+            Assert.False(vm.HasUnsavedChanges);
+        });
+    }
 }

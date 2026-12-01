@@ -234,4 +234,15 @@ public class LaunchBoundaryTests
             helper!,null,@"C:\fixture.exe","",null,false,false));
         Assert.Equal("helper",error.ParamName);
     }
+
+    [Theory]
+    [InlineData(@"C:\")]
+    [InlineData(@"\\server\share\")]
+    [InlineData(@"C:\helper.exe\")]
+    [InlineData(@"C:\helper.cmd")]
+    [InlineData(@"C:\helper")]
+    [InlineData(@"C:\helper.dll")]
+    public void DirectoryOrNonExecutableCannotBeUsedAsElevatedHelper(string helper)
+        => Assert.Equal("helper",Assert.Throws<ArgumentException>(()=>LaunchOptions.BuildHelper(
+            helper,null,@"C:\fixture\app.exe","",null,false,false)).ParamName);
 }

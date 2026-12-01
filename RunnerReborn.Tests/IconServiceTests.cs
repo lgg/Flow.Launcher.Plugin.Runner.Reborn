@@ -548,4 +548,43 @@ public class IconServiceTests
         });
     }
 
+
+    [Theory]
+    [InlineData("relative")]
+    [InlineData("empty")]
+    [InlineData("nul")]
+    [InlineData("drive-relative")]
+    public void MalformedStorageLocationCannotWriteOrChangeSelectedIcon(string mode)
+    {
+        Sta(()=>
+        {
+            var folder=Directory.CreateTempSubdirectory("reborn-bad-storage-");
+            string relative="reborn-bad-profile-"+Guid.NewGuid().ToString("N");
+            try
+            {
+                string source=Path.Combine(folder.FullName,"source.ico");
+                WriteIco(source,16);
+                byte[] original=File.ReadAllBytes(source);
+                string invalid=mode switch
+                {
+                    "relative"=>relative,
+                    "empty"=>"",
+                    "nul"=>folder.FullName+"\0suffix",
+                    _=>"C:"+relative
+                };
+                CommandIconService.ConfigureStorage(invalid);
+                var error=Assert.Throws<InvalidDataException>(()=>CommandIconService.StoreIcon(source));
+                Assert.Contains("storage directory",error.Message);
+                Assert.Equal(original,File.ReadAllBytes(source));
+                Assert.False(Directory.Exists(Path.Combine(folder.FullName,"Icons")));
+                Assert.False(Directory.Exists(relative));
+            }
+            finally
+            {
+                CommandIconService.ConfigureStorage(null);
+                folder.Delete(true);
+                if(Directory.Exists(relative))Directory.Delete(relative,true);
+            }
+        });
+    }
 }

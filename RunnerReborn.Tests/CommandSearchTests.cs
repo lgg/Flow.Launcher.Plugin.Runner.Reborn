@@ -133,4 +133,12 @@ public class CommandSearchTests
         var valid=C("T");
         Assert.Same(valid,Assert.Single(CommandSearch.Find(new[]{malformed,valid},"t",NoFuzzy)).Command);
     }
+
+    [Fact]
+    public void NullLegacyEntriesNeverMaskExactOrEmptyQueryResults()
+    {
+        var command=C("t");
+        Assert.Same(command,Assert.Single(CommandSearch.Find(new[]{null!,command,null!},"",NoFuzzy)).Command);
+        Assert.Same(command,Assert.Single(CommandSearch.Find(new[]{null!,command,null!},"t",NoFuzzy)).Command);
+    }
 }

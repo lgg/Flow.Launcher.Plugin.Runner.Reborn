@@ -162,11 +162,18 @@ public partial class RunnerSettings
 
     internal void BeginDrag(DependencyObject? source,Func<Point> position)
     {
-        var item = FindAncestor<ListBoxItem>(source);
-        _dragCommand = item?.DataContext as CommandViewModel;
-        if (_dragCommand!=null && _viewModel.Commands?.Contains(_dragCommand)!=true)
-            _dragCommand=null;
-        _dragStartPoint = _dragCommand == null ? null : position();
+        _dragStartPoint=null;
+        _dragCommand=null;
+        try
+        {
+            var item=FindAncestor<ListBoxItem>(source);
+            var command=item?.DataContext as CommandViewModel;
+            if (command==null || _viewModel.Commands?.Contains(command)!=true) return;
+            _dragStartPoint=position();
+            _dragCommand=command;
+        }
+        catch (Exception ex) when (IsDragBoundaryFailure(ex))
+        { NotifySafely(ex.Message,"Drag unavailable"); }
     }
 
     private void LbxCommands_MouseMove(object sender, MouseEventArgs e) =>
@@ -189,14 +196,28 @@ public partial class RunnerSettings
             _dragCommand=null;
             return;
         }
-        var diff = _dragStartPoint.Value - position();
+        Vector diff;
+        try { diff=_dragStartPoint.Value-position(); }
+        catch (Exception ex) when (IsDragBoundaryFailure(ex))
+        {
+            _dragStartPoint=null;
+            _dragCommand=null;
+            NotifySafely(ex.Message,"Drag unavailable");
+            return;
+        }
         if (Math.Abs(diff.X) <= SystemParameters.MinimumHorizontalDragDistance &&
             Math.Abs(diff.Y) <= SystemParameters.MinimumVerticalDragDistance) return;
         var command = _dragCommand;
         _dragStartPoint = null;
         _dragCommand = null;
-        drag(command);
+        try { drag(command); }
+        catch (Exception ex) when (IsDragBoundaryFailure(ex))
+        { NotifySafely(ex.Message,"Drag unavailable"); }
     }
+
+    private static bool IsDragBoundaryFailure(Exception ex) =>
+        ex is ArgumentException or InvalidOperationException or NotSupportedException or
+            System.Runtime.InteropServices.ExternalException or System.Security.SecurityException;
 
     private void LbxCommands_Drop(object sender, DragEventArgs e)
     {
@@ -206,13 +227,27 @@ public partial class RunnerSettings
         e.Effects=DragDropEffects.Move;
     }
 
-    internal bool TryDrop(System.Windows.IDataObject data,DependencyObject? source,Func<ListBoxItem,CommandViewModel?> resolveTarget)
+    internal bool TryDrop(System.Windows.IDataObject data,DependencyObject? source,Func<ListBoxItem,CommandViewModel?> resolveTarget) =>
+        TryDropCore(()=>data.GetDataPresent(typeof(CommandViewModel)),
+            ()=>data.GetData(typeof(CommandViewModel)),source,resolveTarget);
+
+    internal bool TryDropCore(Func<bool> hasFormat,Func<object?> read,DependencyObject? source,
+        Func<ListBoxItem,CommandViewModel?> resolveTarget)
     {
-        if (!data.GetDataPresent(typeof(CommandViewModel))) return false;
-        var dropped=data.GetData(typeof(CommandViewModel)) as CommandViewModel;
-        if (dropped==null || _viewModel.Commands?.Contains(dropped)!=true) return false;
-        var target=FindAncestor<ListBoxItem>(source);
-        return target!=null && TryReorderCommand(dropped,resolveTarget(target));
+        CommandViewModel? dropped,targetData;
+        try
+        {
+            if (!hasFormat()) return false;
+            dropped=read() as CommandViewModel;
+            if (dropped==null || _viewModel.Commands?.Contains(dropped)!=true) return false;
+            var target=FindAncestor<ListBoxItem>(source);
+            if (target==null) return false;
+            targetData=resolveTarget(target);
+        }
+        // External drag providers and stale generated containers can fail.
+        // Reject the payload without editing settings or running another drag.
+        catch (Exception ex) when (IsDragBoundaryFailure(ex)) { return false; }
+        return TryReorderCommand(dropped,targetData);
     }
 
     internal bool TryReorderCommand(CommandViewModel? droppedData,CommandViewModel? targetData)

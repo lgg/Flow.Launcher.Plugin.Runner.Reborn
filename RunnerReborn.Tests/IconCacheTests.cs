@@ -508,4 +508,67 @@ public class IconCacheTests
         Assert.Null(CommandIconService.ImportedRelativeIconPathCore(@"C:\","asset.png",p=>p,
             (_,_)=>throw new InvalidOperationException("No relative resolution")));
     }
+
+    [Theory]
+    [InlineData("https://example.com/asset.png",false)]
+    [InlineData("https://example.com/asset.png",true)]
+    [InlineData("shell:asset.png",false)]
+    [InlineData("shell:asset.png",true)]
+    [InlineData("mailto:asset.png",false)]
+    [InlineData("mailto:asset.png",true)]
+    public void ProtocolIconReferencesNeverBecomeProfileRelativeFiles(string path,bool literal)
+    {
+        var ops=new CommandIconService.IconPathOperations
+        {
+            FullPath=_=>throw new InvalidOperationException("No canonicalization"),
+            IsRemote=_=>throw new InvalidOperationException("No drive query"),
+            Exists=_=>throw new InvalidOperationException("No file probe")
+        };
+        Assert.Null(CommandIconService.FindCustomPathCore(path,false,literal,@"C:\profile",ops));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CanonicalProfileLocationIsCheckedBeforeRelativeIconProbe(bool allowRemote)
+    {
+        const string profile=@"C:\profile",canonical=@"\\server\share\profile";
+        int normalized=0,probes=0;
+        var ops=new CommandIconService.IconPathOperations
+        {
+            FullPath=p=>{normalized++;return p==profile?canonical:p;},
+            IsRemote=p=>p.StartsWith(@"\\",StringComparison.Ordinal),
+            Exists=p=>{probes++;Assert.Equal(canonical+@"\asset.png",p);return true;}
+        };
+        Assert.Equal(allowRemote?canonical+@"\asset.png":null,
+            CommandIconService.FindCustomPathCore("asset.png",allowRemote,false,profile,ops));
+        Assert.Equal(allowRemote?2:1,normalized);
+        Assert.Equal(allowRemote?1:0,probes);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("C:\\profile\\settings\0.json")]
+    public void InvalidImportSettingsPathCannotBecomeAProfileRelativeLookup(string path)
+        => Assert.Null(CommandIconService.ImportedRelativeIconPathCore(path,"asset.png",
+            _=>throw new InvalidOperationException("No source normalization"),
+            (_,_)=>throw new InvalidOperationException("No relative normalization")));
+
+    [Theory]
+    [InlineData("relative")]
+    [InlineData("")]
+    [InlineData("C:\\bad\0profile")]
+    public void InvalidCanonicalProfileIsRejectedBeforeCombiningIconPath(string canonical)
+    {
+        int canonicalizations=0;
+        var ops=new CommandIconService.IconPathOperations
+        {
+            FullPath=_=>{canonicalizations++;return canonical;},
+            IsRemote=_=>false,
+            Exists=_=>throw new InvalidOperationException("No file probe")
+        };
+        Assert.Null(CommandIconService.FindCustomPathCore("asset.png",false,false,@"C:\profile",ops));
+        Assert.Equal(1,canonicalizations);
+    }
 }
