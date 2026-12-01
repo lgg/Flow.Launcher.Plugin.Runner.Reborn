@@ -42,15 +42,24 @@ internal sealed record HelperLaunchRequest(string Monitor,string Executable,stri
         {
             if (args[6].Length>CommandArguments.MaximumCommandLineLength || !LaunchOptions.IsBatch(args[1]))
                 throw new ArgumentException("Invalid batch environment request.");
-            using var document=JsonDocument.Parse(args[6]);
-            if (document.RootElement.ValueKind!=JsonValueKind.Object)
-                throw new ArgumentException("Invalid batch environment request.");
-            values=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var property in document.RootElement.EnumerateObject())
+            try
             {
-                if (property.Value.ValueKind!=JsonValueKind.String ||
-                    !values.TryAdd(property.Name,property.Value.GetString()!))
-                    throw new ArgumentException("Invalid or duplicate batch environment entry.");
+                using var document=JsonDocument.Parse(args[6]);
+                if (document.RootElement.ValueKind!=JsonValueKind.Object)
+                    throw new ArgumentException("Invalid batch environment request.");
+                values=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var property in document.RootElement.EnumerateObject())
+                {
+                    if (property.Value.ValueKind!=JsonValueKind.String ||
+                        !values.TryAdd(property.Name,property.Value.GetString()!))
+                        throw new ArgumentException("Invalid or duplicate batch environment entry.");
+                }
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+                // Invalid JSON and deferred Unicode decoding failures have
+                // the same request-validation contract as other malformed fields.
+                throw new ArgumentException("Invalid batch environment JSON.",ex);
             }
         }
         var request=new HelperLaunchRequest(args[0],args[1],args[2],args[3],args[4]=="1",args[5]=="1",values);

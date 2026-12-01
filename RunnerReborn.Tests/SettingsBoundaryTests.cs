@@ -1,0 +1,151 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using Flow.Launcher.Plugin.Runner.Reborn;
+using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
+using Flow.Launcher.Plugin.Runner.Reborn.Services;
+using Xunit;
+
+namespace RunnerReborn.Tests;
+
+public class SettingsBoundaryTests
+{
+    private sealed class ReportedLengthStream : MemoryStream
+    {
+        private readonly long _length;
+        private readonly int _chunk;
+        internal ReportedLengthStream(byte[] data,long length,int chunk=2):base(data)
+        { _length=length;_chunk=chunk; }
+        public override long Length=>_length;
+        public override int Read(Span<byte> buffer)=>base.Read(buffer[..Math.Min(buffer.Length,_chunk)]);
+        public override int Read(byte[] buffer,int offset,int count)=>base.Read(buffer,offset,Math.Min(count,_chunk));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(7)]
+    public void BoundedReaderHandlesPartialReadsWithoutTruncatingUnicode(int chunk)
+    {
+        const string json="""[{"Shortcut":"t","Path":"工具😀.exe"}]""";
+        byte[] data=Encoding.UTF8.GetBytes(json);
+        using var stream=new ReportedLengthStream(data,data.Length,chunk);
+        Assert.Equal(json,SettingsMigration.ReadText(stream));
+        Assert.True(stream.CanRead);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(8388609)]
+    [InlineData(long.MaxValue)]
+    public void InvalidReportedLengthIsRejectedBeforeAllocationOrReading(long length)
+    {
+        using var stream=new ReportedLengthStream(Array.Empty<byte>(),length);
+        Assert.Throws<InvalidDataException>(()=>SettingsMigration.ReadText(stream));
+        Assert.Equal(0L,stream.Position);
+    }
+
+    [Fact] public void TruncatedStreamDoesNotReturnPartialConfiguration()
+    {
+        using var stream=new ReportedLengthStream(Encoding.UTF8.GetBytes("[]"),3);
+        Assert.Throws<EndOfStreamException>(()=>SettingsMigration.ReadText(stream));
+    }
+
+    [Fact] public void GrowingStreamCannotReturnOnlyOriginalPrefix()
+    {
+        using var stream=new ReportedLengthStream(Encoding.UTF8.GetBytes("[] "),2);
+        Assert.Throws<InvalidDataException>(()=>SettingsMigration.ReadText(stream));
+    }
+
+    [Theory]
+    [InlineData("EFBBBF")]
+    [InlineData("FFFE")]
+    [InlineData("FEFF")]
+    [InlineData("FFFE0000")]
+    [InlineData("0000FEFF")]
+    [InlineData("")]
+    public void EmptyAndBomOnlyInputDecodeWithoutInventingJson(string hex)
+    {
+        using var stream=new MemoryStream(Convert.FromHexString(hex));
+        Assert.Equal("",SettingsMigration.ReadText(stream));
+        Assert.ThrowsAny<JsonException>(()=>SettingsMigration.Parse(""));
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("true")]
+    [InlineData("42")]
+    [InlineData("\"text\"")]
+    [InlineData("{}")]
+    [InlineData("{\"Commands\":null}")]
+    [InlineData("{\"Commands\":{}}")]
+    [InlineData("{\"Commands\":[],\"COMMANDS\":[]}")]
+    public void ImportRejectsNonArrayOrAmbiguousContainers(string json)
+        => Assert.Throws<InvalidDataException>(()=>SettingsMigration.ParseForImport(json));
+
+    [Theory]
+    [InlineData("{\"Shortcut\":\"bad\",\"Path\":\"\\uD800\"}")]
+    [InlineData("{\"Shortcut\":\"bad\",\"Path\":\"\\uDC00\"}")]
+    [InlineData("{\"Shortcut\":\"bad\",\"Path\":false}")]
+    [InlineData("{\"Shortcut\":\"bad\",\"Path\":\"x.exe\",\"WindowPlacement\":\"SpecificMonitor\"}")]
+    [InlineData("{\"Shortcut\":\"bad\",\"Path\":\"x.exe\",\"RunAsAdministrator\":1}")]
+    [InlineData("{\"Shortcut\":\"bad\",\"Path\":\"x.exe\",\"IconMode\":2147483648}")]
+    public void MalformedCommandValuesDoNotDiscardSurroundingValidEntries(string entry)
+    {
+        var result=SettingsMigration.ParseForImport("[{\"Shortcut\":\"a\",\"Path\":\"a.exe\"},"+entry+",{\"Shortcut\":\"b\",\"Path\":\"b.exe\"}]");
+        Assert.Equal(1,result.SkippedInvalid);
+        Assert.Collection(result.Commands,c=>Assert.Equal("a",c.Shortcut),c=>Assert.Equal("b",c.Shortcut));
+    }
+
+    [Theory]
+    [InlineData("{\"Commands\":null}")]
+    [InlineData("{\"Commands\":42}")]
+    [InlineData("{\"Commands\":[],\"commands\":[]}")]
+    [InlineData("{\"Commands\":[42]}")]
+    [InlineData("{\"Commands\":[{\"Shortcut\":\"t\",\"Path\":\"\\uD800\"}]}")]
+    [InlineData("{\"Commands\":[{\"Shortcut\":\"t\",\"Path\":\"x.exe\",\"RunAsAdministrator\":\"yes\"}]}")]
+    public void HostSaveVerificationRejectsMalformedPersistedShapes(string json)
+    {
+        var folder=Directory.CreateTempSubdirectory("reborn-verify-");
+        try
+        {
+            string file=Path.Combine(folder.FullName,"Settings.json");
+            File.WriteAllText(file,json);
+            Assert.False(SettingsMigration.VerifySaved(file,new[]{new Command{Shortcut="t",Path="x.exe"}}));
+        }
+        finally {folder.Delete(true);}
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData(@"C:\")]
+    public void LegacyLookupWithoutUsableParentOnlyProbesStandardLocations(string? directory)
+    {
+        var paths=new List<string>();
+        Assert.Null(SettingsMigration.FindLegacyFile(directory,path=>{paths.Add(path);return false;},@"C:\roaming",@"C:\local"));
+        Assert.Equal(new[]{@"C:\roaming\FlowLauncher\Settings\Plugins\Wox.Plugin.Runner\Settings.json",@"C:\local\Wox.Plugin.Runner\commands.json"},paths);
+    }
+
+    [Theory]
+    [InlineData("{broken")]
+    [InlineData("{\"\\uD800\":\"value\"}")]
+    [InlineData("{\"RUNNER_REBORN_ARG_0\":\"\\uDC00\"}")]
+    [InlineData("{\"RUNNER_REBORN_ARG_0\":\"\\uD800\"}")]
+    public void MalformedHelperJsonUsesValidationExceptionAndNeverProbesTarget(string json)
+    {
+        var args=new[]{"",@"C:\fixture.cmd","","","0","0",json};
+        var error=Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(args,_=>throw new InvalidOperationException("No file probe")));
+        Assert.Contains("JSON",error.Message);
+    }
+
+    [Fact] public void EscapedUnicodeInHelperEnvironmentSurvivesStrictParsing()
+    {
+        var request=HelperLaunchRequest.Parse(new[]{"",@"C:\fixture.cmd","","","0","0",
+            """{"RUNNER_REBORN_ARG_0":"\uD83D\uDE00 \uFFFD"}"""},_=>true);
+        Assert.Equal("😀 �",request.BatchValues!["RUNNER_REBORN_ARG_0"]);
+    }
+}

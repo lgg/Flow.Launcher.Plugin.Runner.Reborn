@@ -17,8 +17,15 @@ internal static class SettingsMigration
     private static string ReadText(string path)
     {
         using var stream = new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+        return ReadText(stream);
+    }
+
+    // Shared bounded reader; tests can model short reads and a changing
+    // length without depending on a concurrent writer or a real network file.
+    internal static string ReadText(Stream stream)
+    {
         long length=stream.Length;
-        if (length>MaxSettingsBytes) throw new InvalidDataException("Settings file is too large.");
+        if (length<0 || length>MaxSettingsBytes) throw new InvalidDataException("Settings file is too large or has an invalid length.");
         var bytes=new byte[(int)length];
         stream.ReadExactly(bytes);
         if (stream.ReadByte()!=-1) throw new InvalidDataException("Settings file changed while being read.");
