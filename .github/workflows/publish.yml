@@ -21,19 +21,31 @@ concurrency:
 
 jobs:
   publish:
-    if: ${{ vars.REBORN_CI_AUTHORIZED == 'true' && vars.REBORN_RELEASE_AUTHORIZED == 'true' && github.ref == 'refs/heads/master' }}
-    runs-on: [self-hosted, Windows, X64, runner-reborn-ci]
+    if: ${{ vars.REBORN_CI_AUTHORIZED == 'true' && vars.REBORN_WINDOWS_RUNNER_LABEL != '' && vars.REBORN_WINDOWS_RUNNER_NAME != '' && vars.REBORN_RELEASE_AUTHORIZED == 'true' && github.ref == 'refs/heads/master' }}
+    runs-on: [self-hosted, Windows, X64, "${{ vars.REBORN_WINDOWS_RUNNER_LABEL }}"]
     timeout-minutes: 15
     permissions:
       contents: write
       actions: read
     steps:
+      - name: Verify authorized dedicated runner
+        shell: pwsh
+        env:
+          EXPECTED_RUNNER_NAME: ${{ vars.REBORN_WINDOWS_RUNNER_NAME }}
+          ACTUAL_RUNNER_NAME: ${{ runner.name }}
+          ACTUAL_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          if ($env:ACTUAL_RUNNER_ENVIRONMENT -ne 'self-hosted' -or
+              [string]::IsNullOrWhiteSpace($env:EXPECTED_RUNNER_NAME) -or
+              $env:ACTUAL_RUNNER_NAME -cne $env:EXPECTED_RUNNER_NAME) { throw 'Unexpected validation runner' }
       - name: Check successful validation and identical source tree
         id: validation
         uses: actions/github-script@v7
         env:
           VALIDATION_RUN_ID: ${{ inputs.validation_run_id }}
           VERSION: ${{ inputs.version }}
+          EXPECTED_RUNNER_NAME: ${{ vars.REBORN_WINDOWS_RUNNER_NAME }}
+          EXPECTED_RUNNER_LABEL: ${{ vars.REBORN_WINDOWS_RUNNER_LABEL }}
         with:
           script: |
             const id = Number(process.env.VALIDATION_RUN_ID);
@@ -44,6 +56,14 @@ jobs:
             if (run.conclusion !== 'success' || run.event !== 'workflow_dispatch' ||
                 !['reborn-v3','master'].includes(run.head_branch) || run.path.split('@')[0] !== '.github/workflows/build.yml' ||
                 run.head_repository?.full_name !== repo.owner + '/' + repo.repo) throw new Error('Validation run is not an approved successful Reborn build');
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt, {...repo, run_id:id, attempt_number:run.run_attempt, per_page:100});
+            const validation = jobs.filter(job => job.name === 'validate');
+            const required = ['self-hosted','windows','x64',process.env.EXPECTED_RUNNER_LABEL.toLowerCase()];
+            if (validation.length !== 1 || validation[0].conclusion !== 'success' ||
+                validation[0].runner_name !== process.env.EXPECTED_RUNNER_NAME ||
+                !required.every(label => (validation[0].labels ?? []).some(actual => actual.toLowerCase() === label))) {
+              throw new Error('Validation did not run on the authorized dedicated Windows runner');
+            }
             const verified = (await github.rest.repos.getCommit({...repo, ref:run.head_sha})).data;
             const current = (await github.rest.repos.getCommit({...repo, ref:context.sha})).data;
             if (verified.commit.tree.sha !== current.commit.tree.sha) throw new Error('Master tree differs from validated source');
