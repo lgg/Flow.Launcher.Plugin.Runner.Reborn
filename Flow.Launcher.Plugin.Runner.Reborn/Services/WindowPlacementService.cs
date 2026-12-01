@@ -93,8 +93,29 @@ internal static class WindowPlacementService
         return new(target, before, foreground, DateTime.UtcNow.Ticks);
     }
 
-    public static async Task PlaceAsync(LaunchSnapshot snapshot, Process? launched, string executable,
-        bool moveExisting, Action<string> diagnostic, PlacementCoordinator.Lease? lease = null)
+    internal sealed class PlacementOperations
+    {
+        internal Func<Process?,(int Pid,long Started)> Root {get;init;} =
+            p=>(p?.Id ?? 0,p==null ? 0 : Started(p));
+        internal Func<Dictionary<int,int>?> Parents {get;init;} = ProcessParents;
+        internal Func<int,long> CreationTime {get;init;} = ReadCreationTime;
+        internal Func<IntPtr> Foreground {get;init;} = GetForegroundWindow;
+        internal Func<Process?,bool> HasExited {get;init;} = ProcessHasExited;
+        internal Func<IEnumerable<Window>> Windows {get;init;} = ()=>SnapshotWindows();
+        internal Func<Window,string,bool> Move {get;init;} = TryMove;
+        internal Func<Window,string,CancellationToken,Task<bool>> Confirm {get;init;} = ConfirmMonitorAsync;
+        internal Func<CancellationToken,Task> Delay {get;init;} = token=>Task.Delay(200,token);
+        internal Func<bool>? TimedOut {get;init;}
+    }
+
+    public static Task PlaceAsync(LaunchSnapshot snapshot, Process? launched, string executable,
+        bool moveExisting, Action<string> diagnostic, PlacementCoordinator.Lease? lease = null) =>
+        PlaceCoreAsync(snapshot,launched,executable,moveExisting,diagnostic,new PlacementOperations(),lease);
+
+    // Tests substitute only observations and native side effects; they use
+    // the same correlation, polling, lease and failure-handling code.
+    internal static async Task PlaceCoreAsync(LaunchSnapshot snapshot, Process? launched, string executable,
+        bool moveExisting, Action<string> diagnostic, PlacementOperations ops, PlacementCoordinator.Lease? lease = null)
     {
         var cancellation = lease?.Token ?? CancellationToken.None;
         void Report(string message)
@@ -105,8 +126,7 @@ internal static class WindowPlacementService
         try
         {
             cancellation.ThrowIfCancellationRequested();
-            int root = launched?.Id ?? 0;
-            long rootStart = launched == null ? 0 : Started(launched);
+            var (root,rootStart)=ops.Root(launched);
             string? expected = ExpectedWindowExecutable(executable);
             // Documents, shortcuts and protocols do not identify their eventual
             // shell handler. Only accept the exact newly started foreground root.
@@ -117,13 +137,13 @@ internal static class WindowPlacementService
             var timer = Stopwatch.StartNew();
             Window? Observe()
             {
-                if (!shellAssociation && root != 0 && rootStart != 0 && ProcessParents() is { } parents)
+                if (!shellAssociation && root != 0 && rootStart != 0 && ops.Parents() is { } parents)
                 {
                     var liveStarts=new Dictionary<int,long>();
                     long CurrentStart(int pid)
                     {
                         if (!liveStarts.TryGetValue(pid,out long value))
-                            liveStarts[pid]=value=ReadCreationTime(pid);
+                            liveStarts[pid]=value=ops.CreationTime(pid);
                         return value;
                     }
                     var knownParents=seenChildren.Keys.ToArray();
@@ -138,31 +158,31 @@ internal static class WindowPlacementService
                             seenChildren[child]=start;
                     }
                 }
-                var foreground = GetForegroundWindow();
+                var foreground = ops.Foreground();
                 // Only use loose executable/activation correlation for a real shell/broker
                 // hand-off, not while a newly started ordinary root process is still alive.
                 bool allowBroker = root == 0 || rootStart == 0 || rootStart < snapshot.CapturedAt ||
-                    IsTerminalAlias(executable) || ProcessHasExited(launched);
-                var ranked = SnapshotWindows().Where(w => !IsIntermediateConsole(w, executable))
+                    IsTerminalAlias(executable) || ops.HasExited(launched);
+                var ranked = ops.Windows().Where(w => !IsIntermediateConsole(w, executable))
                     .Select(w => (Window: w, Evidence: Evidence(w, snapshot, root, rootStart, seenChildren,
                         expected, foreground, moveExisting,allowBroker,shellAssociation))).Where(m => m.Evidence != MatchEvidence.None).ToArray();
                 return SelectBestCandidate(ranked, foreground);
 
             }
             var candidate = await PlacementPolling.WaitForStableWindowAsync(Observe,
-                () => Task.Delay(200,cancellation), () => timer.Elapsed >= TimeSpan.FromSeconds(8), 40,cancellation).ConfigureAwait(false);
+                () => ops.Delay(cancellation), ops.TimedOut ?? (() => timer.Elapsed >= TimeSpan.FromSeconds(8)), 40,cancellation).ConfigureAwait(false);
             if (candidate != null)
             {
                 cancellation.ThrowIfCancellationRequested();
                 bool moved;
                 if (lease != null)
                 {
-                    if (!lease.TryRun(()=>TryMove(candidate,snapshot.Target.Device),out moved)) return;
+                    if (!lease.TryRun(()=>ops.Move(candidate,snapshot.Target.Device),out moved)) return;
                 }
-                else moved=TryMove(candidate,snapshot.Target.Device);
+                else moved=ops.Move(candidate,snapshot.Target.Device);
                 if (!moved)
                     Report("Could not move the target window (access denied, disconnected display or unsupported window).");
-                else if (!await ConfirmMonitorAsync(candidate,snapshot.Target.Device,cancellation).ConfigureAwait(false))
+                else if (!await ops.Confirm(candidate,snapshot.Target.Device,cancellation).ConfigureAwait(false))
                     Report("Windows accepted the relocation request, but the application did not remain on the target display.");
                 return;
             }
@@ -259,7 +279,7 @@ internal static class WindowPlacementService
             ExecutablePathResolver.ExecutableIdentity(actual),ExecutablePathResolver.ExecutableIdentity(expected),StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool ProcessHasExited(Process? process)
+    internal static bool ProcessHasExited(Process? process)
     {
         if (process == null) return true;
         try { return process.HasExited; }
@@ -267,7 +287,7 @@ internal static class WindowPlacementService
         catch (System.ComponentModel.Win32Exception) { return false; }
     }
 
-    private static long Started(Process p)
+    internal static long Started(Process p)
     {
         // Process.Start retains the original process handle even if a broker exits
         // immediately. Never recover the root's identity by reopening its PID.
@@ -280,7 +300,7 @@ internal static class WindowPlacementService
         catch (System.ComponentModel.Win32Exception) { return 0; }
     }
 
-    private static long ReadCreationTime(int pid)
+    internal static long ReadCreationTime(int pid)
     {
         if (pid<=0) return 0;
         var handle=OpenProcess(0x1000,false,(uint)pid);
@@ -289,7 +309,7 @@ internal static class WindowPlacementService
         finally { CloseHandle(handle); }
     }
 
-    private static (long Started, string? Path, string? PackageFamily) ProcessIdentity(uint pid)
+    internal static (long Started, string? Path, string? PackageFamily) ProcessIdentity(uint pid)
     {
         var handle = OpenProcess(0x1000, false, pid);
         if (handle == IntPtr.Zero) return default;
@@ -372,7 +392,7 @@ internal static class WindowPlacementService
         return result;
     }
 
-    private static Dictionary<int,int>? ProcessParents()
+    internal static Dictionary<int,int>? ProcessParents()
     {
         const int noMoreFiles=18;
         var result=new Dictionary<int,int>();
@@ -423,21 +443,46 @@ internal static class WindowPlacementService
         return false;
     }
 
-    private static async Task<bool> ConfirmMonitorAsync(Window candidate,string device,CancellationToken cancellation)
+    internal delegate bool ReadMonitorInfo(IntPtr handle,out MonitorInfo info);
+    internal delegate bool ReadWindowPlacement(IntPtr handle,ref Placement placement);
+    internal delegate bool ReadWindowRect(IntPtr handle,out Rect rect);
+    internal delegate bool WriteWindowPlacement(IntPtr handle,ref Placement placement);
+    internal delegate bool PositionWindow(IntPtr handle,IntPtr after,int x,int y,int width,int height,uint flags);
+
+    internal sealed class MoveOperations
+    {
+        internal Func<IntPtr,IntPtr> SetDpi {get;init;} = SetThreadDpiAwarenessContext;
+        internal Func<Window,bool> StillSame {get;init;} = StillSameWindow;
+        internal Func<string,IntPtr> Resolve {get;init;} = ResolveMonitor;
+        internal Func<IntPtr,uint,IntPtr> MonitorForWindow {get;init;} = MonitorFromWindow;
+        internal ReadMonitorInfo MonitorInfo {get;init;} = TryInfo;
+        internal ReadWindowPlacement GetPlacement {get;init;} = GetWindowPlacement;
+        internal Func<IntPtr,bool> Minimized {get;init;} = IsIconic;
+        internal Func<IntPtr,bool> Maximized {get;init;} = IsZoomed;
+        internal ReadWindowRect GetRect {get;init;} = GetWindowRect;
+        internal PositionWindow SetPosition {get;init;} = SetWindowPos;
+        internal WriteWindowPlacement SetPlacement {get;init;} = SetWindowPlacement;
+        internal Func<CancellationToken,Task> Delay {get;init;} = token=>Task.Delay(150,token);
+    }
+
+    private static Task<bool> ConfirmMonitorAsync(Window candidate,string device,CancellationToken cancellation) =>
+        ConfirmMonitorCoreAsync(candidate,device,cancellation,new MoveOperations());
+
+    internal static async Task<bool> ConfirmMonitorCoreAsync(Window candidate,string device,CancellationToken cancellation,MoveOperations ops)
     {
         int consecutive=0;
         for (int i=0;i<5;i++)
         {
-            await Task.Delay(150,cancellation).ConfigureAwait(false);
-            if (!StillSameWindow(candidate)) return false;
-            var previous=SetThreadDpiAwarenessContext(new IntPtr(-4));
+            await ops.Delay(cancellation).ConfigureAwait(false);
+            if (!ops.StillSame(candidate)) return false;
+            var previous=ops.SetDpi(new IntPtr(-4));
             try
             {
-                var target=ResolveMonitor(device);
-                bool onTarget=target!=IntPtr.Zero && MonitorFromWindow(candidate.Handle,Nearest)==target;
+                var target=ops.Resolve(device);
+                bool onTarget=target!=IntPtr.Zero && ops.MonitorForWindow(candidate.Handle,Nearest)==target;
                 consecutive=onTarget ? consecutive+1 : 0;
             }
-            finally { if (previous!=IntPtr.Zero) SetThreadDpiAwarenessContext(previous); }
+            finally { if (previous!=IntPtr.Zero) ops.SetDpi(previous); }
             if (consecutive>=2) return true;
         }
         return false;
@@ -448,7 +493,7 @@ internal static class WindowPlacementService
     internal static bool HasSameWindowClass(string? expected,string? observed) =>
         !string.IsNullOrEmpty(expected) && string.Equals(expected,observed,StringComparison.Ordinal);
 
-    private static bool StillSameWindow(Window candidate)
+    internal static bool StillSameWindow(Window candidate)
     {
         if (!IsMovableWindow(candidate.Handle)) return false;
         if (GetWindowThreadProcessId(candidate.Handle,out var pid)==0 ||
@@ -459,24 +504,27 @@ internal static class WindowPlacementService
             HasSameWindowClass(candidate.ClassName,name.ToString());
     }
 
-    private static bool TryMove(Window candidate, string device)
+    private static bool TryMove(Window candidate,string device) =>
+        TryMoveCore(candidate,device,new MoveOperations());
+
+    internal static bool TryMoveCore(Window candidate,string device,MoveOperations ops)
     {
-        var previousContext = SetThreadDpiAwarenessContext(new IntPtr(-4));
+        var previousContext = ops.SetDpi(new IntPtr(-4));
         try
         {
-            if (!StillSameWindow(candidate)) return false;
-            IntPtr target = ResolveMonitor(device);
-            IntPtr source = MonitorFromWindow(candidate.Handle, Nearest);
+            if (!ops.StillSame(candidate)) return false;
+            IntPtr target = ops.Resolve(device);
+            IntPtr source = ops.MonitorForWindow(candidate.Handle, Nearest);
             if (target == IntPtr.Zero || source == IntPtr.Zero) return false;
             if (target == source) return true;
-            if (!TryInfo(source, out var a) || !TryInfo(target, out var b)) return false;
+            if (!ops.MonitorInfo(source, out var a) || !ops.MonitorInfo(target, out var b)) return false;
             var placement = new Placement { Length = Marshal.SizeOf<Placement>() };
-            if (!GetWindowPlacement(candidate.Handle, ref placement)) return false;
-            bool normal = !IsIconic(candidate.Handle) && !IsZoomed(candidate.Handle);
+            if (!ops.GetPlacement(candidate.Handle, ref placement)) return false;
+            bool normal = !ops.Minimized(candidate.Handle) && !ops.Maximized(candidate.Handle);
             Rect old;
             if (normal)
             {
-                if (!GetWindowRect(candidate.Handle, out old)) return false;
+                if (!ops.GetRect(candidate.Handle, out old)) return false;
             }
             else
             {
@@ -489,13 +537,13 @@ internal static class WindowPlacementService
             if (bounds == null) return false;
             var fit = bounds.Value;
             int x = fit.Left, y = fit.Top, width = fit.Right - fit.Left, height = fit.Bottom - fit.Top;
-            if (normal) return SetWindowPos(candidate.Handle, IntPtr.Zero, x, y, width, height, NoActivate | NoZOrder | AsyncWindowPos);
+            if (normal) return ops.SetPosition(candidate.Handle, IntPtr.Zero, x, y, width, height, NoActivate | NoZOrder | AsyncWindowPos);
             int tx = b.Work.Left - b.Bounds.Left, ty = b.Work.Top - b.Bounds.Top;
             placement.Normal = new Rect { Left = x - tx, Top = y - ty, Right = x + width - tx, Bottom = y + height - ty };
             placement.Flags |= 4; // WPF_ASYNCWINDOWPLACEMENT: avoid hanging on a foreign UI thread
-            return SetWindowPlacement(candidate.Handle, ref placement);
+            return ops.SetPlacement(candidate.Handle, ref placement);
         }
-        finally { if (previousContext != IntPtr.Zero) SetThreadDpiAwarenessContext(previousContext); }
+        finally { if (previousContext != IntPtr.Zero) ops.SetDpi(previousContext); }
     }
 
     internal static Rect? FitToWorkArea(Rect old,Rect source,Rect target)
@@ -609,10 +657,10 @@ internal static class WindowPlacementService
             info.Work.Right>info.Work.Left && info.Work.Bottom>info.Work.Top;
     }
 
-    [StructLayout(LayoutKind.Sequential)] private struct Point { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] internal struct Point { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)] internal struct Rect { public int Left, Top, Right, Bottom; }
-    [StructLayout(LayoutKind.Sequential)] private struct Placement { public int Length, Flags, ShowCmd; public Point Min, Max; public Rect Normal; }
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct MonitorInfo
+    [StructLayout(LayoutKind.Sequential)] internal struct Placement { public int Length, Flags, ShowCmd; public Point Min, Max; public Rect Normal; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] internal struct MonitorInfo
     { public int Size; public Rect Bounds, Work; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device; }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct ProcessEntry
     {

@@ -1,0 +1,225 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Flow.Launcher.Plugin.Runner.Reborn.Services;
+using Xunit;
+using static Flow.Launcher.Plugin.Runner.Reborn.Services.WindowPlacementService;
+
+namespace RunnerReborn.Tests;
+
+public class PlacementOrchestrationTests
+{
+    private static readonly int RootPid=int.MaxValue-10;
+    private static readonly int ChildPid=int.MaxValue-11;
+    private static readonly int ForeignPid=int.MaxValue-12;
+    private const string Exe=@"C:\fixture\app.exe";
+    private static Window W(int handle,int pid,long start=200,string? path=Exe,string cls="MainWindow") =>
+        new(new IntPtr(handle),pid,start,path,cls);
+    private static LaunchSnapshot Snapshot(params Window[] before)=>
+        new(new Target("fixture-monitor",IntPtr.Zero),before.ToDictionary(w=>w.Handle),new IntPtr(99),100);
+
+    private sealed class Harness
+    {
+        public (int Pid,long Started) Root=(RootPid,150);
+        public Dictionary<int,int>? Parents=new(){[RootPid]=0};
+        public Dictionary<int,long> Times=new(){[RootPid]=150};
+        public IntPtr Foreground=new(1);
+        public bool Exited;
+        public Window[] Windows=Array.Empty<Window>();
+        public Func<IEnumerable<Window>>? Observe;
+        public bool MoveResult=true;
+        public bool ConfirmResult=true;
+        public bool Expired;
+        public List<Window> Moves=new();
+        public List<string> Reports=new();
+        public int ConfirmCalls;
+        public int Observations;
+        public PlacementOperations Ops()=>new()
+        {
+            Root=_=>Root,
+            Parents=()=>Parents,
+            CreationTime=pid=>Times.GetValueOrDefault(pid),
+            Foreground=()=>Foreground,
+            HasExited=_=>Exited,
+            Windows=()=>{Observations++;return Observe?.Invoke() ?? Windows;},
+            Move=(w,device)=>{Assert.Equal("fixture-monitor",device);Moves.Add(w);return MoveResult;},
+            Confirm=(w,device,token)=>{ConfirmCalls++;Assert.Equal(Assert.Single(Moves),w);return Task.FromResult(ConfirmResult);},
+            Delay=_=>Task.CompletedTask,
+            TimedOut=()=>Expired
+        };
+        public Task Place(LaunchSnapshot snapshot,string exe=Exe,bool existing=false,PlacementCoordinator.Lease? lease=null,Action<string>? report=null)=>
+            PlaceCoreAsync(snapshot,null,exe,existing,report ?? Reports.Add,Ops(),lease);
+    }
+
+    [Fact] public async Task VerifiedNewRootWinsOverUnrelatedForeground()
+    {
+        var h=new Harness();
+        var root=W(1,RootPid,150);
+        h.Windows=new[]{root,W(2,ForeignPid)};
+        h.Foreground=new IntPtr(2);
+        await h.Place(Snapshot());
+        Assert.Equal(root,Assert.Single(h.Moves));
+        Assert.Equal(2,h.Observations);
+        Assert.Equal(1,h.ConfirmCalls);
+        Assert.Empty(h.Reports);
+    }
+
+    [Fact] public async Task VerifiedDescendantSurvivesIntermediateExitBetweenPolls()
+    {
+        var h=new Harness();
+        int intermediate=ChildPid-1;
+        h.Parents=new(){[RootPid]=0,[intermediate]=RootPid,[ChildPid]=intermediate};
+        h.Times=new(){[RootPid]=150,[intermediate]=160,[ChildPid]=170};
+        var child=W(1,ChildPid,170);
+        h.Observe=()=>
+        {
+            h.Parents=new(){[RootPid]=0,[ChildPid]=intermediate};
+            h.Times.Remove(intermediate);
+            return new[]{child};
+        };
+        await h.Place(Snapshot());
+        Assert.Equal(child,Assert.Single(h.Moves));
+    }
+
+    [Fact] public async Task RecycledParentAndBatchConsoleNeverBecomeTarget()
+    {
+        var h=new Harness();
+        h.Parents=new(){[RootPid]=0,[ChildPid]=RootPid};
+        h.Times=new(){[RootPid]=150,[ChildPid]=170};
+        var console=W(1,RootPid,150,@"C:\Windows\System32\cmd.exe","ConsoleWindowClass");
+        var child=W(2,ChildPid,170,@"C:\fixture\gui.exe");
+        h.Windows=new[]{console,child};
+        h.Foreground=console.Handle;
+        await h.Place(Snapshot(),@"C:\fixture\script.cmd");
+        Assert.Equal(child,Assert.Single(h.Moves));
+
+        var invalid=new Harness();
+        invalid.Parents=new(){[RootPid]=0,[ChildPid]=RootPid};
+        invalid.Times=new(){[RootPid]=500,[ChildPid]=170};
+        invalid.Windows=new[]{child};
+        await invalid.Place(Snapshot(),@"C:\fixture\script.cmd");
+        Assert.Empty(invalid.Moves);
+        Assert.Contains("No safely identifiable",Assert.Single(invalid.Reports));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExistingActivationRequiresOptInAfterBrokerExit(bool optIn)
+    {
+        var h=new Harness{Exited=true};
+        var existing=W(1,ForeignPid,50);
+        h.Windows=new[]{existing};
+        await h.Place(Snapshot(existing),existing:optIn);
+        Assert.Equal(optIn?1:0,h.Moves.Count);
+        if (!optIn) Assert.Contains("No safely identifiable",Assert.Single(h.Reports));
+    }
+
+    [Fact] public async Task MissingShellRootReportsWithoutEnumeratingWindows()
+    {
+        var h=new Harness{Root=(0,0)};
+        await h.Place(Snapshot(),"https://example.com");
+        Assert.Equal(0,h.Observations);
+        Assert.Contains("unavailable for this shell launch",Assert.Single(h.Reports));
+    }
+
+    [Fact] public async Task NewlyStartedForegroundShellRootCanBePlaced()
+    {
+        var h=new Harness();
+        var root=W(1,RootPid,150,@"C:\fixture\viewer.exe");
+        h.Windows=new[]{root};
+        await h.Place(Snapshot(),@"C:\fixture\document.pdf");
+        Assert.Equal(root,Assert.Single(h.Moves));
+    }
+
+    [Theory]
+    [InlineData(false,true,"Could not move")]
+    [InlineData(true,false,"did not remain")]
+    public async Task NativeMoveAndConfirmationFailuresAreDistinguished(bool move,bool confirm,string message)
+    {
+        var h=new Harness{MoveResult=move,ConfirmResult=confirm};
+        h.Windows=new[]{W(1,RootPid,150)};
+        await h.Place(Snapshot());
+        Assert.Single(h.Moves);
+        Assert.Equal(move?1:0,h.ConfirmCalls);
+        Assert.Contains(message,Assert.Single(h.Reports));
+    }
+
+    [Fact] public async Task SuccessfulLeaseMoveReleasesLeaseAndSupersedesNoOtherRequest()
+    {
+        var h=new Harness();
+        h.Windows=new[]{W(1,RootPid,150)};
+        using var ticket=PlacementCoordinator.Register();
+        using var lease=PlacementCoordinator.Begin("placement-fixture-lease",ticket)!;
+        await h.Place(Snapshot(),lease:lease);
+        Assert.Single(h.Moves);
+        Assert.False(lease.TryRun(()=>true,out _));
+    }
+
+    [Fact] public async Task SupersededLeaseDoesNotObserveMoveOrReport()
+    {
+        var h=new Harness();
+        using var ticket=PlacementCoordinator.Register();
+        using var lease=PlacementCoordinator.Begin("placement-fixture-cancel",ticket)!;
+        using var newer=PlacementCoordinator.Register();
+        Assert.True(PlacementCoordinator.Supersede("placement-fixture-cancel",newer));
+        await h.Place(Snapshot(),lease:lease);
+        Assert.Equal(0,h.Observations);
+        Assert.Empty(h.Moves);
+        Assert.Empty(h.Reports);
+    }
+
+    [Fact] public async Task FailedObservationAndThrowingDiagnosticsDoNotFaultPlacementTask()
+    {
+        var h=new Harness{Observe=()=>throw new InvalidOperationException("fixture observation")};
+        await h.Place(Snapshot(),report:message=>
+        {
+            h.Reports.Add(message);
+            throw new InvalidOperationException("fixture logger");
+        });
+        Assert.Contains("fixture observation",Assert.Single(h.Reports));
+        Assert.Empty(h.Moves);
+    }
+
+    [Fact] public async Task TimeBudgetStopsObservationBeforeMove()
+    {
+        var h=new Harness();
+        h.Observe=()=>{h.Expired=true;return new[]{W(1,RootPid,150)};};
+        await h.Place(Snapshot());
+        Assert.Empty(h.Moves);
+        Assert.Equal(1,h.Observations);
+        Assert.Contains("No safely identifiable",Assert.Single(h.Reports));
+    }
+
+    [Fact] public async Task PublicNativeEntryPointWithNoIdentifiableShellRootIsSafe()
+    {
+        var reports=new List<string>();
+        await PlaceAsync(Snapshot(),null,"https://example.com",false,reports.Add);
+        Assert.Contains("unavailable for this shell launch",Assert.Single(reports));
+    }
+
+    [Fact] public void NativeProcessIdentityAndParentSnapshotReadOnlyCurrentProcess()
+    {
+        using var current=Process.GetCurrentProcess();
+        Assert.True(Started(current)>0);
+        Assert.Equal(Started(current),ReadCreationTime(current.Id));
+        var identity=ProcessIdentity((uint)current.Id);
+        Assert.Equal(Started(current),identity.Started);
+        Assert.False(string.IsNullOrWhiteSpace(identity.Path));
+        Assert.Equal(current.MainModule!.FileName,identity.Path,ignoreCase:true);
+        Assert.False(ProcessHasExited(current));
+        Assert.True(ProcessHasExited(null));
+        using var unassociated=new Process();
+        Assert.False(ProcessHasExited(unassociated));
+        Assert.Equal(0,Started(unassociated));
+        Assert.Equal(0,ReadCreationTime(-1));
+        Assert.Equal(0,ProcessIdentity(0).Started);
+        var parents=ProcessParents();
+        Assert.NotNull(parents);
+        Assert.True(parents!.ContainsKey(current.Id));
+    }
+}

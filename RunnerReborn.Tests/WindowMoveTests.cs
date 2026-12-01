@@ -1,0 +1,181 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using Flow.Launcher.Plugin.Runner.Reborn.Services;
+using Xunit;
+using static Flow.Launcher.Plugin.Runner.Reborn.Services.WindowPlacementService;
+
+namespace RunnerReborn.Tests;
+
+public class WindowMoveTests
+{
+    private static readonly Window Candidate=new(new IntPtr(101),42,123,@"C:\fixture.exe","Main");
+    private static readonly IntPtr Source=new(11),TargetMonitor=new(12),PriorDpi=new(44);
+    private static Rect R(int l,int t,int r,int b)=>new(){Left=l,Top=t,Right=r,Bottom=b};
+
+    private sealed class NativeFixture
+    {
+        public bool Same=true,Info=true,Placement=true,Rect=true,Minimized,Maximized,Write=true;
+        public IntPtr Resolve=TargetMonitor,Current=Source,Dpi=PriorDpi;
+        public Rect WindowRect=R(100,100,900,700);
+        public Rect WorkspaceRect=R(80,60,880,660);
+        public List<IntPtr> DpiCalls=new();
+        public (int X,int Y,int Width,int Height,uint Flags)? Position;
+        public WindowPlacementService.Placement? Restored;
+        public int DelayCalls;
+        public Func<IntPtr>? MonitorSequence;
+        public Func<bool>? SameSequence;
+        public Func<IntPtr>? ResolveSequence;
+        public MoveOperations Ops()=>new()
+        {
+            SetDpi=value=>{DpiCalls.Add(value);return Dpi;},
+            StillSame=_=>SameSequence?.Invoke() ?? Same,
+            Resolve=_=>ResolveSequence?.Invoke() ?? Resolve,
+            MonitorForWindow=(_,_)=>MonitorSequence?.Invoke() ?? Current,
+            MonitorInfo=(IntPtr handle,out MonitorInfo info)=>
+            {
+                info=handle==Source
+                    ?new MonitorInfo{Bounds=R(0,0,1920,1080),Work=R(20,40,1920,1040),Device="source"}
+                    :new MonitorInfo{Bounds=R(-1280,0,0,1024),Work=R(-1280,30,0,980),Device="target"};
+                return Info;
+            },
+            GetPlacement=(IntPtr handle,ref WindowPlacementService.Placement placement)=>
+            {
+                Assert.Equal(Marshal.SizeOf<WindowPlacementService.Placement>(),placement.Length);
+                placement.ShowCmd=Maximized?3:Minimized?2:1;
+                placement.Flags=2;
+                placement.Normal=WorkspaceRect;
+                return Placement;
+            },
+            Minimized=_=>Minimized,
+            Maximized=_=>Maximized,
+            GetRect=(IntPtr handle,out Rect rect)=>{rect=WindowRect;return Rect;},
+            SetPosition=(handle,after,x,y,width,height,flags)=>
+            {
+                Assert.Equal(Candidate.Handle,handle);
+                Assert.Equal(IntPtr.Zero,after);
+                Position=(x,y,width,height,flags);
+                return Write;
+            },
+            SetPlacement=(IntPtr handle,ref WindowPlacementService.Placement placement)=>
+            {
+                Assert.Equal(Candidate.Handle,handle);
+                Restored=placement;
+                return Write;
+            },
+            Delay=token=>{token.ThrowIfCancellationRequested();DelayCalls++;return Task.CompletedTask;}
+        };
+    }
+
+    [Fact] public void NormalWindowPreservesRelativePositionAndUsesNonActivatingAsyncMove()
+    {
+        var f=new NativeFixture();
+        Assert.True(TryMoveCore(Candidate,"target",f.Ops()));
+        Assert.Equal((-1200,90,800,600,0x4014u),f.Position!.Value);
+        Assert.Null(f.Restored);
+        Assert.Equal(new[]{new IntPtr(-4),PriorDpi},f.DpiCalls);
+    }
+
+    [Theory]
+    [InlineData(true,false,2)]
+    [InlineData(false,true,3)]
+    public void MinimizedAndMaximizedWindowsPreserveStateAndTranslateWorkspaceCoordinates(bool minimized,bool maximized,int show)
+    {
+        var f=new NativeFixture{Minimized=minimized,Maximized=maximized};
+        Assert.True(TryMoveCore(Candidate,"target",f.Ops()));
+        Assert.Null(f.Position);
+        var placement=f.Restored!.Value;
+        Assert.Equal(show,placement.ShowCmd);
+        Assert.Equal(6,placement.Flags);
+        Assert.Equal(R(-1200,60,-400,660),placement.Normal);
+    }
+
+    [Theory]
+    [InlineData("identity")]
+    [InlineData("no-target")]
+    [InlineData("no-source")]
+    [InlineData("monitor-info")]
+    [InlineData("placement")]
+    [InlineData("rect")]
+    [InlineData("geometry")]
+    public void FailedNativePrerequisitesNeverIssueMove(string failure)
+    {
+        var f=new NativeFixture();
+        switch(failure)
+        {
+            case "identity": f.Same=false;break;
+            case "no-target": f.Resolve=IntPtr.Zero;break;
+            case "no-source": f.Current=IntPtr.Zero;break;
+            case "monitor-info": f.Info=false;break;
+            case "placement": f.Placement=false;break;
+            case "rect": f.Rect=false;break;
+            case "geometry": f.WindowRect=R(10,10,10,10);break;
+        }
+        Assert.False(TryMoveCore(Candidate,"target",f.Ops()));
+        Assert.Null(f.Position);
+        Assert.Null(f.Restored);
+        Assert.Equal(new[]{new IntPtr(-4),PriorDpi},f.DpiCalls);
+    }
+
+    [Fact] public void AlreadyOnTargetNeedsNoRelocationAndFailedDpiChangeIsNotRestored()
+    {
+        var f=new NativeFixture{Current=TargetMonitor,Dpi=IntPtr.Zero};
+        Assert.True(TryMoveCore(Candidate,"target",f.Ops()));
+        Assert.Null(f.Position);
+        Assert.Null(f.Restored);
+        Assert.Equal(new[]{new IntPtr(-4)},f.DpiCalls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NativeWriteFailurePropagatesWithoutLosingDpiContext(bool maximized)
+    {
+        var f=new NativeFixture{Write=false,Maximized=maximized};
+        Assert.False(TryMoveCore(Candidate,"target",f.Ops()));
+        Assert.Equal(maximized,f.Restored.HasValue);
+        Assert.Equal(!maximized,f.Position.HasValue);
+        Assert.Equal(new[]{new IntPtr(-4),PriorDpi},f.DpiCalls);
+    }
+
+    [Fact] public async Task ConfirmationRequiresTwoConsecutiveObservationsOnTarget()
+    {
+        var monitors=new Queue<IntPtr>(new[]{TargetMonitor,Source,TargetMonitor,TargetMonitor});
+        var f=new NativeFixture{MonitorSequence=()=>monitors.Dequeue()};
+        Assert.True(await ConfirmMonitorCoreAsync(Candidate,"target",CancellationToken.None,f.Ops()));
+        Assert.Equal(4,f.DelayCalls);
+        Assert.Empty(monitors);
+        Assert.Equal(8,f.DpiCalls.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConfirmationFailsForMissingTargetOrWrongMonitor(bool targetMissing)
+    {
+        var f=new NativeFixture{Resolve=targetMissing?IntPtr.Zero:TargetMonitor,Current=Source};
+        Assert.False(await ConfirmMonitorCoreAsync(Candidate,"target",CancellationToken.None,f.Ops()));
+        Assert.Equal(5,f.DelayCalls);
+    }
+
+    [Fact] public async Task ConfirmationStopsWhenIdentityChanges()
+    {
+        int calls=0;
+        var f=new NativeFixture{Current=TargetMonitor,SameSequence=()=>++calls==1};
+        Assert.False(await ConfirmMonitorCoreAsync(Candidate,"target",CancellationToken.None,f.Ops()));
+        Assert.Equal(2,f.DelayCalls);
+        Assert.Equal(2,f.DpiCalls.Count);
+    }
+
+    [Fact] public async Task ConfirmationHonorsCancellation()
+    {
+        var f=new NativeFixture();
+        using var cts=new CancellationTokenSource();
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>
+            ConfirmMonitorCoreAsync(Candidate,"target",cts.Token,f.Ops()));
+        Assert.Empty(f.DpiCalls);
+    }
+}
