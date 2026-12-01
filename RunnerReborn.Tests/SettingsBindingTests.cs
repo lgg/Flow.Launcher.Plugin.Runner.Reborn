@@ -1,0 +1,126 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using Flow.Launcher.Plugin.Runner.Reborn;
+using Flow.Launcher.Plugin.Runner.Reborn.Services;
+using Flow.Launcher.Plugin.Runner.Reborn.ViewModel;
+using Xunit;
+
+namespace RunnerReborn.Tests;
+
+public class SettingsBindingTests
+{
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        yield return root;
+        foreach(var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+            foreach(var descendant in Descendants(child))yield return descendant;
+    }
+
+    private static (DependencyObject Element,DependencyProperty Property) Editor(DependencyObject root,string field)
+    {
+        var properties=new[]{TextBox.TextProperty,ToggleButton.IsCheckedProperty,
+            Selector.SelectedValueProperty,Selector.SelectedItemProperty};
+        return Assert.Single(Descendants(root).SelectMany(element=>properties
+            .Where(property=>BindingOperations.GetBinding(element,property)?.Path?.Path=="SelectedCommand."+field)
+            .Select(property=>(element,property))));
+    }
+
+    // Exercise the real XAML bindings rather than only the viewmodel setters.
+    // Updating the binding source explicitly makes the fixture deterministic
+    // without showing the settings window or pumping user input.
+    [Theory]
+    [InlineData("Shortcut")]
+    [InlineData("Description")]
+    [InlineData("Path")]
+    [InlineData("WorkingDirectory")]
+    [InlineData("ArgumentsFormat")]
+    [InlineData("RunAsAdministrator")]
+    [InlineData("HideConsoleWindow")]
+    [InlineData("WindowPlacement")]
+    [InlineData("MonitorDevice")]
+    [InlineData("MoveExistingWindow")]
+    [InlineData("IconMode")]
+    [InlineData("CustomIconPath")]
+    public void EveryCommandEditorBindingUpdatesAndPersistsTheCorrectField(string field)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            var original=new Command{Shortcut="original",Description="Original",Path="https://example.com",
+                WindowPlacement=PlacementMode.SpecificMonitor,MonitorDevice="saved-display",
+                IconMode=CommandIconMode.Custom,CustomIconPath="missing-fixture.png"};
+            using var f=new FlowHostFixture(original);
+            var panel=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
+            var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
+            vm.DisplayProvider=()=>new[]{new DisplayChoice("fixture-display","Fixture display")};
+            vm.RefreshDisplays();
+            var model=Assert.Single(vm.Commands!);
+            vm.SelectedCommand=model;
+            object changed=field switch
+            {
+                "Shortcut"=>"renamed","Description"=>"Edited 😀",
+                "Path"=>"https://example.org/a","WorkingDirectory"=>f.Folder.FullName,
+                "ArgumentsFormat"=>"{0}","RunAsAdministrator"=>true,"HideConsoleWindow"=>true,
+                "WindowPlacement"=>PlacementMode.FlowLauncher,"MonitorDevice"=>"fixture-display",
+                "MoveExistingWindow"=>true,"IconMode"=>CommandIconMode.Default,
+                "CustomIconPath"=>"another-missing.png",
+                _=>throw new ArgumentOutOfRangeException(nameof(field))
+            };
+            var (element,property)=Editor(panel,field);
+            var binding=BindingOperations.GetBindingExpression(element,property);
+            Assert.NotNull(binding);
+            binding!.UpdateTarget();
+            element.SetCurrentValue(property,changed);
+            binding.UpdateSource();
+            var reflected=typeof(Command).GetProperty(field)!;
+            Assert.Equal(changed,reflected.GetValue(model.GetCommand()));
+            Assert.True(vm.HasUnsavedChanges);
+            Assert.True(model.IsDirty);
+            Assert.NotEqual(changed,reflected.GetValue(Assert.Single(f.Host.Settings.Commands)));
+            vm.SaveChanges();
+            Assert.Equal(changed,reflected.GetValue(Assert.Single(f.Host.Settings.Commands)));
+            Assert.True(SettingsMigration.VerifySaved(Path.Combine(f.Folder.FullName,"Settings.json"),
+                new[]{model.GetCommand()}));
+            Assert.False(vm.HasUnsavedChanges);
+        });
+    }
+
+    [Fact]
+    public void RoutedAddSaveAndDeleteEventsUseTheActualSettingsPanelHandlers()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(new Command{Shortcut="a",Path="https://example.com",IconMode=CommandIconMode.Default});
+            var panel=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
+            var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
+            Button ButtonFor(string content)=>Assert.Single(Descendants(panel).OfType<Button>().Where(b=>Equals(b.Content,content)));
+            void Click(string content)
+            {
+                var button=ButtonFor(content);
+                button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent,button));
+            }
+            Click("Add");
+            Assert.Equal(2,vm.Commands!.Count);
+            var added=vm.SelectedCommand!;
+            added.Shortcut="b";added.Path="https://example.org";added.IconMode=CommandIconMode.Default;
+            Click("Save");
+            Assert.Equal(1,f.Host.SaveCalls);
+            Assert.Equal(new[]{"a","b"},f.Host.Settings.Commands.Select(c=>c.Shortcut));
+            Assert.False(vm.HasUnsavedChanges);
+            var list=Assert.IsType<ListBox>(panel.FindName("LbxCommands"));
+            list.SetCurrentValue(Selector.SelectedItemProperty,added);
+            Click("Delete");
+            Assert.Equal("a",Assert.Single(vm.Commands).Shortcut);
+            Assert.True(vm.HasUnsavedChanges);
+            Click("Save");
+            Assert.Equal(2,f.Host.SaveCalls);
+            Assert.Equal("a",Assert.Single(f.Host.Settings.Commands).Shortcut);
+            Assert.False(vm.HasUnsavedChanges);
+        });
+    }
+}

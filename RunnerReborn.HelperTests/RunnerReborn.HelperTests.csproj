@@ -42,5 +42,6 @@
     <Compile Include="../RunnerReborn.Tests/NativeWindowSnapshotTests.cs" Link="Shared/NativeWindowSnapshotTests.cs" />
     <Compile Include="../RunnerReborn.Tests/StaFixture.cs" Link="Shared/StaFixture.cs" />
     <Compile Include="../RunnerReborn.Tests/PlacementDecisionMatrixTests.cs" Link="Shared/PlacementDecisionMatrixTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/MonitorGeometryMatrixTests.cs" Link="Shared/MonitorGeometryMatrixTests.cs" />
   </ItemGroup>
 </Project>

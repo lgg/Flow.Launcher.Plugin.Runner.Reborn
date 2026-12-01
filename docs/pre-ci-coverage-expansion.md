@@ -187,3 +187,7 @@ Added 101 source-defined cases in both assemblies: exhaustive shell-association,
 ## Settings persistence and native argument composition matrix (source only)
 
 Added 120 full editor/save/reload/import/query cases for every placement, icon and three execution-flag combination, seven case-sensitive persistence versus case-insensitive alias-deduplication checks, 40 native argv quote/backslash composition cases (also against the helper), and nine settings modal-selection lifetime cases. Plugin floor is 1516; helper floor is 837. Existing production coverage filters unchanged. No builds, tests, scripts or workflow dispatch.
+
+## Real XAML bindings and physical monitor geometry (source only)
+
+Added 36 monitor-movement cases across four desktop layouts, three window states and three geometry classes, with independently specified expected rectangles, workspace translation, identity checks and native write flags. They are linked into both test assemblies. Added 12 real XAML field-binding cases and one routed Add/Save/Delete case in the plugin suite. New floors: 1565 plugin and 873 helper. No automated execution, builds or coverage measurement.
