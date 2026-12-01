@@ -1,0 +1,141 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Threading.Tasks;
+using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
+using Flow.Launcher.Plugin.Runner.Reborn.Services;
+using Xunit;
+
+namespace RunnerReborn.Tests;
+
+public class ElevatedLaunchServiceTests
+{
+    private sealed class Fixture
+    {
+        internal bool FileAvailable=true,DirectoryAvailable=true,SnapshotFails,StartFails,WarnPlacement;
+        internal string? AvailableDirectory;
+        internal List<ProcessStartInfo> Starts=new();
+        internal List<(string Message,string Title,uint Type)> Notices=new();
+        internal int SnapshotCalls,HintCalls,PlacementCalls;
+        internal bool? MoveExisting;
+        internal ElevatedLaunchService.Operations Ops()=>new()
+        {
+            FileExists=_=>FileAvailable,
+            DirectoryExists=dir=>DirectoryAvailable || dir==AvailableDirectory,
+            Start=start=>
+            {
+                if(StartFails)throw new IOException("fixture process start failed");
+                Starts.Add(start);return null;
+            },
+            Snapshot=target=>
+            {
+                SnapshotCalls++;
+                if(SnapshotFails)throw new InvalidOperationException("fixture snapshot unavailable");
+                return new WindowPlacementService.LaunchSnapshot(target,new Dictionary<IntPtr,WindowPlacementService.Window>(),IntPtr.Zero);
+            },
+            PositionHint=(start,snapshot)=>{HintCalls++;},
+            Place=(snapshot,process,executable,move,report)=>
+            {
+                PlacementCalls++;
+                MoveExisting=move;
+                Assert.Equal("display",snapshot.Target.Device);
+                if(WarnPlacement)report("fixture move refused");
+                process?.Dispose();
+                return Task.CompletedTask;
+            }
+        };
+        internal Task<int> Run(string[] args)=>ElevatedLaunchService.RunAsync(args,(m,t,k)=>Notices.Add((m,t,k)),Ops());
+    }
+    private static string[] Request(string monitor="",string executable=@"C:\fixture\app.exe",string directory=@"C:\work",bool move=false)=>
+        new HelperLaunchRequest(monitor,executable,"argument",directory,move,false).ToArguments();
+
+    [Fact] public async Task NoMonitorStartsExactlyOneChildWithoutRequestingAnotherElevation()
+    {
+        var f=new Fixture();
+        Assert.Equal(0,await f.Run(Request()));
+        var start=Assert.Single(f.Starts);
+        Assert.Equal(@"C:\fixture\app.exe",start.FileName);
+        Assert.Equal("argument",start.Arguments);
+        Assert.Equal(@"C:\work",start.WorkingDirectory);
+        Assert.Equal("",start.Verb);
+        Assert.Equal(0,f.SnapshotCalls);
+        Assert.Equal(0,f.HintCalls);
+        Assert.Equal(0,f.PlacementCalls);
+        Assert.Empty(f.Notices);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ElevatedDirectoryFallbackIsReportedWithoutPreventingValidLaunch(bool fallback)
+    {
+        var f=new Fixture{DirectoryAvailable=false,AvailableDirectory=fallback?@"C:\fixture":null};
+        Assert.Equal(0,await f.Run(Request()));
+        Assert.Equal(fallback?@"C:\fixture":"",Assert.Single(f.Starts).WorkingDirectory);
+        var notice=Assert.Single(f.Notices);
+        Assert.Equal(0x30u,notice.Type);
+        Assert.Contains(fallback?@"Using: C:\fixture":"Windows will use",notice.Message);
+    }
+
+    [Fact] public async Task SnapshotFailureStillStartsChildAndReportsNoPlacement()
+    {
+        var f=new Fixture{SnapshotFails=true};
+        Assert.Equal(0,await f.Run(Request("display")));
+        Assert.Single(f.Starts);
+        Assert.Equal(1,f.SnapshotCalls);
+        Assert.Equal(1,f.HintCalls);
+        Assert.Equal(0,f.PlacementCalls);
+        Assert.Contains("without relocation",Assert.Single(f.Notices).Message);
+    }
+
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(true,true)]
+    public async Task PlacementRunsOnlyAfterChildStartsAndPassesOptInAndWarning(bool move,bool warn)
+    {
+        var f=new Fixture{WarnPlacement=warn};
+        Assert.Equal(0,await f.Run(Request("display",move:move)));
+        Assert.Single(f.Starts);
+        Assert.Equal(1,f.SnapshotCalls);
+        Assert.Equal(1,f.HintCalls);
+        Assert.Equal(1,f.PlacementCalls);
+        Assert.Equal(move,f.MoveExisting!.Value);
+        if(warn)Assert.Contains("application may already be running",Assert.Single(f.Notices).Message);
+        else Assert.Empty(f.Notices);
+    }
+
+    [Theory]
+    [InlineData("invalid")]
+    [InlineData("missing")]
+    [InlineData("start")]
+    public async Task InvalidRequestsMissingFilesAndProcessErrorsReturnFailure(string mode)
+    {
+        var f=new Fixture{FileAvailable=mode!="missing",StartFails=mode=="start"};
+        Assert.Equal(1,await f.Run(mode=="invalid"?new[]{"invalid"}:Request()));
+        Assert.Empty(f.Starts);
+        Assert.Equal(0,f.PlacementCalls);
+        Assert.Equal(0x10u,Assert.Single(f.Notices).Type);
+    }
+
+    [Fact] public async Task BatchChildPreservesJsonValuesAndUsesHiddenConsoleWrapper()
+    {
+        var f=new Fixture();
+        var expansion=CommandArguments.FormatBatch("{0}",new[]{"two words"});
+        var request=new HelperLaunchRequest("",@"C:\fixture\script.cmd",expansion.Arguments,@"C:\work",false,true,expansion.Environment);
+        Assert.Equal(0,await f.Run(request.ToArguments()));
+        var start=Assert.Single(f.Starts);
+        Assert.False(start.UseShellExecute);
+        Assert.True(start.CreateNoWindow);
+        Assert.Equal("two words",start.Environment["RUNNER_REBORN_ARG_0"]);
+        Assert.Equal(request.Executable,start.Environment[BatchEnvironment.FileVariable]);
+    }
+
+    [Fact] public async Task UnsupportedUncBatchDirectoryWithoutLocalFallbackFailsBeforeStart()
+    {
+        var f=new Fixture{DirectoryAvailable=false};
+        Assert.Equal(1,await f.Run(Request(executable:@"\\server\share\script.cmd",directory:@"\\server\share")));
+        Assert.Empty(f.Starts);
+        Assert.Contains("UNC",Assert.Single(f.Notices).Message);
+    }
+}

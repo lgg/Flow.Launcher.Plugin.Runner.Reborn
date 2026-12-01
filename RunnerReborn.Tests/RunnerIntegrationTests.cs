@@ -345,4 +345,53 @@ public class RunnerIntegrationTests
         Assert.Equal(c.Path,start.Environment[BatchEnvironment.FileVariable]);
         Assert.Equal("a&b",start.Environment["RUNNER_REBORN_ARG_0"]);
     }
+
+    [Fact] public async Task NewerInvocationDuringSnapshotCancelsOldPlacementButNotLaunch()
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("tool.exe"));
+        f.Publish(c);
+        f.Runner.CaptureTarget=_=>Target();
+        f.Runner.CaptureSnapshot=target=>
+        {
+            using var newer=PlacementCoordinator.Register();
+            Assert.True(PlacementCoordinator.Supersede(WindowPlacementService.PlacementKey(c.Path),newer));
+            return Snapshot(target);
+        };
+        f.Runner.RelocateWindow=(_,_,_,_,_,_)=>throw new InvalidOperationException("Superseded placement must not run");
+        Assert.True(await Invoke(f));
+        Assert.Single(f.Starts);
+    }
+
+    [Fact] public async Task NewerInvocationDuringHelperDiscoverySuppressesOldMonitorRequest()
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("tool.exe"));
+        c.RunAsAdministrator=true;c.MoveExistingWindow=true;
+        f.Publish(c);
+        f.Runner.CaptureTarget=_=>Target();
+        f.Runner.HelperExists=_=>
+        {
+            using var newer=PlacementCoordinator.Register();
+            Assert.True(PlacementCoordinator.Supersede(WindowPlacementService.PlacementKey(c.Path),newer));
+            return true;
+        };
+        Assert.True(await Invoke(f));
+        var request=HelperLaunchRequest.Parse(Assert.Single(f.Starts).ArgumentList.ToArray(),_=>true);
+        Assert.Equal("",request.Monitor);
+        Assert.False(request.MoveExisting);
+    }
+
+    [Fact] public async Task CommandRemovedDuringHelperDiscoveryDoesNotStartElevatedProcess()
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("tool.exe"));
+        c.RunAsAdministrator=true;
+        f.Publish(c);
+        f.Runner.CaptureTarget=_=>Target();
+        f.Runner.HelperExists=_=>{f.Publish();return true;};
+        Assert.False(await Invoke(f));
+        Assert.Empty(f.Starts);
+        Assert.Contains(f.Host.Messages,m=>m.Title=="Command changed");
+    }
 }
