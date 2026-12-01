@@ -1,18 +1,22 @@
 name: Validate Reborn
 on:
   workflow_dispatch:
+  # Explicitly authorized hosted validation; code-only pushes do not trigger CI.
+  push:
+    branches: [reborn-v3]
+    paths: ['.github/workflows/build.yml']
 
 permissions:
   contents: read
 
 concurrency:
-  group: runner-reborn-dedicated-windows
+  group: runner-reborn-hosted-windows
   cancel-in-progress: false
 
 jobs:
   validate:
-    if: ${{ vars.REBORN_CI_AUTHORIZED == 'true' && (github.ref == 'refs/heads/reborn-v3' || github.ref == 'refs/heads/master') }}
-    runs-on: [self-hosted, Windows, X64, runner-reborn-ci]
+    if: ${{ github.ref == 'refs/heads/reborn-v3' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && vars.REBORN_CI_AUTHORIZED == 'true') }}
+    runs-on: windows-2025
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +30,7 @@ jobs:
         run: |
           $sdks = @(dotnet --list-sdks)
           if ($LASTEXITCODE -ne 0) { throw 'dotnet SDK command failed' }
-          if (!($sdks -match '^9\.') -or !($sdks -match '^10\.')) { throw 'Install .NET 9 and 10 SDKs on the dedicated runner before dispatch' }
+          if (!($sdks -match '^9\.') -or !($sdks -match '^10\.')) { throw 'The hosted image must include .NET 9 and 10 SDKs' }
           $runtimes = @(dotnet --list-runtimes)
           if ($LASTEXITCODE -ne 0) { throw 'dotnet runtime command failed' }
           if (!($runtimes -match '^Microsoft.WindowsDesktop.App 9\.')) { throw '.NET 9 Windows Desktop runtime is required' }
