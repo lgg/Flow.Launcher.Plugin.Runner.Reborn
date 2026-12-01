@@ -775,4 +775,35 @@ public class ResolverOperationsTests
         Assert.Contains("losslessly",error.Message);
         Assert.Equal(1,decodes);
     }
+
+    [Theory]
+    [InlineData(@".\tool.exe:stream")]
+    [InlineData(@"sub\tool.exe:stream")]
+    [InlineData(@"sub/tool.exe:stream")]
+    [InlineData("file:///relative.exe")]
+    [InlineData("file:///folder/tool.exe")]
+    public void RelativeStreamOrDriveLessFileUriCannotReachFilesystemSearch(string path)
+    {
+        var ops=new ResolutionOperations
+        {
+            Exists=_=>throw new InvalidOperationException("No file"),
+            IsRemote=_=>throw new InvalidOperationException("No drive"),
+            FullPathRelative=(_,_)=>throw new InvalidOperationException("No relative normalization"),
+            Directories=()=>throw new InvalidOperationException("No PATH"),
+            RegisteredApp=(_,_)=>throw new InvalidOperationException("No registry")
+        };
+        Assert.Null(Resolve(path,ops,@"C:\fixture"));
+    }
+
+    [Fact]
+    public void CapturedNullExplorerDirectoryCannotNormalizeRelativeExecutable()
+    {
+        var ops=new ResolutionOperations
+        {
+            FullPathRelative=(_,_)=>throw new InvalidOperationException("No captured base"),
+            Exists=_=>throw new InvalidOperationException("No file"),
+            Directories=()=>throw new InvalidOperationException("No PATH")
+        };
+        Assert.Null(ResolveWith(@".\tool.exe",null,false,true,ops,pathIsNormalized:true));
+    }
 }

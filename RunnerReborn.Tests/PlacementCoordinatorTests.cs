@@ -193,4 +193,31 @@ public class PlacementCoordinatorTests
         Assert.True(replacement.TryRun(()=>true,out bool moved));
         Assert.True(moved);
     }
+
+    // d737b66 branch 70: a cancellation callback may dispose all tickets
+    // and prune the newly published no-lease slot before Supersede returns.
+    [Fact]
+    public void ReentrantTicketDisposalCanPruneSupersededSlotWithoutBlockingNextInvocation()
+    {
+        string key=Guid.NewGuid().ToString();
+        using var firstTicket=PlacementCoordinator.Register();
+        using var first=PlacementCoordinator.Begin(key,firstTicket)!;
+        using var next=PlacementCoordinator.Register();
+        int calls=0;
+        using var registration=first.Token.Register(()=>
+        {
+            calls++;
+            firstTicket.Dispose();
+            next.Dispose();
+        });
+        Assert.False(PlacementCoordinator.Supersede(key,next));
+        Assert.Equal(1,calls);
+        Assert.True(first.Token.IsCancellationRequested);
+        Assert.False(first.TryRun(()=>true,out _));
+        using var latest=PlacementCoordinator.Register();
+        using var active=PlacementCoordinator.Begin(key,latest)!;
+        Assert.NotNull(active);
+        Assert.True(active.TryRun(()=>true,out bool moved));
+        Assert.True(moved);
+    }
 }

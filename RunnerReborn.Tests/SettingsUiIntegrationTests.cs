@@ -1104,4 +1104,25 @@ public class SettingsUiIntegrationTests
             Assert.Same(fresh,Assert.Single(vm.FilteredCommands.Cast<CommandViewModel>()));
         });
     }
+
+    [Fact]
+    public void UnloadedEditorRejectsDetachedSelectionAndAllowsSearchBeforeLoading()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.SelectedCommand=new CommandViewModel(Cmd("foreign"));
+            Assert.Null(vm.SelectedCommand);
+            vm.SearchText="absent";
+            Assert.Null(vm.FilteredCommands);
+            vm.LoadCommands();
+            Assert.Empty(vm.FilteredCommands!.Cast<CommandViewModel>());
+            vm.SearchText=null!;
+            Assert.Equal("",vm.SearchText);
+            Assert.Single(vm.FilteredCommands.Cast<CommandViewModel>());
+            Assert.False(vm.HasUnsavedChanges);
+            Assert.Equal(0,f.Host.SaveCalls);
+        });
+    }
 }

@@ -689,4 +689,41 @@ public class IconCacheTests
             cache,_=>{loads++;return true;}));
         Assert.Equal(1,loads);
     }
+
+    [Fact]
+    public void NullLiteralIconReferenceDoesNotProbeStorageOrDecoder()
+    {
+        var ops=new CommandIconService.IconPathOperations
+        {
+            IsRemote=_=>throw new InvalidOperationException("No drive lookup"),
+            FullPath=_=>throw new InvalidOperationException("No canonicalization"),
+            Exists=_=>throw new InvalidOperationException("No file probe")
+        };
+        Assert.Null(CommandIconService.FindCustomPathCore(null,false,true,@"C:\profile",ops));
+    }
+
+    [Theory]
+    [InlineData(@"C:\")]
+    [InlineData(@"C:\profile\")]
+    [InlineData(@"C:\profile")]
+    public void RelativeIconLookupRetainsExactlyOneDirectorySeparator(string root)
+    {
+        string expected=Path.Combine(root,"asset.png");
+        var probes=new List<string>();
+        var ops=new CommandIconService.IconPathOperations
+        {
+            IsRemote=_=>false,
+            FullPath=p=>p,
+            Exists=p=>{probes.Add(p);return true;}
+        };
+        Assert.Equal(expected,CommandIconService.FindCustomPathCore("asset.png",false,false,root,ops));
+        Assert.Equal(expected,Assert.Single(probes));
+    }
+
+    [Theory]
+    [InlineData(@"C:\settings.json",@"C:\asset.png")]
+    [InlineData(@"C:\profile\settings.json",@"C:\profile\asset.png")]
+    public void ImportedRelativeIconCanUseDriveRootOrProfileDirectoryWithoutDoublingSeparator(string settings,string expected)
+        => Assert.Equal(expected,CommandIconService.ImportedRelativeIconPathCore(settings,"asset.png",p=>p,
+            (relative,root)=>Path.Combine(root,relative)));
 }
