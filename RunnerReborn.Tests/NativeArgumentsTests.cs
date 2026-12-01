@@ -171,4 +171,72 @@ public class NativeArgumentsTests
         }
         finally {LocalFree(pointer);}
     }
+
+    // Exercise parity transitions and long runs of backslashes in the real
+    // native parser, including concatenated literals, quotes and empty terms.
+    [Theory]
+    [InlineData(0,"quote")]
+    [InlineData(0,"trailing")]
+    [InlineData(0,"embedded")]
+    [InlineData(0,"space")]
+    [InlineData(0,"adjacent")]
+    [InlineData(1,"quote")]
+    [InlineData(1,"trailing")]
+    [InlineData(1,"embedded")]
+    [InlineData(1,"space")]
+    [InlineData(1,"adjacent")]
+    [InlineData(2,"quote")]
+    [InlineData(2,"trailing")]
+    [InlineData(2,"embedded")]
+    [InlineData(2,"space")]
+    [InlineData(2,"adjacent")]
+    [InlineData(3,"quote")]
+    [InlineData(3,"trailing")]
+    [InlineData(3,"embedded")]
+    [InlineData(3,"space")]
+    [InlineData(3,"adjacent")]
+    [InlineData(4,"quote")]
+    [InlineData(4,"trailing")]
+    [InlineData(4,"embedded")]
+    [InlineData(4,"space")]
+    [InlineData(4,"adjacent")]
+    [InlineData(7,"quote")]
+    [InlineData(7,"trailing")]
+    [InlineData(7,"embedded")]
+    [InlineData(7,"space")]
+    [InlineData(7,"adjacent")]
+    [InlineData(16,"quote")]
+    [InlineData(16,"trailing")]
+    [InlineData(16,"embedded")]
+    [InlineData(16,"space")]
+    [InlineData(16,"adjacent")]
+    [InlineData(31,"quote")]
+    [InlineData(31,"trailing")]
+    [InlineData(31,"embedded")]
+    [InlineData(31,"space")]
+    [InlineData(31,"adjacent")]
+    public void BackslashParityAndQuoteBoundariesAgreeWithNativeArgv(int count,string context)
+    {
+        string run=new string('\\',count);
+        string value=context switch
+        {
+            "quote"=>run+"\"",
+            "trailing"=>"folder "+run,
+            "embedded"=>"a"+run+"\"b"+run,
+            "space"=>run+" "+run,
+            _=>"\""+run+"\""+run
+        };
+        string[] expected={value,"prefix:"+value+":suffix","",run,"end"};
+        string formatted=CommandArguments.Format("{0} prefix:{0}:suffix {1} {2} end",new[]{value,"",run});
+        var pointer=CommandLineToArgvW("fixture.exe "+formatted,out int argc);
+        Assert.NotEqual(IntPtr.Zero,pointer);
+        try
+        {
+            var actual=Enumerable.Range(1,argc-1)
+                .Select(i=>Marshal.PtrToStringUni(Marshal.ReadIntPtr(pointer,i*IntPtr.Size))).ToArray();
+            Assert.Equal(expected,actual);
+            Assert.Equal(expected,CommandArguments.ParseNative(formatted));
+        }
+        finally { LocalFree(pointer); }
+    }
 }

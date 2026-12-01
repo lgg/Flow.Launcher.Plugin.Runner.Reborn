@@ -327,4 +327,67 @@ public class SettingsPanelTests
             Assert.False(vm.HasUnsavedChanges);
         });
     }
+
+    [Theory]
+    [InlineData("path")]
+    [InlineData("directory")]
+    [InlineData("icon")]
+    public void SelectionDialogsDoNotOpenWhenNoCommandSelected(string kind)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var panel=Panel(f,out var vm);
+            vm.SelectedCommand=null;
+            panel.ChooseFile=_=>throw new InvalidOperationException("No file dialog expected");
+            panel.ChooseFolder=()=>throw new InvalidOperationException("No folder dialog expected");
+            var args=new RoutedEventArgs();
+            if(kind=="path")panel.btnBrowsePath_Click(panel,args);
+            else if(kind=="directory")panel.btnBrowseWorkDir_Click(panel,args);
+            else panel.BrowseIcon_Click(panel,args);
+            Assert.False(vm.HasUnsavedChanges);
+            Assert.Equal("https://example.com",Assert.Single(vm.Commands!).Path);
+            Assert.Equal(0,f.Host.SaveCalls);
+        });
+    }
+
+    [Theory]
+    [InlineData("path",false)]
+    [InlineData("path",true)]
+    [InlineData("directory",false)]
+    [InlineData("directory",true)]
+    [InlineData("icon",false)]
+    [InlineData("icon",true)]
+    public void DialogResultCannotWriteIntoRemovedOrReplacedCommand(string kind,bool replace)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var panel=Panel(f,out var vm);
+            var old=Assert.Single(vm.Commands!);
+            vm.SelectedCommand=old;
+            string Choose()
+            {
+                if(replace)vm.DiscardChanges();
+                else vm.Delete(old);
+                // Even if a stale WPF selection is restored, the old object
+                // is no longer in the active collection.
+                vm.SelectedCommand=old;
+                return f.Folder.FullName;
+            }
+            panel.ChooseFile=_=>Choose();
+            panel.ChooseFolder=Choose;
+            var args=new RoutedEventArgs();
+            if(kind=="path")panel.btnBrowsePath_Click(panel,args);
+            else if(kind=="directory")panel.btnBrowseWorkDir_Click(panel,args);
+            else panel.BrowseIcon_Click(panel,args);
+            Assert.Equal("https://example.com",old.Path);
+            Assert.Equal("",old.WorkingDirectory);
+            Assert.Equal("",old.CustomIconPath);
+            Assert.False(old.IsDirty);
+            if(replace) Assert.NotSame(old,Assert.Single(vm.Commands!));
+            else Assert.Empty(vm.Commands!);
+            Assert.Equal(0,f.Host.SaveCalls);
+        });
+    }
 }

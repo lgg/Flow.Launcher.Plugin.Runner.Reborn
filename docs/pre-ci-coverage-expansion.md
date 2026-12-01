@@ -183,3 +183,7 @@ Added 76 isolated PowerShell scenarios covering both report scopes, duplicate an
 ## Process identity decision matrix (source only)
 
 Added 101 source-defined cases in both assemblies: exhaustive shell-association, correlated descendant and broker evidence combinations, candidate priority independent of enumeration order, and malformed native FILETIME validation. Invalid zero, negative and out-of-range process creation timestamps now fail closed before image/package probes. Existing coverage exclusions were not changed. No execution or coverage measurement.
+
+## Settings persistence and native argument composition matrix (source only)
+
+Added 120 full editor/save/reload/import/query cases for every placement, icon and three execution-flag combination, seven case-sensitive persistence versus case-insensitive alias-deduplication checks, 40 native argv quote/backslash composition cases (also against the helper), and nine settings modal-selection lifetime cases. Plugin floor is 1516; helper floor is 837. Existing production coverage filters unchanged. No builds, tests, scripts or workflow dispatch.
