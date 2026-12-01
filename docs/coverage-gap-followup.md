@@ -244,3 +244,33 @@ Additional measured branch targets: resolver 93/136/142, icon roots 155/169/272,
 Remaining integration limitations: actual native modal/OLE operation and actual Flow host application window collection; helper Program.Main is covered by release executable smoke execution in a child process but not instrumented by the current in-process collector, and private DisplayDescription is unused by helper. No report/filter exclusions or threshold relaxation. Some invariant-protected branches (e.g. rootStarted <= started after preceding validation) remain defensive. Exact current uncovered lines and percentages require one separately authorized final measurement. This pass did not build, run tests, dispatch workflows or release.
 
 Commits: [03c448c](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/03c448c16b1266ab92f8fa0a77b38479b4796449), [0b947ea](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/0b947ea8b89c8b95de201cff4ef81ea9c248b80b), [5de17eb](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/5de17ebc6888417512e63ba3414a535cdcfac401), [f79019d](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/f79019d621a4df55dd423182f6e6f982a670cd37).
+
+## Measured branch follow-up
+
+Source-only continuation using the exact [validated d737b66 coverage gaps](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46698466019/artifacts/15514921327), not an estimated coverage report. The following original branch numbers refer to the tested commit, not shifted current source lines.
+
+| Original source target | Response in this pass |
+| --- | --- |
+| CommandArguments.cs 137, 233, 256 | Negative marker index is already excluded by NumberStyles.None. Intermediate opaque-marker, batch and aligned metadata expansion limits have direct tests, including no-substitute alignment. Prior caret/quote and invalid-marker fixtures retained. |
+| ExecutablePathResolver.cs 182 | Unexpected errors at five real resolution boundaries propagate rather than being mistaken for recoverable filesystem errors. |
+| Runner.cs 209 | Six scenarios exercise genuine second helper serialization after a concurrent invocation supersedes placement; changed or removed commands never launch and equivalent confirmed commands retain launch semantics. Both normal EXE and batch helper transports use the actual serialization implementation. |
+| CommandIconService.cs 327, 367, 370, 386 | Validate native extraction null/throw, missing file, excessive dimensions, valid frozen scaled pixels and invalid output-size boundary. Preserve HICON lifetime until the detached copy completes. Verify expected decoder exceptions recover and unexpected callback errors do not poison cache. |
+| RunnerSettings.xaml.cs 219, 224–228 | WPF initializes Effects to AllowedEffects; rejecting a drop without clearing Effects falsely reports acceptance. Rejected copy/link/foreign/invalid/same-item drops now return None. Unexpected pointer-read errors clear stale gesture before propagating; all four drag boundaries tested. |
+| RunnerSettings.xaml line 1 | Repeated real InitializeComponent invocation preserves the original controls and does not duplicate handlers. No generated helper changes or reflection-based calls just to inflate coverage. |
+| RunnerSettingsViewModel.cs 119, 135, 323, 369, 375, 419 | Real filter rejects non-command input, equivalent null/empty search avoids redundant refresh, visible/hidden/pinned/absent import selection tested, contextless editor retains unconfirmed draft. |
+| SettingsMigration.cs 110 | Single invalid-object check handles nonobjects and duplicate/undecodable property names, preserving strict save/import behavior. Existing malformed-shape fixtures exercise the consolidated check. |
+| WindowPlacementService.cs 623 | Parent traversal already establishes rootStarted <= started at every iteration; remove duplicate comparison, test exact and adjacent boundary times. Friendly display-description native wrapper belongs only to plugin settings UI; no longer compile this unused adapter into the helper (shared decoder contract unchanged). |
+| PlacementHelper Program.cs 11 | Friend test assembly directly calls the actual Main entry point under instrumentation using a validated owned batch request and bounded completion. Existing independent release EXE smoke fixtures retained. No elevation/foreign window movement. |
+
+Source counts from GitHub comparison and linked helper project:
+
+| Scope | Previous source floor | Added | Current floor |
+| --- | ---: | ---: | ---: |
+| Plugin | 3056 | 47 | 3103 |
+| Helper | 1703 | 13 | 1716 |
+| PowerShell | 297 | 0 | 297 |
+| Total | 5056 | 60 | 5116 |
+
+Limitations: none of the post-d737b66 source-only changes have been compiled or run. New native/WPF fixtures need Windows validation; the true Flow Application.Current non-null wrapper and real interactive modal/OLE/UAC boundaries remain distinct integration requirements. Some nullable collection guards are only defensive given the editor's current lifetime; do not mutate private fields or remove valid guards just for coverage. The 11 generated WPF helper lines remain in scope. No coverage exclusions or threshold relaxation. Actual remaining lines, branches and methods require a single fresh authorized run; do not claim a new measured percentage from these source counts.
+
+Commits: [500b3c4](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/500b3c48c31e0b3d99f03d9a1a41b07fbd67c13c), [3d5c38b](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/3d5c38ba39ded1d10e4b6b52e6139bbcda6c6a35), [d0f0dbd](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/d0f0dbdc7b1aca5a6c12b92fa20b8bc5454dd79a), [697ade6](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/697ade6ea72e1f657426d2fa6ee5024eb71028ed), [4ed4eb6](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/4ed4eb6b7a54ebd03889dbd180d1688aa2147ec7).
