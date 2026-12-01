@@ -394,4 +394,149 @@ public class RunnerIntegrationTests
         Assert.Empty(f.Starts);
         Assert.Contains(f.Host.Messages,m=>m.Title=="Command changed");
     }
+
+    [Fact] public async Task EquivalentReplacementDoesNotInvalidateRetainedResult()
+    {
+        using var f=new FlowHostFixture();
+        string file=f.FileTarget("tool.exe");
+        f.Publish(Cmd(file));
+        var result=ResultFor(f);
+        f.Publish(Cmd(file));
+        Assert.True(await result.AsyncAction(null!));
+        Assert.Equal(file,Assert.Single(f.Starts).FileName);
+    }
+
+    [Fact] public async Task ExplorerUnavailableFallsBackToExecutableDirectory()
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("tool.exe"));
+        c.WorkingDirectory="{EXPLORER}";
+        f.Publish(c);
+        int reads=0;
+        f.Runner.ExplorerDirectory=()=>{reads++;return Task.FromResult<string?>(null);};
+        Assert.True(await Invoke(f));
+        Assert.Equal(1,reads);
+        Assert.Equal(f.Folder.FullName,Assert.Single(f.Starts).WorkingDirectory);
+    }
+
+    [Fact] public async Task ExplicitRelativeTargetDoesNotGuessWhenExplorerIsUnavailable()
+    {
+        using var f=new FlowHostFixture();
+        f.FileTarget("tool.exe");
+        var c=Cmd(@".\tool.exe");
+        c.WorkingDirectory="{explorer}";
+        f.Publish(c);
+        Assert.False(await Invoke(f));
+        Assert.Empty(f.Starts);
+        Assert.Contains(f.Host.Messages,m=>m.Title.Contains("File Not Found"));
+    }
+
+    [Fact] public async Task UrlWithUnavailableWorkingDirectoryUsesDefaultShellDirectory()
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd("https://example.com");
+        c.WorkingDirectory=System.IO.Path.Combine(f.Folder.FullName,"missing");
+        f.Publish(c);
+        Assert.True(await Invoke(f));
+        Assert.Equal("",Assert.Single(f.Starts).WorkingDirectory);
+        Assert.Contains(f.Host.Messages,m=>m.Title=="Working Directory Unavailable" &&
+            m.Detail.Contains("Windows will use its default working directory"));
+    }
+
+    [Fact] public async Task ElevatedExecutableWithoutHelperUsesDirectFallbackAndReportsLostPlacement()
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("tool.exe"));
+        c.RunAsAdministrator=true;
+        f.Publish(c);
+        f.Runner.CaptureTarget=_=>Target();
+        f.Runner.CaptureSnapshot=_=>throw new InvalidOperationException("No ordinary snapshot");
+        f.Runner.RelocateWindow=(_,_,_,_,_,_)=>throw new InvalidOperationException("No relocation");
+        Assert.True(await Invoke(f));
+        var start=Assert.Single(f.Starts);
+        Assert.Equal(c.Path,start.FileName);
+        Assert.Equal("runas",start.Verb);
+        Assert.Contains(f.Host.Warnings,w=>w.Contains("helper missing"));
+        Assert.Contains(f.Host.Messages,m=>m.Title=="Plugin Runner Reborn" && m.Detail.Contains("Elevated helper missing"));
+    }
+
+    [Fact] public async Task CommandRemovedDuringSnapshotDoesNotLaunchAndReleasesPlacementLease()
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("tool.exe"));
+        f.Publish(c);
+        f.Runner.CaptureTarget=_=>Target();
+        f.Runner.CaptureSnapshot=target=>{f.Publish();return Snapshot(target);};
+        Assert.False(await Invoke(f));
+        Assert.Empty(f.Starts);
+        Assert.Contains(f.Host.Messages,m=>m.Title=="Command changed");
+        // A subsequent invocation remains usable.
+        f.Publish(c);
+        f.Runner.CaptureSnapshot=Snapshot;
+        f.Runner.RelocateWindow=(_,_,_,_,_,lease)=>{lease!.Dispose();return Task.CompletedTask;};
+        Assert.True(await Invoke(f));
+        Assert.Single(f.Starts);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    [InlineData(1223)]
+    public async Task FailedLaunchWithPlacementDoesNotBlockSubsequentInvocation(int error)
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("tool.exe"));
+        f.Publish(c);
+        f.Runner.CaptureTarget=_=>Target();
+        f.Runner.CaptureSnapshot=Snapshot;
+        int moves=0;
+        f.Runner.RelocateWindow=(_,_,_,_,_,lease)=>{moves++;lease!.Dispose();return Task.CompletedTask;};
+        f.Runner.StartProcess=_=>throw new Win32Exception(error,"fixture");
+        Assert.False(await Invoke(f));
+        Assert.Equal(0,moves);
+        f.Runner.StartProcess=start=>{f.Starts.Add(start);return null;};
+        Assert.True(await Invoke(f));
+        Assert.Equal(1,moves);
+        Assert.Single(f.Starts);
+    }
+
+    [Theory]
+    [InlineData("taskmgr.exe",true)]
+    [InlineData("TASKMGR.EXE",true)]
+    [InlineData("tool.exe",false)]
+    public async Task PlacementDiagnosticOnlyProvidesTaskManagerSpecificAdviceForMatchingExecutable(string name,bool expected)
+    {
+        using var f=new FlowHostFixture();
+        f.Publish(Cmd(f.FileTarget(name)));
+        f.Runner.CaptureTarget=_=>Target();
+        f.Runner.CaptureSnapshot=Snapshot;
+        f.Runner.RelocateWindow=(_,_,_,_,report,lease)=>
+        {
+            try {report("fixture relocation failure");return Task.CompletedTask;}
+            finally {lease!.Dispose();}
+        };
+        Assert.True(await Invoke(f));
+        Assert.Equal(expected,f.Host.Messages.Any(m=>m.Title=="Task Manager placement"));
+        Assert.Contains("fixture relocation failure",f.Host.Warnings);
+    }
+
+    [Fact] public async Task OlderExplorerRequestStillLaunchesWithoutOverridingNewerPlacement()
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("tool.exe"));
+        c.WorkingDirectory="{explorer}";
+        f.Publish(c);
+        f.Runner.CaptureTarget=_=>Target();
+        f.Runner.ExplorerDirectory=()=>
+        {
+            using var newer=PlacementCoordinator.Register();
+            Assert.True(PlacementCoordinator.Supersede(WindowPlacementService.PlacementKey(c.Path),newer));
+            return Task.FromResult<string?>(f.Folder.FullName);
+        };
+        f.Runner.CaptureSnapshot=_=>throw new InvalidOperationException("Old request must not capture");
+        f.Runner.RelocateWindow=(_,_,_,_,_,_)=>throw new InvalidOperationException("Old request must not relocate");
+        Assert.True(await Invoke(f));
+        Assert.Single(f.Starts);
+        Assert.Empty(f.Host.Warnings);
+    }
 }

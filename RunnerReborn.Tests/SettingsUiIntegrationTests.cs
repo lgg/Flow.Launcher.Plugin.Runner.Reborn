@@ -207,4 +207,134 @@ public class SettingsUiIntegrationTests
             vm.DiscardChanges(); // avoid any unsaved modal warning
         });
     }
+
+    [Fact] public void UnloadedViewModelDoesNotSaveOrMoveCommands()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var vm=new RunnerSettingsViewModel(f.Context);
+            Assert.Null(vm.Commands);
+            Assert.Null(vm.FilteredCommands);
+            vm.SaveChanges();vm.MoveCommand(0,1);
+            Assert.Equal(0,f.Host.SaveCalls);
+            Assert.False(vm.HasUnsavedChanges);
+            vm.DisplayProvider=()=>Array.Empty<Flow.Launcher.Plugin.Runner.Reborn.Services.DisplayChoice>();
+            vm.RefreshDisplays();
+            Assert.Single(vm.Displays);
+        });
+    }
+
+    [Theory]
+    [InlineData("first","a")]
+    [InlineData("B","b")]
+    [InlineData("EXAMPLE.ORG","c")]
+    [InlineData("absent",null)]
+    public void FilterMatchesDescriptionShortcutAndPathCaseInsensitively(string search,string? expected)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            var a=Cmd("a");a.Description="First";
+            var b=Cmd("b");b.Description="Second";
+            var c=Cmd("c");c.Path="https://example.org";
+            using var f=new FlowHostFixture(a,b,c);
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            vm.SearchText=search;
+            var filtered=vm.FilteredCommands!.Cast<CommandViewModel>().ToArray();
+            if(expected==null)Assert.Empty(filtered);
+            else Assert.Equal(expected,Assert.Single(filtered).Shortcut);
+            Assert.False(vm.HasUnsavedChanges);
+            vm.SearchText=null!;
+            Assert.Equal(3,vm.FilteredCommands.Cast<CommandViewModel>().Count());
+            Assert.Equal("",vm.SearchText);
+        });
+    }
+
+    [Fact] public void UnselectedEditRefreshesFilterWhileSelectedEditIsPinnedUntilNextSearch()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            var a=Cmd("a");a.Description="first match";
+            var b=Cmd("b");b.Description="second match";
+            using var f=new FlowHostFixture(a,b);
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            vm.SearchText="match";
+            var selected=vm.Commands![0];var other=vm.Commands[1];
+            vm.SelectedCommand=selected;
+            other.Description="unrelated";
+            Assert.Same(selected,Assert.Single(vm.FilteredCommands!.Cast<CommandViewModel>()));
+            selected.Description="changed";
+            Assert.Same(selected,Assert.Single(vm.FilteredCommands.Cast<CommandViewModel>()));
+            vm.SearchText="MATCH";
+            Assert.Empty(vm.FilteredCommands.Cast<CommandViewModel>());
+            vm.SearchText="changed";
+            Assert.Same(selected,Assert.Single(vm.FilteredCommands.Cast<CommandViewModel>()));
+            Assert.True(vm.HasUnsavedChanges);
+        });
+    }
+
+    [Fact] public void DeletingPinnedCommandCannotLeaveGhostInFilteredView()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            var a=Cmd("a");a.Description="match";
+            using var f=new FlowHostFixture(a,Cmd("b"));
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            vm.SearchText="match";
+            var selected=vm.Commands![0];
+            vm.SelectedCommand=selected;
+            selected.Description="renamed";
+            Assert.Same(selected,Assert.Single(vm.FilteredCommands!.Cast<CommandViewModel>()));
+            vm.Delete(selected);
+            Assert.Empty(vm.FilteredCommands.Cast<CommandViewModel>());
+            Assert.Null(vm.SelectedCommand);
+            vm.SearchText="";
+            Assert.Equal("b",Assert.Single(vm.FilteredCommands.Cast<CommandViewModel>()).Shortcut);
+        });
+    }
+
+    [Fact] public void ReplacingCollectionByResetDetachesRemovedCommandsAndTracksNewOnes()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd("a"),Cmd("b"));
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            var old=vm.Commands![0];
+            vm.Commands.Clear();
+            Assert.True(vm.HasUnsavedChanges);
+            vm.Commands.Add(new CommandViewModel(Cmd("a")));
+            vm.Commands.Add(new CommandViewModel(Cmd("b")));
+            Assert.False(vm.HasUnsavedChanges);
+            old.Description="detached";
+            Assert.False(vm.HasUnsavedChanges);
+            vm.Commands[0].Description="changed";
+            Assert.True(vm.HasUnsavedChanges);
+        });
+    }
+
+    [Fact] public void DisplayChoicesDoNotNotifyForIdenticalRefreshButTrackSavedIdsAfterDeletion()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            var command=Cmd();command.MonitorDevice="offline";
+            using var f=new FlowHostFixture(command);
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.DisplayProvider=()=>new[]{new Flow.Launcher.Plugin.Runner.Reborn.Services.DisplayChoice("connected","Connected")};
+            vm.LoadCommands();
+            int changes=0;
+            vm.PropertyChanged+=(_,e)=>{if(e.PropertyName==nameof(vm.Displays))changes++;};
+            var prior=vm.Displays;
+            vm.RefreshDisplays();
+            Assert.Same(prior,vm.Displays);
+            Assert.Equal(0,changes);
+            Assert.Contains(vm.Displays,d=>d.Id=="offline");
+            vm.Delete(Assert.Single(vm.Commands!));
+            Assert.DoesNotContain(vm.Displays,d=>d.Id=="offline");
+            Assert.Equal(1,changes);
+        });
+    }
 }
