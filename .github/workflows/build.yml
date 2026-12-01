@@ -63,22 +63,35 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet build RunnerReborn.PlacementHelper/RunnerReborn.PlacementHelper.csproj -c Release -r win-x64 --self-contained true --no-restore
       - name: Record build and test-copy provenance
+        id: provenance
         shell: pwsh
         run: ./scripts/build-provenance.ps1
       - name: Test and coverage
+        id: plugin_tests
         run: dotnet test RunnerReborn.Tests/RunnerReborn.Tests.csproj --no-build -c Release --collect "XPlat Code Coverage" --settings RunnerReborn.Tests/coverage.runsettings --logger trx --results-directory TestResults
       - name: Test actual helper assembly and release entry point
+        id: helper_tests
+        # Both suites must report on the same authorized run, even if the
+        # plugin suite fails. Build/provenance failures still block tests.
+        if: ${{ !cancelled() && steps.provenance.outcome == 'success' }}
         env:
           REBORN_HELPER_EXE: ${{ github.workspace }}/RunnerReborn.PlacementHelper/bin/Release/net10.0-windows/win-x64/RunnerReborn.PlacementHelper.exe
         run: dotnet test RunnerReborn.HelperTests/RunnerReborn.HelperTests.csproj --no-build -c Release --collect "XPlat Code Coverage" --settings RunnerReborn.HelperTests/coverage.runsettings --logger trx --results-directory HelperTestResults
       - name: Verify that the tested outputs were not replaced
+        id: verify_provenance
+        if: ${{ !cancelled() && steps.provenance.outcome == 'success' }}
         shell: pwsh
         run: ./scripts/build-provenance.ps1 -Verify
-      - name: Summarize distinct coverage report and test count
+      - name: Summarize plugin coverage and test count
+        id: plugin_summary
+        if: ${{ !cancelled() && steps.verify_provenance.outcome == 'success' && steps.plugin_tests.outcome == 'success' }}
         shell: pwsh
-        run: |
-          ./scripts/summarize-coverage.ps1
-          ./scripts/summarize-coverage.ps1 -Scope Helper -ResultsDirectory HelperTestResults
+        run: ./scripts/summarize-coverage.ps1
+      - name: Summarize helper coverage and test count
+        id: helper_summary
+        if: ${{ !cancelled() && steps.verify_provenance.outcome == 'success' && steps.helper_tests.outcome == 'success' }}
+        shell: pwsh
+        run: ./scripts/summarize-coverage.ps1 -Scope Helper -ResultsDirectory HelperTestResults
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -88,6 +101,7 @@ jobs:
             HelperTestResults/
           if-no-files-found: warn
       - name: Package only after successful tests
+        if: ${{ success() && steps.plugin_summary.outcome == 'success' && steps.helper_summary.outcome == 'success' }}
         shell: pwsh
         run: ./scripts/package.ps1
       - uses: actions/upload-artifact@v4

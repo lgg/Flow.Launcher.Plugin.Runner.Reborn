@@ -291,3 +291,7 @@ Added 13 plugin-only Explorer cases and 16 shared identity polling cases. Invali
 ## Monitor topology and window-state changes during native placement (source only)
 
 Added 23 shared cases for alternating, disconnected, reconnected and mismatching monitor handles during confirmation, and changed target/source or minimized/maximized state while preparing geometry. Confirmation now requires consecutive matches on the same resolved native monitor; stale geometry is rejected before native writes. The existing final window identity check remains immediately before writes. Floors: 2310 plugin and 1334 helper. No execution.
+
+## First authorized run: independent diagnostic evidence (source only)
+
+Adjusted the manual validation workflow to run the helper suite even when the plugin suite fails, provided build provenance succeeded and the run was not cancelled. Verify provenance after the suites and summarize each successful scope independently. Raw TRX/coverage artifacts remain uploaded on failures; a failed suite cannot produce a validated summary. Package step requires success of both summaries and overall workflow success. No continue-on-error, auto-run, retry, or change to authorization/runner gates. No workflow execution or measured coverage.
