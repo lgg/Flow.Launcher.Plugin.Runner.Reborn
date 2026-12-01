@@ -157,7 +157,7 @@ internal static class CommandArguments
     {
         end=decoded.IndexOf(endMarker,numberStart);
         if (end<0 || !int.TryParse(decoded.AsSpan(numberStart,end-numberStart),NumberStyles.None,CultureInfo.InvariantCulture,out int index) ||
-            index<0 || index>=count)
+            index>=count)
             throw new FormatException("Invalid argument marker.");
         return index;
     }

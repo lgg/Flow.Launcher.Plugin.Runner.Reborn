@@ -360,11 +360,23 @@ internal static class CommandIconService
         return best;
     }
 
-    private static BitmapSource? LoadImage(string path,int maximumSize=StoredIconSize)
+    private static BitmapSource? LoadImage(string path,int maximumSize=StoredIconSize) =>
+        LoadImageCore(path,maximumSize,ReadAssociatedImage);
+
+    private static BitmapSource? ReadAssociatedImage(string path)
+    {
+        using var icon=System.Drawing.Icon.ExtractAssociatedIcon(path);
+        return icon==null?null:Imaging.CreateBitmapSourceFromHIcon(icon.Handle,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());
+    }
+
+    // Shell icon extraction is a native boundary; it can return no image
+    // or an image that is too large to safely materialize.
+    internal static BitmapSource? LoadImageCore(string path,int maximumSize,
+        Func<string,BitmapSource?> associatedImage)
     {
         try
         {
-            if (!File.Exists(path)) return null;
+            if (maximumSize<=0 || maximumSize>4096 || !File.Exists(path)) return null;
             BitmapSource Detach(BitmapSource frame)
             {
                 if (!ValidSize(frame.PixelWidth,frame.PixelHeight)) throw new InvalidDataException("Icon dimensions exceed the limit.");
@@ -382,9 +394,8 @@ internal static class CommandIconService
 
             if (Path.GetExtension(path).Equals(".exe",StringComparison.OrdinalIgnoreCase))
             {
-                using var icon=System.Drawing.Icon.ExtractAssociatedIcon(path);
-                if (icon==null) return null;
-                return Detach(Imaging.CreateBitmapSourceFromHIcon(icon.Handle,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions()));
+                var image=associatedImage(path);
+                return image==null?null:Detach(image);
             }
 
             using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);

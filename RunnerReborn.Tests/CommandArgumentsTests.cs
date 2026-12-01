@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using Xunit;
 using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
@@ -316,4 +317,32 @@ public class CommandArgumentsTests
     [Fact]
     public void MissingMarkerTerminatorCannotIndexSubstitutionTable()
         => Assert.Throws<FormatException>(()=>CommandArguments.ReadMarkerIndex("prefix0",6,'\uE001',1,out _));
+
+    // d737b66 branch 233: expansion must be bounded before allocating an
+    // unbounded intermediate string, even when every supplied value is empty.
+    [Fact]
+    public void OpaqueMarkerExpansionHasItsOwnIndependentSizeLimit()
+    {
+        var terms=Enumerable.Repeat("",50000);
+        var ex=Assert.Throws<FormatException>(()=>CommandArguments.Format("\uE000 {*}",terms));
+        Assert.Contains("Expanded argument template is too long",ex.Message);
+    }
+
+    [Fact]
+    public void BatchExpansionCannotGrowBeyondBoundedIntermediateTemplate()
+    {
+        string template=new string('x',CommandArguments.MaximumCommandLineLength-3)+"{0}";
+        var ex=Assert.Throws<FormatException>(()=>CommandArguments.FormatBatch(template,new[]{"value"}));
+        Assert.Contains("Expanded argument template is too long",ex.Message);
+    }
+
+    [Theory]
+    [InlineData(7,1)]
+    [InlineData(8,0)]
+    public void MetadataAlignmentExpansionSharesIntermediateSizeLimit(int repeats,int expected)
+    {
+        string template=string.Concat(Enumerable.Repeat("{0,4096}",repeats));
+        Assert.Equal(expected,CommandArguments.Count(template));
+        Assert.False(CommandArguments.HasWildcard(template));
+    }
 }

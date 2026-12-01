@@ -619,4 +619,67 @@ public class IconServiceTests
             if(expectedCalls==2)Assert.Equal(fallback,calls[1]);
         });
     }
+
+    // d737b66 branches 367, 370, 386: exercise the actual image loader,
+    // substituting only the Windows associated-icon extraction boundary.
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("no-icon")]
+    [InlineData("oversized")]
+    [InlineData("valid")]
+    [InlineData("native-error")]
+    public void ShellIconExtractionRejectsMissingOrUnsafeImagesWithoutMaterializingPixels(string mode)
+    {
+        Sta(()=>
+        {
+            var folder=Directory.CreateTempSubdirectory("reborn icon adapter ");
+            try
+            {
+                string file=Path.Combine(folder.FullName,"owned.exe");
+                if(mode!="missing")File.WriteAllText(file,"fixture");
+                int calls=0;
+                var loaded=CommandIconService.LoadImageCore(file,32,path=>
+                {
+                    Assert.Equal(file,path);
+                    calls++;
+                    if(mode=="no-icon")return null;
+                    if(mode=="native-error")throw new IOException("native icon unavailable");
+                    // A very wide one-row image is inexpensive to create but
+                    // exceeds the dimensional guard before pixel copying.
+                    int width=mode=="oversized"?4097:64;
+                    return BitmapSource.Create(width,1,96,96,PixelFormats.Bgra32,null,new byte[width*4],width*4);
+                });
+                Assert.Equal(mode=="missing"?0:1,calls);
+                if(mode=="valid")
+                {
+                    Assert.NotNull(loaded);
+                    Assert.Equal(32,loaded!.PixelWidth);
+                    Assert.True(loaded.IsFrozen);
+                }
+                else Assert.Null(loaded);
+            }
+            finally {folder.Delete(true);}
+        });
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(4097)]
+    public void InvalidOutputSizeIsRejectedBeforeAssociatedIconExtraction(int size)
+    {
+        Sta(()=>
+        {
+            var folder=Directory.CreateTempSubdirectory("reborn icon size ");
+            try
+            {
+                string path=Path.Combine(folder.FullName,"owned.exe");
+                File.WriteAllText(path,"fixture");
+                int calls=0;
+                Assert.Null(CommandIconService.LoadImageCore(path,size,_=>{calls++;return null;}));
+                Assert.Equal(0,calls);
+            }
+            finally {folder.Delete(true);}
+        });
+    }
 }

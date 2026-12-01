@@ -806,4 +806,27 @@ public class ResolverOperationsTests
         };
         Assert.Null(ResolveWith(@".\tool.exe",null,false,true,ops,pathIsNormalized:true));
     }
+
+    // d737b66 branch 182: expected I/O errors are recoverable; unexpected
+    // programming failures must not silently become "executable not found".
+    [Theory]
+    [InlineData("exact-probe")]
+    [InlineData("directory-provider")]
+    [InlineData("directory-probe")]
+    [InlineData("pathext")]
+    [InlineData("registry")]
+    public void UnexpectedResolutionFailuresAreNotClassifiedAsRecoverable(string stage)
+    {
+        var error=new InvalidOperationException("unexpected resolver failure");
+        var ops=new ResolutionOperations
+        {
+            IsRemote=path=>stage=="directory-probe"?throw error:false,
+            Exists=p=>stage=="exact-probe"?throw error:false,
+            Directories=()=>stage=="directory-provider"?throw error:new[]{@"C:\fixture"},
+            PathExtensions=()=>stage=="pathext"?throw error:".EXE",
+            RegisteredApp=(_,_)=>stage=="registry"?throw error:null
+        };
+        string path=stage=="exact-probe"?@"C:\fixture\app.exe":stage=="pathext"?"app":"app.exe";
+        Assert.Same(error,Assert.Throws<InvalidOperationException>(()=>Resolve(path,ops)));
+    }
 }

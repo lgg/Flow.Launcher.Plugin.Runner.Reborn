@@ -726,4 +726,36 @@ public class IconCacheTests
     public void ImportedRelativeIconCanUseDriveRootOrProfileDirectoryWithoutDoublingSeparator(string settings,string expected)
         => Assert.Equal(expected,CommandIconService.ImportedRelativeIconPathCore(settings,"asset.png",p=>p,
             (relative,root)=>Path.Combine(root,relative)));
+
+    // d737b66 branch 327: an unexpected callback/programming error is not
+    // an ordinary icon import error and must not be cached as a negative.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void UnexpectedIconBoundaryErrorIsNotMisclassifiedOrCached(int stage)
+    {
+        const string path=@"C:\fixture\icon.png";
+        var cache=new CommandIconService.IconValidationCache(()=>0);
+        var error=new InvalidOperationException("unexpected callback failure");
+        Assert.Same(error,Assert.Throws<InvalidOperationException>(()=>
+            CommandIconService.ResolveCustomCore(path,_=>stage==0?throw error:path,
+                _=>stage==1?throw error:(12L,34L),cache,_=>stage==2?throw error:true)));
+        int loads=0;
+        Assert.Equal(path,CommandIconService.ResolveCustomCore(path,_=>path,_=>(12L,34L),
+            cache,_=>{loads++;return true;}));
+        Assert.Equal(1,loads);
+    }
+
+    [Fact]
+    public void InvalidDataAndFormatErrorsFromIconDecoderRemainRecoverable()
+    {
+        const string path=@"C:\fixture\icon.png";
+        foreach(var error in new Exception[]{new InvalidDataException("bad data"),new FormatException("bad format")})
+        {
+            var cache=new CommandIconService.IconValidationCache(()=>0);
+            Assert.Null(CommandIconService.ResolveCustomCore(path,_=>path,_=>(12L,34L),cache,_=>throw error));
+            Assert.Equal(path,CommandIconService.ResolveCustomCore(path,_=>path,_=>(12L,34L),cache,_=>true));
+        }
+    }
 }
