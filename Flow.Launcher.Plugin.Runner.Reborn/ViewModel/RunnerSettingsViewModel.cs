@@ -24,6 +24,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     private bool _hasUnsavedChanges;
     private bool _saving;
     private bool _reloadAfterSave;
+    private IReadOnlyList<Command>? _confirmedBeforeSave;
     private string _searchText = string.Empty;
     private CommandViewModel? _selectedCommand;
     private IReadOnlyList<DisplayChoice> _nativeDisplays = Array.Empty<DisplayChoice>();
@@ -95,6 +96,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
                 _commands.CollectionChanged += Commands_CollectionChanged;
                 ReconcileSubscriptions();
             }
+            ClearDetachedSelection();
             OnPropertyChanged();
             OnPropertyChanged(nameof(FilteredCommands));
         }
@@ -129,11 +131,19 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         get => _selectedCommand;
         set
         {
+            // A delayed WPF notification must never restore a detached draft.
+            if (value!=null && Commands?.Contains(value)!=true) return;
             if (_selectedCommand == value) return;
             _selectedCommand = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(CommandIsSelected));
         }
+    }
+
+    private void ClearDetachedSelection()
+    {
+        if (SelectedCommand!=null && Commands?.Contains(SelectedCommand)!=true)
+            SelectedCommand=null;
     }
 
     public bool HasUnsavedChanges
@@ -189,6 +199,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     private void Commands_CollectionChanged(object? sender,NotifyCollectionChangedEventArgs e)
     {
         ReconcileSubscriptions();
+        ClearDetachedSelection();
         RefreshDirtyState();
         if (_editedFilteredCommand!=null && Commands?.Contains(_editedFilteredCommand)!=true) _editedFilteredCommand=null;
         if (e.Action!=NotifyCollectionChangedAction.Move) RebuildDisplayChoices();
@@ -216,7 +227,9 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     private void RefreshDirtyState()
     {
         if (Commands == null) { HasUnsavedChanges = false; return; }
-        var saved = Runner.Settings.Commands;
+        // Flow's storage API reads the temporary pending collection during
+        // a write. Dirty state must still compare against confirmed values.
+        var saved = _confirmedBeforeSave ?? Runner.Settings.Commands;
         HasUnsavedChanges = Commands.Count != saved.Count ||
             !Commands.Select(c => c.GetCommand()).Zip(saved, SettingsMigration.SameCommand).All(equal => equal);
     }
@@ -249,6 +262,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         try { SaveChangesCore(); }
         finally
         {
+            _confirmedBeforeSave=null;
             _saving=false;
             if (_reloadAfterSave)
             {
@@ -291,6 +305,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         try
         {
             SettingsMigration.ValidateSavePayload(new Settings{Commands=replacement});
+            _confirmedBeforeSave=prior.Select(c=>c.Snapshot()).ToArray();
             Runner.Settings.Commands=replacement;
             _context!.API.SaveSettingJsonStorage<Settings>();
             var directory = _context.CurrentPluginMetadata.PluginSettingsDirectoryPath;
@@ -301,6 +316,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         catch (Exception ex)
         {
             Runner.Settings.Commands = prior;
+            _confirmedBeforeSave=null;
             RefreshDirtyState();
             ShowMessage("Could not save settings", ex.Message);
             return;
@@ -308,6 +324,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
         // Queries see only the last confirmed settings, even if a save fails while a query is running.
         Runner.PublishCommands(replacement);
+        _confirmedBeforeSave=null;
         // A reentrant host callback may have edited/reordered/replaced the
         // draft collection. Only the exact saved values become the baseline.
         if (Commands != null)
@@ -338,8 +355,9 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
     public void Delete(CommandViewModel cmdToDelete)
     {
-        Commands!.Remove(cmdToDelete);
-        SelectedCommand = null;
+        Commands?.Remove(cmdToDelete);
+        // The collection-change handler clears a detached selection; removing
+        // an unrelated item must not close the active command editor.
     }
 
     public void MoveCommand(int oldIndex, int newIndex)

@@ -279,3 +279,7 @@ Added 47 shared deterministic scenarios for all native drive classifications wit
 ## Monitor identity and fallback adapter contracts (source only)
 
 Added 41 plugin cases, including 10 shared helper cases. Primary fallback is queried at most once, absent/invalid handles and device names cannot become targets, malformed interface IDs fall back to the observed native device name, repeated enumeration handles are deduplicated and display size formatting uses wide arithmetic. Incomplete monitor lists remain rejected to preserve the last successful settings choices. Existing capture and enumeration fixtures were reviewed against the new guards. Floors: 2237 plugin, 1295 helper. No execution.
+
+## Detached editor selection and confirmed dirty baseline (source only)
+
+Added 21 plugin integration cases for delayed selections after deletion/replacement/reload, deletion of unrelated or absent drafts, and dirty-state observations during confirmed or failed host writes. Reject detached selections, clear them when their collection changes, and compare the editor against the last confirmed settings while the host temporarily holds a pending payload. Strengthened the existing modal-dialog stale selection fixtures. Floors 2258 plugin and 1295 helper. No execution.

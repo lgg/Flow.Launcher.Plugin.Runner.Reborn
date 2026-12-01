@@ -733,4 +733,118 @@ public class SettingsUiIntegrationTests
             },Assert.Single(f.Host.Messages).Title);
         });
     }
+
+    [Theory]
+    [InlineData("remove",false)]
+    [InlineData("remove",true)]
+    [InlineData("delete",false)]
+    [InlineData("delete",true)]
+    [InlineData("replace",false)]
+    [InlineData("replace",true)]
+    [InlineData("clear",false)]
+    [InlineData("clear",true)]
+    [InlineData("reload",false)]
+    [InlineData("reload",true)]
+    [InlineData("discard",false)]
+    [InlineData("discard",true)]
+    public void RemovedOrReplacedDraftCannotBeRestoredByDelayedSelection(string mode,bool selectSurvivor)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd("a"),Cmd("b"));
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            var old=vm.Commands![0];
+            vm.SelectedCommand=old;
+            var changes=new List<string?>();
+            vm.PropertyChanged+=(_,e)=>changes.Add(e.PropertyName);
+            switch(mode)
+            {
+                case "remove":vm.Commands.Remove(old);break;
+                case "delete":vm.Delete(old);break;
+                case "replace":vm.Commands[0]=new CommandViewModel(Cmd("a"));break;
+                case "clear":vm.Commands.Clear();break;
+                case "reload":vm.LoadCommands();break;
+                case "discard":vm.DiscardChanges();break;
+            }
+            Assert.Null(vm.SelectedCommand);
+            Assert.False(vm.CommandIsSelected);
+            Assert.Contains(nameof(vm.SelectedCommand),changes);
+            Assert.Contains(nameof(vm.CommandIsSelected),changes);
+            var survivor=selectSurvivor?vm.Commands.FirstOrDefault():null;
+            vm.SelectedCommand=survivor;
+            changes.Clear();
+            vm.SelectedCommand=old;
+            vm.SelectedCommand=new CommandViewModel(Cmd("foreign"));
+            Assert.Same(survivor,vm.SelectedCommand);
+            Assert.Equal(survivor!=null,vm.CommandIsSelected);
+            Assert.Empty(changes);
+            bool dirty=vm.HasUnsavedChanges;
+            old.Description="Detached edit";
+            Assert.Equal(dirty,vm.HasUnsavedChanges);
+            Assert.Empty(changes);
+        });
+    }
+
+    [Theory]
+    [InlineData("unrelated")]
+    [InlineData("foreign")]
+    [InlineData("already-removed")]
+    public void DeletingOtherOrAbsentDraftDoesNotCloseCurrentEditor(string mode)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd("a"),Cmd("b"));
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            var active=vm.Commands![0];var other=vm.Commands[1];
+            vm.SelectedCommand=active;
+            if(mode=="already-removed")vm.Commands.Remove(other);
+            vm.Delete(mode=="foreign"?new CommandViewModel(Cmd("foreign")):other);
+            Assert.Same(active,vm.SelectedCommand);
+            Assert.True(vm.CommandIsSelected);
+            Assert.Equal(mode!="foreign",vm.HasUnsavedChanges);
+        });
+    }
+
+    [Theory]
+    [InlineData("revert",false)]
+    [InlineData("revert",true)]
+    [InlineData("pending",false)]
+    [InlineData("pending",true)]
+    [InlineData("edit",false)]
+    [InlineData("edit",true)]
+    public void DirtyStateDuringHostWriteUsesConfirmedNotPendingBaseline(string mode,bool fail)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd("a"),Cmd("b"));
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            var draft=vm.Commands![0];
+            draft.Description="Pending";
+            bool? observedDirty=null;
+            bool? observedCommandDirty=null;
+            string? observedTitle=null;
+            f.Host.BeforeSave=()=>
+            {
+                // Force collection-level recomputation while the host sees the pending payload.
+                vm.MoveCommand(0,1);vm.MoveCommand(1,0);
+                if(mode=="revert")draft.Description="";
+                else if(mode=="edit")draft.Description="Later";
+                observedDirty=vm.HasUnsavedChanges;
+                observedCommandDirty=draft.IsDirty;
+                observedTitle=Assert.Single(f.Runner.Query(FlowHostFixture.QueryFor("a"))).Title;
+            };
+            if(fail)f.Host.TransformSavedPayload=_=>"{}";
+            vm.SaveChanges();
+            Assert.Equal(mode!="revert",observedDirty);
+            Assert.Equal(mode!="revert",observedCommandDirty);
+            Assert.Equal("a",observedTitle);
+            Assert.Equal(fail?"":"Pending",f.Host.Settings.Commands[0].Description);
+            bool dirty=fail?mode!="revert":mode!="pending";
+            Assert.Equal(dirty,vm.HasUnsavedChanges);
+            Assert.Equal(dirty,draft.IsDirty);
+        });
+    }
 }

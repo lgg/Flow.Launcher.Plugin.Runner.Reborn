@@ -370,9 +370,9 @@ public class SettingsPanelTests
             {
                 if(replace)vm.DiscardChanges();
                 else vm.Delete(old);
-                // Even if a stale WPF selection is restored, the old object
-                // is no longer in the active collection.
+                // A stale WPF notification cannot restore a removed draft.
                 vm.SelectedCommand=old;
+                Assert.Null(vm.SelectedCommand);
                 return f.Folder.FullName;
             }
             panel.ChooseFile=_=>Choose();
