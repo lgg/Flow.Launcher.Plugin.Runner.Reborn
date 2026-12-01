@@ -243,3 +243,7 @@ Added 18 shared diagnostic-failure cases plus 10 helper-only entry adapter cases
 ## Native process identity and parent snapshot contracts (source only)
 
 Added 26 shared cases for invalid PID/handle, corrupt or duplicate process snapshot entries, idle and upper-bound PID, malformed executable names after either native image read, and invalid package family values. Reject invalid native identities and ambiguous parent snapshots before use. Notification tests assert captured message flags outside the intentionally exception-isolating callback. Floors: 1971 plugin, 1214 helper. No execution.
+
+## Icon cache invalidation during in-flight work (source only)
+
+Added 11 plugin cases for positive/negative cache loads, clear/invalidate while resolving, and deterministic concurrent invalidation without blocking native image decoding or executable resolution. Cache mutations are serialized while IO stays outside the lock; a generation check prevents republishing observations from before invalidation and enforces the existing entry bounds. Plugin floor 1982, helper floor unchanged. No execution.

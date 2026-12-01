@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Windows;
@@ -21,20 +21,41 @@ internal static class CommandIconService
 
     internal sealed class IconValidationCache
     {
-        private readonly ConcurrentDictionary<string,(long Length,long WriteTicks,bool Valid)> _entries =
+        private readonly object _gate=new();
+        private readonly Dictionary<string,(long Length,long WriteTicks,bool Valid)> _entries =
             new(StringComparer.OrdinalIgnoreCase);
+        private long _generation;
 
-        internal void Clear()=>_entries.Clear();
-        internal void Invalidate(string path)=>_entries.TryRemove(path,out _);
+        internal void Clear()
+        {
+            lock (_gate) { _generation++; _entries.Clear(); }
+        }
+        internal void Invalidate(string path)
+        {
+            lock (_gate) { _generation++; _entries.Remove(path); }
+        }
 
         internal bool IsValid(string path,long length,long writeTicks,Func<string,bool> load)
         {
-            if (_entries.TryGetValue(path,out var cached) &&
-                cached.Length==length && cached.WriteTicks==writeTicks)
-                return cached.Valid;
-            bool valid=load(path);
-            if (_entries.Count>=128) _entries.Clear();
-            _entries[path]=(length,writeTicks,valid);
+            long generation;
+            lock (_gate)
+            {
+                if (_entries.TryGetValue(path,out var cached) &&
+                    cached.Length==length && cached.WriteTicks==writeTicks)
+                    return cached.Valid;
+                generation=_generation;
+            }
+            bool valid=load(path); // Never hold the cache lock while decoding.
+            lock (_gate)
+            {
+                // Invalidation may have repaired or replaced this file while
+                // the decoder ran. Do not republish the obsolete observation.
+                if (generation==_generation)
+                {
+                    if (_entries.Count>=128) _entries.Clear();
+                    _entries[path]=(length,writeTicks,valid);
+                }
+            }
             return valid;
         }
     }
@@ -62,18 +83,34 @@ internal static class CommandIconService
 
     internal sealed class AutomaticIconCache
     {
-        private readonly ConcurrentDictionary<(string Path,string Directory),(long Expires,string Icon)> _entries=new();
+        private readonly object _gate=new();
+        private readonly Dictionary<(string Path,string Directory),(long Expires,string Icon)> _entries=new();
+        private long _generation;
 
-        internal void Clear()=>_entries.Clear();
+        internal void Clear()
+        {
+            lock (_gate) { _generation++; _entries.Clear(); }
+        }
 
         internal string Resolve(Command command,long now,Func<string?,string?,string?> resolve)
         {
             var key=(command.Path ?? "",command.WorkingDirectory ?? "");
-            if (_entries.TryGetValue(key,out var cached) && now<cached.Expires) return cached.Icon;
+            long generation;
+            lock (_gate)
+            {
+                if (_entries.TryGetValue(key,out var cached) && now<cached.Expires) return cached.Icon;
+                generation=_generation;
+            }
             var path=resolve(command.Path,command.WorkingDirectory);
             string icon=path==null ? DefaultIcon : ExecutablePathResolver.IsUrl(path) ? "Images/globe.png" : path;
-            if (_entries.Count>=256) _entries.Clear();
-            _entries[key]=(now+15000,icon);
+            lock (_gate)
+            {
+                if (generation==_generation)
+                {
+                    if (_entries.Count>=256) _entries.Clear();
+                    _entries[key]=(now+15000,icon);
+                }
+            }
             return icon;
         }
     }

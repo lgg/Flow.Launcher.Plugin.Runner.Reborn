@@ -193,4 +193,82 @@ public class IconCacheTests
         Assert.True(cache.IsValid(path,10,20,_=>true));
         Assert.True(cache.IsValid(path,10,20,_=>throw new InvalidOperationException("Already verified")));
     }
+
+    [Theory]
+    [InlineData("clear",false)]
+    [InlineData("clear",true)]
+    [InlineData("invalidate",false)]
+    [InlineData("invalidate",true)]
+    [InlineData("invalidate-other",false)]
+    [InlineData("invalidate-other",true)]
+    public void InFlightImageValidationCannotRepopulateCacheAfterInvalidation(string mode,bool originalValid)
+    {
+        var cache=new CommandIconService.IconValidationCache();
+        const string path=@"C:\fixture\icon.png",other=@"C:\fixture\other.png";
+        Assert.True(cache.IsValid(other,1,1,_=>true));
+        bool result=cache.IsValid(path,128,100,_=>
+        {
+            if(mode=="clear")cache.Clear();
+            else cache.Invalidate(mode=="invalidate"?path:other);
+            return originalValid;
+        });
+        Assert.Equal(originalValid,result);
+        int reads=0;
+        Assert.Equal(!originalValid,cache.IsValid(path,128,100,_=>{reads++;return !originalValid;}));
+        Assert.Equal(!originalValid,cache.IsValid(path,128,100,_=>throw new InvalidOperationException("Cache hit")));
+        Assert.Equal(1,reads);
+        Assert.Equal(mode=="invalidate",cache.IsValid(other,1,1,_=>false));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(@"C:\fixture\old.exe")]
+    [InlineData("https://example.com")]
+    public void InFlightAutomaticResolutionCannotRepopulateClearedCache(string? original)
+    {
+        var cache=new CommandIconService.AutomaticIconCache();
+        var command=new Command{Path="fixture"};
+        var first=cache.Resolve(command,0,(_,_)=>{cache.Clear();return original;});
+        Assert.Equal(original==null?CommandIconService.DefaultIcon:
+            original.StartsWith("https:")?"Images/globe.png":original,first);
+        Assert.Equal(@"C:\fixture\new.exe",cache.Resolve(command,1,(_,_)=>@"C:\fixture\new.exe"));
+        Assert.Equal(@"C:\fixture\new.exe",cache.Resolve(command,2,(_,_)=>throw new InvalidOperationException("Cache hit")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async System.Threading.Tasks.Task InvalidationDoesNotWaitForAnInFlightDecode(bool automatic)
+    {
+        using var entered=new System.Threading.ManualResetEventSlim();
+        using var release=new System.Threading.ManualResetEventSlim();
+        var images=new CommandIconService.IconValidationCache();
+        var targets=new CommandIconService.AutomaticIconCache();
+        var command=new Command{Path="fixture"};
+        const string path=@"C:\fixture\icon.png";
+        void Block()
+        {
+            entered.Set();
+            if(!release.Wait(TimeSpan.FromSeconds(10)))throw new TimeoutException("fixture");
+        }
+        var pending=System.Threading.Tasks.Task.Run(()=>
+        {
+            if(automatic)targets.Resolve(command,0,(_,_)=>{Block();return null;});
+            else images.IsValid(path,128,100,_=>{Block();return false;});
+        });
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+            await System.Threading.Tasks.Task.Run(()=>
+            {
+                if(automatic)targets.Clear();
+                else images.Invalidate(path);
+            }).WaitAsync(TimeSpan.FromSeconds(5));
+            if(automatic)Assert.Equal(@"C:\fixture\fresh.exe",targets.Resolve(command,1,(_,_)=>@"C:\fixture\fresh.exe"));
+            else Assert.True(images.IsValid(path,128,100,_=>true));
+        }
+        finally {release.Set();await pending;}
+        if(automatic)Assert.Equal(@"C:\fixture\fresh.exe",targets.Resolve(command,2,(_,_)=>throw new InvalidOperationException("Fresh result retained")));
+        else Assert.True(images.IsValid(path,128,100,_=>throw new InvalidOperationException("Fresh result retained")));
+    }
 }
