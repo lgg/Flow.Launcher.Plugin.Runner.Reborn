@@ -366,3 +366,7 @@ Added 55 shared regression cases, independently compiled into both test assembli
 ## Measured branch follow-up (2026-12-01, source-only)
 
 Continued directly from the actual successful d737b66 Cobertura report. Added 47 plugin and 13 helper executions, including one real in-process helper entry-point smoke fixture. Expected discovery floors: 3103 plugin, 1716 helper and 297 PowerShell scenarios = 5116. The prior 5056-case source floor was not executed. See [measured branch follow-up](coverage-gap-followup.md#measured-branch-follow-up). No build/test/CI execution, package, release, or coverage-filter change.
+
+## Exact measured-gap verification pass (2026-12-01, source-only)
+
+Reopened the successful d737b66 diagnostic and compared all 36 own-source uncovered plugin lines with the already-added targeted fixtures. Added 39 plugin and 16 shared helper executions (55 additional planned executions), concentrating on canonical picker rejection, native handle/monitor fallback, real dispatcher shutdown and collection-view reentrancy. Expected floors: 3142 plugin, 1732 helper, 297 PowerShell = 5171. No test discovery, build, CI or new measured coverage; the last observed result remains 4940/4940. See [exact-gap verification](coverage-gap-followup.md#exact-gap-verification-pass).

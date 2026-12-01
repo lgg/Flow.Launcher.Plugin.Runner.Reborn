@@ -274,3 +274,26 @@ Source counts from GitHub comparison and linked helper project:
 Limitations: none of the post-d737b66 source-only changes have been compiled or run. New native/WPF fixtures need Windows validation; the true Flow Application.Current non-null wrapper and real interactive modal/OLE/UAC boundaries remain distinct integration requirements. Some nullable collection guards are only defensive given the editor's current lifetime; do not mutate private fields or remove valid guards just for coverage. The 11 generated WPF helper lines remain in scope. No coverage exclusions or threshold relaxation. Actual remaining lines, branches and methods require a single fresh authorized run; do not claim a new measured percentage from these source counts.
 
 Commits: [500b3c4](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/500b3c48c31e0b3d99f03d9a1a41b07fbd67c13c), [3d5c38b](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/3d5c38ba39ded1d10e4b6b52e6139bbcda6c6a35), [d0f0dbd](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/d0f0dbdc7b1aca5a6c12b92fa20b8bc5454dd79a), [697ade6](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/697ade6ea72e1f657426d2fa6ee5024eb71028ed), [4ed4eb6](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/4ed4eb6b7a54ebd03889dbd180d1688aa2147ec7).
+
+## Exact-gap verification pass
+
+Reopened the same [successful d737b66 artifact](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46698466019/artifacts/15514921327), including both exact coverage-gaps.json files. This is a source review of the already-targeted 36 own-source lines, not a new collector result. The eight-file mapping above remains the baseline. The additional fixtures exercise the remaining weak points in that mapping rather than adding unrelated matrices:
+
+| Original target | Strengthened regression or fix |
+| --- | --- |
+| ExecutablePathResolver.cs 344, 349 and branches 338, 343, 348 | Reject empty/NUL canonical results, incomplete UNC shares, invalid server characters and non-letter drive roots before URI decoding. Test eleven malformed/valid canonical identity and literal escaping cases with the actual serialization core. |
+| ExplorerPathsService.cs 64 | Native HWND enumeration fixture retained; explicitly reject zero and -1 before visibility, cloak and Z-order ranking callbacks. Two deterministic cases. |
+| WindowPlacementService.cs 99–105, 820 | Real dispatcher shutdown skips the window collection. Native logical cursor fallback checks that failed physical sentinel coordinates cannot escape into the monitor query; actual MonitorFromPoint at origin is exercised independently of cursor position. Invalid native monitor/Flow HWND never reaches metadata lookup, cannot be published, and uses primary fallback exactly once; DPI restoration is checked. |
+| MonitorSelection.cs 26 (old redundant dispatch guard) | Monitor selection now normalizes both zero and -1. Eleven cases prove invalid handles cannot bypass the primary fallback or escape as selected monitors. |
+| RunnerSettings.xaml.cs 93 (related to targeted WPF handler lines) | Three cases drive real collection-view removal notifications before the VM has cleared detached selection. The modal picker cannot write to the detached command; no prompt, persistence, or mutation on stale result. |
+
+The previous targeted tests remain in place for the other old line gaps (resolver exception boundaries, settings decoder and parent lookup, filter pin reset, folder/drag/drop handlers, content ancestry and argument marker parsing). The actual host Application.Current non-null adapter, native modal dialog and interactive OLE/UAC remain integration boundaries; the test process deliberately does not instantiate a global WPF Application or request elevation. Generated WPF helper remains unchanged and included in coverage. No coverage filter or threshold changes. The new source is not compiled or executed; no inference of 100% coverage is made.
+
+| Scope | Previous source floor | Added | Current floor |
+| --- | ---: | ---: | ---: |
+| Plugin | 3103 | 39 | 3142 |
+| Helper | 1716 | 16 | 1732 |
+| PowerShell | 297 | 0 | 297 |
+| Total | 5116 | 55 | 5171 |
+
+Commits: [6c73f08](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/6c73f08f548a861e351d88f222ef17d765d6cd5e), [36fec0d](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/36fec0d2aaf581adde3c864c443beb00a7ef8e83). Counts verified from GitHub source differences and conditional helper compilation. Actual new coverage requires one separately authorized measurement.

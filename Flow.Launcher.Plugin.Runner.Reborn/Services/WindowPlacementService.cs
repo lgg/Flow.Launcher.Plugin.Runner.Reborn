@@ -84,7 +84,8 @@ internal static class WindowPlacementService
         {
             var handle=MonitorSelection.Choose(command.WindowPlacement,flow,command.MonitorDevice,
                 fromWindow,cursor,find,primary);
-            if (handle==IntPtr.Zero || handle==InvalidHandle || !read(handle,out var info) || !IsMonitorIdentifier(info.Device)) return null;
+            // Choose normalizes both native failure sentinels to zero.
+            if (handle==IntPtr.Zero || !read(handle,out var info) || !IsMonitorIdentifier(info.Device)) return null;
             var id=identify(info.Device);
             return new Target(IsMonitorIdentifier(id)?id:info.Device,flow);
         }
