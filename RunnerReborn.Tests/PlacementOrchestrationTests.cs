@@ -495,14 +495,17 @@ public class PlacementOrchestrationTests
     [InlineData("poll-success")]
     [InlineData("poll-fault")]
     [InlineData("poll-cancel")]
+    [InlineData("poll-foreign-cancel")]
     [InlineData("confirm-success")]
     [InlineData("confirm-false")]
     [InlineData("confirm-fault")]
     [InlineData("confirm-cancel")]
+    [InlineData("confirm-foreign-cancel")]
     public async Task SuspendedPlacementRetainsLeaseAndProcessUntilAwaitCompletes(string mode)
     {
         bool poll=mode.StartsWith("poll-",StringComparison.Ordinal);
-        bool canceled=mode.EndsWith("-cancel",StringComparison.Ordinal);
+        bool canceled=mode is "poll-cancel" or "confirm-cancel";
+        bool foreignCancellation=mode.EndsWith("-foreign-cancel",StringComparison.Ordinal);
         bool fault=mode.EndsWith("-fault",StringComparison.Ordinal);
         var process=new TrackingProcess();
         string key=Guid.NewGuid().ToString();
@@ -564,15 +567,27 @@ public class PlacementOrchestrationTests
                 Assert.True(token.IsCancellationRequested);
                 gate.SetCanceled(token);
             }
+            else if(foreignCancellation)
+            {
+                // A canceled observation/confirmation is not necessarily our
+                // request being superseded. Exercise the false catch filter.
+                Assert.False(token.IsCancellationRequested);
+                gate.SetCanceled(new CancellationToken(true));
+            }
             else if(fault)gate.SetException(new IOException("fixture asynchronous failure"));
             else gate.SetResult(mode!="confirm-false");
             await placement.WaitAsync(TimeSpan.FromSeconds(10));
-            bool pollAborted=poll&&(canceled||fault);
+            bool pollAborted=poll&&(canceled||fault||foreignCancellation);
             Assert.Equal(pollAborted?0:2,reads);
             Assert.Equal(pollAborted?0:1,moves);
             Assert.Equal(pollAborted?0:1,confirmations);
             Assert.Equal(pollAborted?1:2,delays);
             if(fault)Assert.Contains("fixture asynchronous failure",Assert.Single(reports));
+            else if(foreignCancellation)
+            {
+                Assert.False(token.IsCancellationRequested);
+                Assert.StartsWith("Window placement failed:",Assert.Single(reports));
+            }
             else if(mode=="confirm-false")Assert.Contains("did not remain",Assert.Single(reports));
             else Assert.Empty(reports);
             Assert.Equal(1,process.DisposeCalls);
