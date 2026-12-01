@@ -65,8 +65,9 @@ internal static class ExplorerPathsService
     // The injected boundary represents COM activation and Z-order enumeration,
     // not an alternative implementation of the Explorer filtering algorithm.
     internal static List<string> DiscoverPaths(Func<object?> createShell,
-        Func<IReadOnlyDictionary<IntPtr,string>,List<string>> orderPaths)
+        Func<IReadOnlyDictionary<IntPtr,string>,List<string>> orderPaths,Action<object?>? release=null)
     {
+        release ??= Release;
         object? shell = null, collection = null;
         var paths = new Dictionary<IntPtr, string>();
         try
@@ -89,19 +90,22 @@ internal static class ExplorerPathsService
                         continue;
                     if (Uri.TryCreate((string)window.LocationURL, UriKind.Absolute, out var uri) &&
                         uri.IsFile && Path.IsPathFullyQualified(uri.LocalPath))
-                        paths.TryAdd(new IntPtr(Convert.ToInt64(window.HWND)),uri.LocalPath);
+                    {
+                        var handle=new IntPtr(Convert.ToInt64(window.HWND));
+                        if (handle!=IntPtr.Zero) paths.TryAdd(handle,uri.LocalPath);
+                    }
                 }
                 catch (COMException) { }
                 catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
                 catch (InvalidCastException) { }
                 catch (FormatException) { }
                 catch (OverflowException) { }
-                finally { Release(item); }
+                finally { release(item); }
             }
         }
         catch (COMException) { }
         catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
-        finally { Release(collection); Release(shell); }
+        finally { release(collection); release(shell); }
         return paths.Count==0 ? new() : orderPaths(paths);
     }
 
@@ -131,8 +135,19 @@ internal static class ExplorerPathsService
     // network window could stall the entire COM discovery before ranking.
     // The chosen working directory is checked by the launch worker.
     private static bool IsEligibleExplorerWindow(IntPtr hwnd) =>
-        hwnd!=IntPtr.Zero && IsWindowVisible(hwnd) &&
-        (DwmGetWindowAttribute(hwnd,14,out int cloaked,sizeof(int))!=0 || cloaked==0);
+        IsEligibleExplorerWindowCore(hwnd,IsWindowVisible,h=>
+        {
+            int status=DwmGetWindowAttribute(h,14,out int cloaked,sizeof(int));
+            return (status,cloaked);
+        });
+
+    internal static bool IsEligibleExplorerWindowCore(IntPtr hwnd,Func<IntPtr,bool> visible,
+        Func<IntPtr,(int Status,int Cloaked)> cloak)
+    {
+        if (hwnd==IntPtr.Zero || !visible(hwnd)) return false;
+        var (status,cloaked)=cloak(hwnd);
+        return status!=0 || cloaked==0;
+    }
 
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd,int attribute,out int value,int size);
 

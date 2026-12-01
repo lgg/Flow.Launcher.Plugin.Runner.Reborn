@@ -120,12 +120,17 @@ public class ExplorerDiscoveryTests
     public async Task DiscoveryReturnsFirstPathOrNullForEmptyCollection(bool empty)
     {
         var coordinator=new ExplorerPathsService.DiscoveryCoordinator();
+        ApartmentState? observed=null;
+        int calls=0;
         var result=await coordinator.GetAsync(()=>
         {
-            Assert.Equal(ApartmentState.STA,Thread.CurrentThread.GetApartmentState());
+            calls++;
+            observed=Thread.CurrentThread.GetApartmentState();
             return empty?new List<string>():new List<string>{@"C:\first",@"C:\second"};
         },TimeSpan.FromSeconds(5));
         Assert.Equal(empty?null:@"C:\first",result);
+        Assert.Equal(1,calls);
+        Assert.Equal(ApartmentState.STA,observed);
     }
 
     [Fact] public async Task DiscoveryFailureAndThreadStartFailureReturnNull()
@@ -162,5 +167,86 @@ public class ExplorerDiscoveryTests
             Assert.Equal(@"C:\fresh",await coordinator.GetAsync(()=>new(){@"C:\fresh"},TimeSpan.FromSeconds(5)));
         }
         finally {release.Set();}
+    }
+
+    [Theory]
+    [InlineData("zero",false,0,0)]
+    [InlineData("hidden",false,1,0)]
+    [InlineData("cloaked",false,1,1)]
+    [InlineData("dwm-failed",true,1,1)]
+    [InlineData("visible",true,1,1)]
+    public void ExplorerWindowEligibilityShortCircuitsNativeQueries(string mode,bool expected,int visibilityCalls,int cloakCalls)
+    {
+        int visible=0,cloak=0;
+        var hwnd=mode=="zero"?IntPtr.Zero:new IntPtr(42);
+        Assert.Equal(expected,ExplorerPathsService.IsEligibleExplorerWindowCore(hwnd,
+            h=>{Assert.Equal(hwnd,h);visible++;return mode!="hidden";},
+            h=>{Assert.Equal(hwnd,h);cloak++;return (mode=="dwm-failed"?-1:0,mode=="cloaked"||mode=="dwm-failed"?1:0);}));
+        Assert.Equal(visibilityCalls,visible);
+        Assert.Equal(cloakCalls,cloak);
+    }
+
+    [Fact] public void InvalidZeroHandlesNeverEnterNativeRanking()
+    {
+        var entries=new Windows(new Entry{HWND=0},new Entry{HWND=null},new Entry{HWND=42});
+        var result=ExplorerPathsService.DiscoverPaths(()=>new Shell(entries),paths=>
+        {
+            Assert.Equal(new IntPtr(42),Assert.Single(paths).Key);
+            return Values(paths);
+        });
+        Assert.Equal(new[]{@"C:\fixture"},result);
+    }
+
+    [Fact] public void EveryAcquiredComObjectIsReleasedBeforeNativeRanking()
+    {
+        var good=new Entry{HWND=42};
+        var nonExplorer=new Entry{FullName=@"C:\fixture\other.exe"};
+        var malformed=new object();
+        var windows=new Windows(good,nonExplorer,malformed,null,new COMException("fixture"));
+        var shell=new Shell(windows);
+        var released=new List<object?>();
+        var result=ExplorerPathsService.DiscoverPaths(()=>shell,paths=>
+        {
+            Assert.Equal(new object?[]{good,nonExplorer,malformed,null,null,windows,shell},released);
+            return Values(paths);
+        },released.Add);
+        Assert.Equal(new[]{@"C:\fixture"},result);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EarlyComFailureStillReleasesOuterObjects(bool collectionMissing)
+    {
+        var shell=collectionMissing?(object)new Shell(null):new object();
+        var released=new List<object?>();
+        Assert.Empty(ExplorerPathsService.DiscoverPaths(()=>shell,
+            _=>throw new InvalidOperationException("No valid paths"),released.Add));
+        Assert.Equal(new object?[]{null,shell},released);
+    }
+
+    [Fact] public void AllIneligibleOrUnobservedPathsProduceNoResultEvenWithCompleteEnumeration()
+    {
+        var paths=new Dictionary<IntPtr,string>{[new(1)]=@"C:\fixture",[new(2)]=@"C:\other"};
+        int calls=0;
+        Assert.Empty(ExplorerPathsService.OrderPaths(paths,callback=>
+        {
+            Assert.True(callback(new IntPtr(1)));
+            Assert.True(callback(new IntPtr(99)));
+            return true;
+        },h=>{calls++;Assert.Equal(new IntPtr(1),h);return false;},
+            _=>throw new InvalidOperationException("Ineligible window must not be ranked")));
+        Assert.Equal(1,calls);
+    }
+
+    [Fact] public void NativeRankingDeduplicatesVisibleAndMinimizedVersionsOfSamePath()
+    {
+        var paths=new Dictionary<IntPtr,string>{[new(1)]=@"C:\folder",[new(2)]=@"C:\other",[new(3)]=@"c:\FOLDER"};
+        var result=ExplorerPathsService.OrderPaths(paths,callback=>
+        {
+            foreach(int h in new[]{1,2,3})Assert.True(callback(new IntPtr(h)));
+            return true;
+        },_=>true,h=>h==new IntPtr(1));
+        Assert.Equal(new[]{@"C:\other",@"c:\FOLDER"},result);
     }
 }
