@@ -86,3 +86,27 @@ Reopened the original Cobertura XML and TRX archive from run [46680516898](https
 Counts are source-defined attributes and linked contracts, not actual test discovery or passing results. The 11 new Flow-window tests are plugin-only under the existing conditional compilation. The previous historical baseline is unchanged; 17 failed test executions still require revalidation. No coverage exclusions or reduced assertions. Defensive impossible conditions (e.g. invalid generated marker indices or validated enum defaults), compiler-generated WPF glue, separate release process instrumentation, native cursor fallback and actual interactive multi-monitor/UAC/modal/drag behavior are not claimed covered by source inspection. No work was executed on any CI runner.
 
 Commits: [be8607c](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/be8607c00ed347d2ed39c53ef4d60f1d2ed0cbee), [09b770c](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/09b770c9df22fc52920bcc3974e3816125de4186), [41b263f](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/41b263fd9a334e8a895a32b1ef6d7005346b7522).
+
+## Third targeted source-only pass
+
+Reexamined the archived Cobertura XML from the historical diagnostic run 46680516898, including its partially hit branch conditions, and inspected the current sources. The following additions address remaining deterministically testable behavior and boundary failures rather than repeating identical cases:
+
+| Area | Source changes and regression scope |
+| --- | --- |
+| Icon decoding and fallback | Validate all frame dimensions before decoding; bound frame count, retain first frame on equal area, reject malformed frame metadata, avoid redundant default-icon decoding, reject relative resolved-import references. |
+| Display refresh | Snapshot provider-owned collections, reject null/malformed observations without discarding last valid choices, deduplicate native identities while preserving exact saved case variants, ignore invalid saved NUL IDs. |
+| Settings persistence | Explicit data errors for a null collection or null command; verify lossless serialization of optional legacy null text fields. |
+| Executable resolution | Invalid file URIs cannot fall through to PATH or App Paths; reject non-bare registry lookup names before probing. |
+| Existing-window policy | One shared policy independently called by Runner and the elevated helper; explicit opt-in and Terminal new-window/ambiguous options remain enforced. |
+| Native boundary contracts | Default helper target probe uses owned temporary files and refuses absent targets or directories; Flow monitor lookup falls back only after missing native monitor. |
+
+| Scope | Prior source floor | Additional cases | Current source floor |
+| --- | ---: | ---: | ---: |
+| Plugin | 2655 | 87 | 2742 |
+| Helper | 1501 | 32 | 1533 |
+| PowerShell | 297 | 0 | 297 |
+| Total | 4453 | 119 | 4572 |
+
+The counts were checked against the GitHub compare diff and helper project linked-file list. The 32 shared rows are counted separately for each test assembly. Source changes are not a new successful validation. Coverage of generated WPF helper glue, separate release-process instrumentation, defensive unreachable paths and physical Windows desktop behaviors remains distinct; do not claim a new percentage or that the 17 old failures pass before authorized execution. No workflow configuration changes.
+
+Commits: [da00603](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/da00603233b74cc7a076380ba646f294f0795e7e), [ecda01f](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/ecda01fe8fbbc6815bbef6bd2fd001b34c5cb52a).

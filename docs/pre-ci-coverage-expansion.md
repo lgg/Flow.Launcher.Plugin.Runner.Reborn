@@ -334,3 +334,7 @@ The current source-defined floors after the corrective pass are 2557 plugin case
 ## Second targeted post-diagnostic pass (2026-12-01; source only)
 
 Reopened the raw Cobertura and all 17 failing TRX results from the hosted diagnostic. Added 98 plugin cases, including 44 linked helper cases (142 additional planned executions). Source floors: 2655 plugin, 1501 helper and 297 PowerShell scenarios, totaling 4453. Explicit two-way WPF field bindings and stronger control/source/persistence assertions; canonical executable and profile validation; bounded host dispatcher lookup; drag-and-drop failure containment; elevated helper executable validation. See [coverage gap follow-up](coverage-gap-followup.md#second-targeted-source-only-pass). No builds/tests/CI were executed; measured coverage remains the historical `36d25b6` baseline.
+
+## Third post-diagnostic source-only pass (2026-12-01)
+
+Reexamined the historical raw Cobertura XML at `36d25b6` and the current development sources. Added 87 plugin cases (1 Fact + 86 InlineData), including 32 linked helper cases (119 additional planned executions). Expected floors: 2742 plugin, 1533 helper and 297 PowerShell scenarios, totaling 4572. Actual discovery, pass/fail and coverage are not yet measured. Details: [coverage gap follow-up](coverage-gap-followup.md#third-targeted-source-only-pass). No build, test, workflow dispatch, coverage exclusions or release.
