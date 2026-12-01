@@ -356,11 +356,12 @@ public class SettingsUiIntegrationTests
             var entry=Assert.Single(vm.Commands!);
             entry.Description="replacement";
             int observations=0;
+            string[]? observedDraft=null,observedResults=null;
             f.Host.BeforeSave=()=>
             {
                 observations++;
-                Assert.Equal("replacement",Assert.Single(f.Host.Settings.Commands).Description);
-                Assert.Equal("t",Assert.Single(f.Runner.Query(FlowHostFixture.QueryFor("t"))).Title);
+                observedDraft=f.Host.Settings.Commands.Select(c=>c.Description).ToArray();
+                observedResults=f.Runner.Query(FlowHostFixture.QueryFor("t")).Select(result=>result.Title).ToArray();
             };
             f.Host.SkipSave=outcome=="missing";
             f.Host.TransformSavedPayload=payload=>outcome switch
@@ -372,6 +373,8 @@ public class SettingsUiIntegrationTests
             };
             vm.SaveChanges();
             Assert.Equal(1,observations);
+            Assert.Equal(new[]{"replacement"},observedDraft);
+            Assert.Equal(new[]{"t"},observedResults);
             Assert.Equal(1,f.Host.SaveCalls);
             bool succeeded=outcome=="success";
             Assert.Equal(succeeded?"replacement":"t",Assert.Single(f.Runner.Query(FlowHostFixture.QueryFor("t"))).Title);
