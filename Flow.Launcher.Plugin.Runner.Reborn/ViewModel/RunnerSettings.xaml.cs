@@ -27,7 +27,12 @@ public partial class RunnerSettings
 
     // Keep modal dialogs and the OS drag operation outside deterministic UI fixtures.
     internal Func<OpenFileDialog,string?> ChooseFile {get;set;} = dialog=>SelectFileCore(dialog,d=>d.ShowDialog());
-    internal Func<string?> ChooseFolder {get;set;} = SelectFolder;
+    internal Func<string?> ChooseFolder {get;set;}
+    internal Func<FolderBrowserDialog,DialogResult> ShowFolderDialog {get;set;} = dialog=>dialog.ShowDialog();
+    internal Func<MouseEventArgs,Point> ReadDragPosition {get;set;} = e=>e.GetPosition(null);
+    internal Func<MouseEventArgs,bool> IsDragPressed {get;set;} = e=>e.LeftButton==MouseButtonState.Pressed;
+    internal Action<DependencyObject,CommandViewModel> StartNativeDrag {get;set;} =
+        (source,command)=>DragDrop.DoDragDrop(source,command,DragDropEffects.Move);
     internal Func<bool> ConfirmUnsavedSave {get;set;} = ()=>MessageBox.Show(
         "You have unsaved changes. Do you want to save them?", "Unsaved Changes",
         MessageBoxButtons.YesNo, MessageBoxIcon.Warning)==DialogResult.Yes;
@@ -36,7 +41,7 @@ public partial class RunnerSettings
     internal static string? SelectFileCore(OpenFileDialog dialog,Func<OpenFileDialog,bool?> show) =>
         show(dialog)==true ? dialog.FileName : null;
 
-    private static string? SelectFolder() => SelectFolderCore(dialog=>dialog.ShowDialog());
+    private string? SelectFolder() => SelectFolderCore(ShowFolderDialog);
 
     internal static string? SelectFolderCore(Func<FolderBrowserDialog,DialogResult> show)
     {
@@ -46,6 +51,7 @@ public partial class RunnerSettings
 
     public RunnerSettings(RunnerSettingsViewModel viewModel)
     {
+        ChooseFolder=SelectFolder;
         InitializeComponent();
 
         this._viewModel = viewModel;
@@ -158,7 +164,7 @@ public partial class RunnerSettings
     #region Drag and Drop
 
     private void LbxCommands_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) =>
-        BeginDrag(e.OriginalSource as DependencyObject,()=>e.GetPosition(null));
+        BeginDrag(e.OriginalSource as DependencyObject,()=>ReadDragPosition(e));
 
     internal void BeginDrag(DependencyObject? source,Func<Point> position)
     {
@@ -177,8 +183,8 @@ public partial class RunnerSettings
     }
 
     private void LbxCommands_MouseMove(object sender, MouseEventArgs e) =>
-        MoveDrag(e.LeftButton==MouseButtonState.Pressed,()=>e.GetPosition(null),
-            command=>DragDrop.DoDragDrop(LbxCommands,command,DragDropEffects.Move));
+        MoveDrag(IsDragPressed(e),()=>ReadDragPosition(e),
+            command=>StartNativeDrag(LbxCommands,command));
 
     internal void MoveDrag(bool pressed,Func<Point> position,Action<CommandViewModel> drag)
     {
@@ -221,6 +227,8 @@ public partial class RunnerSettings
 
     private void LbxCommands_Drop(object sender, DragEventArgs e)
     {
+        // A copy-only or link-only source has not consented to a move.
+        if ((e.AllowedEffects & DragDropEffects.Move)==0) return;
         if (!TryDrop(e.Data,e.OriginalSource as DependencyObject,
             target=>LbxCommands.ItemContainerGenerator.ItemFromContainer(target) as CommandViewModel)) return;
         e.Handled=true;

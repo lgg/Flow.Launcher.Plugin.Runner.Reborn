@@ -790,4 +790,144 @@ public class SettingsPanelTests
             Assert.False(vm.HasUnsavedChanges);
         });
     }
+
+    // d737b66: exercise the default folder-selection adapter (line 39)
+    // through the actual editor handler, substituting only the modal OS boundary.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BrowseWorkingDirectoryUsesDefaultFolderAdapterWithoutOpeningModalDialog(bool accepted)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var panel=Panel(f,out var vm);
+            var model=Assert.Single(vm.Commands!);
+            vm.SelectedCommand=model;
+            int calls=0;
+            panel.ShowFolderDialog=dialog=>
+            {
+                calls++;
+                Assert.Equal("Select working directory",dialog.Description);
+                dialog.SelectedPath=f.Folder.FullName;
+                return accepted?System.Windows.Forms.DialogResult.OK:System.Windows.Forms.DialogResult.Cancel;
+            };
+            panel.btnBrowseWorkDir_Click(panel,new RoutedEventArgs());
+            Assert.Equal(1,calls);
+            Assert.Equal(accepted?f.Folder.FullName:"",model.WorkingDirectory);
+            Assert.Equal(accepted,vm.HasUnsavedChanges);
+            Assert.Equal(0,f.Host.SaveCalls);
+        });
+    }
+
+    // d737b66: actual WPF preview/move handlers, not merely BeginDrag/MoveDrag.
+    [Theory]
+    [InlineData("move")]
+    [InlineData("release")]
+    [InlineData("below-threshold")]
+    public void RoutedMouseEventsInvokeDragHandlersWithOwnedListContainer(string mode)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd("a"),Cmd("b"));
+            var panel=Panel(f,out var vm);
+            using var visual=new SettingsVisualHost(panel);
+            var list=Assert.IsType<ListBox>(panel.FindName("LbxCommands"));
+            var first=vm.Commands![0];
+            list.ScrollIntoView(first);
+            visual.Synchronize();
+            var container=Assert.IsType<ListBoxItem>(list.ItemContainerGenerator.ContainerFromItem(first));
+            int reads=0;
+            var point=new Point(0,0);
+            panel.ReadDragPosition=_=>{reads++;return point;};
+            panel.IsDragPressed=_=>mode!="release";
+            var dragged=new List<CommandViewModel>();
+            panel.StartNativeDrag=(source,command)=>
+            {
+                Assert.Same(list,source);
+                dragged.Add(command);
+            };
+            var down=new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0,
+                System.Windows.Input.MouseButton.Left)
+            {RoutedEvent=UIElement.PreviewMouseLeftButtonDownEvent,Source=container};
+            list.RaiseEvent(down);
+            Assert.Equal(1,reads);
+            point=mode=="below-threshold"?new Point(0,0):new Point(SystemParameters.MinimumHorizontalDragDistance+1,0);
+            void Move()=>list.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0)
+                {RoutedEvent=System.Windows.Input.Mouse.MouseMoveEvent,Source=container});
+            Move();
+            Assert.Equal(mode=="release"?1:2,reads);
+            if(mode=="move")Assert.Same(first,Assert.Single(dragged));
+            else Assert.Empty(dragged);
+            if(mode=="move")
+            {
+                Move();
+                Assert.Single(dragged);
+            }
+            Assert.False(vm.HasUnsavedChanges);
+        });
+    }
+
+    // WPF's DragEventArgs constructor is internal; use its actual framework
+    // signature for a routed fixture, without starting an interactive OLE drag.
+    [Theory]
+    [InlineData("move")]
+    [InlineData("copy-only")]
+    [InlineData("foreign")]
+    [InlineData("same-item")]
+    public void RoutedDropUsesActualGeneratedContainerAndHonorsAllowedEffects(string mode)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd("a"),Cmd("b"));
+            var panel=Panel(f,out var vm);
+            using var visual=new SettingsVisualHost(panel);
+            var list=Assert.IsType<ListBox>(panel.FindName("LbxCommands"));
+            var before=vm.Commands!.ToArray();
+            var target=mode=="same-item"?before[0]:before[1];
+            list.ScrollIntoView(target);
+            visual.Synchronize();
+            var container=Assert.IsType<ListBoxItem>(list.ItemContainerGenerator.ContainerFromItem(target));
+            var payload=mode=="foreign"?new CommandViewModel(Cmd("foreign")):before[0];
+            var data=new System.Windows.DataObject(typeof(CommandViewModel),payload);
+            var allowed=mode=="copy-only"?DragDropEffects.Copy:DragDropEffects.Move;
+            var ctor=typeof(DragEventArgs).GetConstructor(System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic,
+                binder:null,new[]{typeof(System.Windows.IDataObject),typeof(DragDropKeyStates),typeof(DragDropEffects),
+                    typeof(DependencyObject),typeof(Point)},modifiers:null);
+            Assert.NotNull(ctor);
+            var args=Assert.IsType<DragEventArgs>(ctor!.Invoke(new object[]{data,DragDropKeyStates.None,allowed,container,new Point(0,0)}));
+            args.RoutedEvent=DragDrop.DropEvent;
+            args.Source=container;
+            container.RaiseEvent(args);
+            visual.Synchronize();
+            if(mode=="move")
+            {
+                Assert.True(args.Handled);
+                Assert.Equal(DragDropEffects.Move,args.Effects);
+                Assert.Equal(new[]{before[1],before[0]},vm.Commands);
+                Assert.Same(before[0],vm.SelectedCommand);
+                Assert.True(vm.HasUnsavedChanges);
+                Assert.Equal(0,f.Host.SaveCalls);
+            }
+            else
+            {
+                Assert.Equal(before,vm.Commands);
+                Assert.False(vm.HasUnsavedChanges);
+            }
+        });
+    }
+
+    [Fact]
+    public void NonFrameworkContentElementTraversesItsCoreContentParent()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            var parent=new ListBoxItem();
+            var child=new ContentElement();
+            ContentOperations.SetParent(child,parent);
+            try { Assert.Same(parent,RunnerSettings.FindAncestor<ListBoxItem>(child)); }
+            finally { ContentOperations.SetParent(child,null); }
+            Assert.Null(RunnerSettings.FindAncestor<ListBoxItem>(child));
+        });
+    }
 }
