@@ -21,6 +21,16 @@ public class Runner : IPlugin, ISettingProvider
     private RunnerSettingsViewModel? _viewModel;
     private static Command[] _activeCommands=Array.Empty<Command>();
 
+    // Per-instance OS boundaries. Flow's public constructor retains the real
+    // implementations; integration fixtures can inspect requests without
+    // starting external applications, displaying UAC or moving foreign windows.
+    internal Func<ProcessStartInfo,Process?> StartProcess {get;set;} = Process.Start;
+    internal Func<Command,WindowPlacementService.Target?> CaptureTarget {get;set;} = WindowPlacementService.Capture;
+    internal Func<WindowPlacementService.Target,WindowPlacementService.LaunchSnapshot> CaptureSnapshot {get;set;} = WindowPlacementService.BeforeLaunch;
+    internal Func<WindowPlacementService.LaunchSnapshot,Process?,string,bool,Action<string>,PlacementCoordinator.Lease?,Task> RelocateWindow {get;set;} = WindowPlacementService.PlaceAsync;
+    internal Func<Task<string?>> ExplorerDirectory {get;set;} = ExplorerPathsService.GetForemostPathAsync;
+    internal Func<string,bool> HelperExists {get;set;} = File.Exists;
+
     internal static void PublishCommands(IEnumerable<Command> commands) => Volatile.Write(ref _activeCommands,commands.ToArray());
 
     public void Init(PluginInitContext context)
@@ -63,7 +73,7 @@ public class Runner : IPlugin, ISettingProvider
 
     public Control CreateSettingPanel() => new RunnerSettings(_viewModel!);
 
-    private static string GetPathPreview(string? path)
+    internal static string GetPathPreview(string? path)
     {
         if (string.IsNullOrEmpty(path))
             return "No path specified";
@@ -97,10 +107,10 @@ public class Runner : IPlugin, ISettingProvider
         try
         {
             WindowPlacementService.Target? target=null;
-            try { target=WindowPlacementService.Capture(command); }
+            try { target=CaptureTarget(command); }
             catch (Exception ex) { Context.API.LogWarn(nameof(Runner),"Monitor capture failed; launching with system placement: "+ex.Message); }
             string? explorer = string.Equals(ExecutablePathResolver.Normalize(command.WorkingDirectory), "{explorer}", StringComparison.OrdinalIgnoreCase)
-                ? await ExplorerPathsService.GetForemostPathAsync() : null;
+                ? await ExplorerDirectory() : null;
             return await Task.Run(() => RunCommand(command, GetProcessArguments(command, terms, explorer), target,ticket));
         }
         catch (FormatException ex)
@@ -179,7 +189,7 @@ public class Runner : IPlugin, ISettingProvider
                 // One explicit UAC prompt; the helper launches only the configured target.
                 var helper = Path.Combine(Path.GetDirectoryName(typeof(Runner).Assembly.Location)!,
                     "PlacementHelper", "RunnerReborn.PlacementHelper.exe");
-                if (File.Exists(helper))
+                if (HelperExists(helper))
                 {
                     var helperStart = LaunchOptions.BuildHelper(helper, target?.Device, args.FileName,
                         args.Arguments, directory, moveExisting, command.HideConsoleWindow,args.BatchValues);
@@ -193,7 +203,7 @@ public class Runner : IPlugin, ISettingProvider
                             args.Arguments,directory,false,command.HideConsoleWindow,args.BatchValues);
                         if (!EnsureCurrent(command)) return false;
                     }
-                    Process.Start(helperStart)?.Dispose();
+                    StartProcess(helperStart)?.Dispose();
                     return true;
                 }
                 if (args.BatchValues is {Count:>0})
@@ -211,7 +221,7 @@ public class Runner : IPlugin, ISettingProvider
             WindowPlacementService.LaunchSnapshot? snapshot=null;
             if (target!=null && placementLease!=null)
             {
-                try { snapshot=WindowPlacementService.BeforeLaunch(target); }
+                try { snapshot=CaptureSnapshot(target); }
                 catch (Exception ex)
                 {
                     Context.API.LogWarn(nameof(Runner),"Window snapshot unavailable; launching without relocation: "+ex.Message);
@@ -233,10 +243,10 @@ public class Runner : IPlugin, ISettingProvider
                 placementLease=null;
             }
             if (!EnsureCurrent(command)) return false;
-            var launched = Process.Start(startInfo);
+            var launched = StartProcess(startInfo);
             if (snapshot != null)
             {
-                _ = WindowPlacementService.PlaceAsync(snapshot, launched, args.FileName,
+                _ = RelocateWindow(snapshot, launched, args.FileName,
                     moveExisting, message =>
                     {
                         Context.API.LogWarn(nameof(Runner),message);

@@ -1,0 +1,348 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Flow.Launcher.Plugin;
+using Flow.Launcher.Plugin.Runner.Reborn;
+using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
+using Flow.Launcher.Plugin.Runner.Reborn.Services;
+using Xunit;
+
+namespace RunnerReborn.Tests;
+
+public class RunnerIntegrationTests
+{
+    private static Command Cmd(string path,string alias="t",string template="") =>
+        new(){Shortcut=alias,Path=path,ArgumentsFormat=template,IconMode=CommandIconMode.Default};
+    private static Result ResultFor(FlowHostFixture f,string query="t") => Assert.Single(f.Runner.Query(FlowHostFixture.QueryFor(query)));
+    private static async Task<bool> Invoke(FlowHostFixture f,string query="t") => await ResultFor(f,query).AsyncAction(null!);
+    private static WindowPlacementService.Target Target()=>new("fixture-display",IntPtr.Zero);
+    private static WindowPlacementService.LaunchSnapshot Snapshot(WindowPlacementService.Target target) =>
+        new(target,new Dictionary<IntPtr,WindowPlacementService.Window>(),IntPtr.Zero);
+
+    [Fact] public void InitNormalizesAndDropsNullLegacyRecords()
+    {
+        var command=Cmd("wt.exe");
+        command.Description=null!;
+        command.WindowPlacement=(PlacementMode)999;
+        using var f=new FlowHostFixture(null!,command);
+        Assert.Same(command,Assert.Single(f.Host.Settings.Commands));
+        Assert.Equal("",command.Description);
+        Assert.Equal(PlacementMode.SystemDefault,command.WindowPlacement);
+        Assert.Equal("t",ResultFor(f).Title);
+    }
+
+    [Fact] public void QueryBuildsTitlesPreviewIconsAutocompleteAndFuzzyFallback()
+    {
+        var a=Cmd(@"C:\example\tool.exe","t","{0}");
+        a.Description="Terminal";
+        var b=Cmd("https://example.com","site");
+        using var f=new FlowHostFixture(a,b);
+        Assert.Equal(2,f.Runner.Query(FlowHostFixture.QueryFor("")).Count);
+        var exact=ResultFor(f,"T \"two words\"");
+        Assert.Equal("Terminal → two words",exact.Title);
+        Assert.Equal("[t] Run with arguments: two words",exact.SubTitle);
+        Assert.Equal("r t \"two words\"",exact.AutoCompleteText);
+        Assert.Equal(CommandIconService.DefaultIcon,exact.IcoPath);
+        Assert.Equal(0,f.Host.FuzzyCalls);
+        Assert.Equal("[t] "+a.Path,ResultFor(f).SubTitle);
+        f.Host.Fuzzy=(_,alias)=>alias=="site"?75:0;
+        var fuzzy=ResultFor(f,"st");
+        Assert.Equal("site",fuzzy.Title);
+        Assert.Equal(75,fuzzy.Score);
+        Assert.Equal(2,f.Host.FuzzyCalls);
+        Assert.Equal("site",Assert.Single(f.Runner.Query(FlowHostFixture.QueryFor("site",""))).AutoCompleteText);
+    }
+
+    [Theory]
+    [InlineData(null,"No path specified")]
+    [InlineData("","No path specified")]
+    [InlineData("short.exe","short.exe")]
+    public void PathPreviewShortAndMissing(string? value,string expected)=>Assert.Equal(expected,Runner.GetPathPreview(value));
+
+    [Fact] public void PathPreviewPreservesBothEnds()
+    {
+        string path=new string('a',70)+new string('b',70);
+        Assert.Equal(new string('a',28)+"..."+new string('b',28),Runner.GetPathPreview(path));
+    }
+
+    [Fact] public async Task ValidDirectLaunchUsesResolvedPathArgumentsAndDirectory()
+    {
+        using var f=new FlowHostFixture();
+        string file=f.FileTarget("tool.exe");
+        f.Publish(Cmd(file,template:"{0} {1}"));
+        Assert.True(await Invoke(f,"t \"two words\" end"));
+        var start=Assert.Single(f.Starts);
+        Assert.Equal(file,start.FileName);
+        Assert.Equal("\"two words\" end",start.Arguments);
+        Assert.Equal(f.Folder.FullName,start.WorkingDirectory);
+        Assert.True(start.UseShellExecute);
+        Assert.Empty(f.Host.Messages);
+    }
+
+    [Fact] public async Task UrlUsesShellWithoutInspectingAnExecutable()
+    {
+        using var f=new FlowHostFixture(Cmd("https://example.com"));
+        Assert.True(await Invoke(f));
+        Assert.Equal("https://example.com",Assert.Single(f.Starts).FileName);
+    }
+
+    [Fact] public async Task MissingExecutableKeepsLauncherOpen()
+    {
+        using var f=new FlowHostFixture();
+        f.Publish(Cmd(Path.Combine(f.Folder.FullName,"missing.exe")));
+        Assert.False(await Invoke(f));
+        Assert.Empty(f.Starts);
+        Assert.Contains(f.Host.Messages,m=>m.Title.Contains("File Not Found"));
+        Assert.Single(f.Host.Warnings);
+    }
+
+    [Fact] public async Task MissingDirectoryUsesExecutableDirectoryWithWarning()
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("tool.exe"));
+        c.WorkingDirectory=Path.Combine(f.Folder.FullName,"absent");
+        f.Publish(c);
+        Assert.True(await Invoke(f));
+        Assert.Equal(f.Folder.FullName,Assert.Single(f.Starts).WorkingDirectory);
+        Assert.Contains(f.Host.Messages,m=>m.Title=="Working Directory Unavailable");
+    }
+
+    [Fact] public async Task ExplorerRelativeTargetUsesCapturedDirectory()
+    {
+        using var f=new FlowHostFixture();
+        string file=f.FileTarget("tool.exe");
+        var c=Cmd(@".\tool.exe");
+        c.WorkingDirectory="{explorer}";
+        f.Publish(c);
+        f.Runner.ExplorerDirectory=()=>Task.FromResult<string?>(f.Folder.FullName);
+        Assert.True(await Invoke(f));
+        Assert.Equal(file,Assert.Single(f.Starts).FileName);
+        Assert.Equal(f.Folder.FullName,f.Starts[0].WorkingDirectory);
+    }
+
+    [Fact] public async Task ExplorerFailureIsReportedWithoutLaunching()
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("tool.exe"));
+        c.WorkingDirectory="{explorer}";
+        f.Publish(c);
+        f.Runner.ExplorerDirectory=()=>Task.FromException<string?>(new IOException("fixture Explorer failure"));
+        Assert.False(await Invoke(f));
+        Assert.Empty(f.Starts);
+        Assert.Contains(f.Host.Messages,m=>m.Title.Contains("Cannot Prepare"));
+        Assert.IsType<IOException>(Assert.Single(f.Host.Exceptions));
+    }
+
+    [Fact] public async Task RetainedResultCannotLaunchRemovedOrChangedCommand()
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("tool.exe"));
+        f.Publish(c);
+        var old=ResultFor(f);
+        f.Publish(Cmd(c.Path,template:"different"));
+        Assert.False(await old.AsyncAction(null!));
+        Assert.Empty(f.Starts);
+        Assert.Contains(f.Host.Messages,m=>m.Title=="Command changed");
+    }
+
+    [Fact] public async Task InvalidatedDuringPreparationIsCheckedAgain()
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("tool.exe"));
+        c.WorkingDirectory="{explorer}";
+        f.Publish(c);
+        f.Runner.ExplorerDirectory=()=>{f.Publish();return Task.FromResult<string?>(f.Folder.FullName);};
+        Assert.False(await Invoke(f));
+        Assert.Empty(f.Starts);
+        Assert.Contains(f.Host.Messages,m=>m.Title=="Command changed");
+    }
+
+    [Fact] public async Task InvalidLegacyMutationIsRejectedAtActionTime()
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("tool.exe"));
+        f.Publish(c);
+        var result=ResultFor(f);
+        c.Path="";
+        Assert.False(await result.AsyncAction(null!));
+        Assert.Empty(f.Starts);
+        Assert.Contains(f.Host.Messages,m=>m.Title=="Invalid command");
+    }
+
+    [Fact] public async Task MalformedTemplateIsReportedBeforeProcessStart()
+    {
+        using var f=new FlowHostFixture();
+        f.Publish(Cmd(f.FileTarget("tool.exe"),template:"{0"));
+        Assert.False(await Invoke(f,"t value"));
+        Assert.Empty(f.Starts);
+        Assert.Contains(f.Host.Messages,m=>m.Title.Contains("Invalid Arguments Format"));
+    }
+
+    [Theory]
+    [InlineData(1223,null)]
+    [InlineData(2,"Error: Cannot Start Process")]
+    [InlineData(5,"Error: Failed to Start Process")]
+    public async Task Win32FailuresUseNativeErrorCode(int error,string? title)
+    {
+        using var f=new FlowHostFixture();
+        f.Publish(Cmd(f.FileTarget("tool.exe")));
+        f.Runner.StartProcess=_=>throw new Win32Exception(error,"fixture");
+        Assert.False(await Invoke(f));
+        if (title==null)
+        {
+            Assert.Empty(f.Host.Messages);
+            Assert.Empty(f.Host.Exceptions);
+        }
+        else
+        {
+            Assert.Equal(title,Assert.Single(f.Host.Messages).Title);
+            Assert.IsType<Win32Exception>(Assert.Single(f.Host.Exceptions));
+        }
+    }
+
+    [Theory]
+    [InlineData(true,"Error: Invalid Arguments Format")]
+    [InlineData(false,"Error: Unexpected Error")]
+    public async Task LaunchExceptionsAreReported(bool format,string title)
+    {
+        using var f=new FlowHostFixture();
+        f.Publish(Cmd(f.FileTarget("tool.exe")));
+        f.Runner.StartProcess=_=>throw (format ? new FormatException("fixture") : new InvalidOperationException("fixture"));
+        Assert.False(await Invoke(f));
+        Assert.Equal(title,Assert.Single(f.Host.Messages).Title);
+        Assert.Single(f.Host.Exceptions);
+    }
+
+    [Fact] public async Task CaptureFailureDoesNotPreventLaunch()
+    {
+        using var f=new FlowHostFixture();
+        f.Publish(Cmd(f.FileTarget("tool.exe")));
+        f.Runner.CaptureTarget=_=>throw new InvalidOperationException("capture fixture");
+        Assert.True(await Invoke(f));
+        Assert.Single(f.Starts);
+        Assert.Contains(f.Host.Warnings,w=>w.Contains("Monitor capture failed"));
+    }
+
+    [Fact] public async Task SnapshotFailureDoesNotPreventLaunchOrRetainLease()
+    {
+        using var f=new FlowHostFixture();
+        f.Publish(Cmd(f.FileTarget("tool.exe")));
+        f.Runner.CaptureTarget=_=>Target();
+        f.Runner.CaptureSnapshot=_=>throw new InvalidOperationException("snapshot fixture");
+        f.Runner.RelocateWindow=(_,_,_,_,_,_)=>throw new InvalidOperationException("must not relocate");
+        Assert.True(await Invoke(f));
+        Assert.Single(f.Starts);
+        Assert.Contains(f.Host.Warnings,w=>w.Contains("Window snapshot unavailable"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SuccessfulSnapshotTransfersLeaseAndPreservesMoveOptIn(bool moveExisting)
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("tool.exe"));
+        c.MoveExistingWindow=moveExisting;
+        f.Publish(c);
+        f.Runner.CaptureTarget=_=>Target();
+        f.Runner.CaptureSnapshot=Snapshot;
+        bool called=false;
+        f.Runner.RelocateWindow=(snapshot,process,executable,move,report,lease)=>
+        {
+            try
+            {
+                called=true;
+                Assert.Equal("fixture-display",snapshot.Target.Device);
+                Assert.Equal(c.Path,executable);
+                Assert.Equal(moveExisting,move);
+                Assert.NotNull(lease);
+                Assert.False(lease!.Token.IsCancellationRequested);
+                report("fixture diagnostic");
+                return Task.CompletedTask;
+            }
+            finally {process?.Dispose();lease?.Dispose();}
+        };
+        Assert.True(await Invoke(f));
+        Assert.True(called);
+        Assert.Single(f.Starts);
+        Assert.Contains(f.Host.Warnings,w=>w=="fixture diagnostic");
+    }
+
+    [Fact] public async Task ElevatedDefaultExeUsesDirectRunas()
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("tool.exe"));
+        c.RunAsAdministrator=true;
+        f.Publish(c);
+        Assert.True(await Invoke(f));
+        var start=Assert.Single(f.Starts);
+        Assert.Equal("runas",start.Verb);
+        Assert.Equal(c.Path,start.FileName);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ElevatedPlacementOrBatchUsesHelperRequest(bool batch)
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget(batch?"fixture.cmd":"fixture.exe"),template:"{0}");
+        c.RunAsAdministrator=true;
+        c.HideConsoleWindow=true;
+        c.MoveExistingWindow=true;
+        f.Publish(c);
+        f.Runner.CaptureTarget=_=>batch?null:Target();
+        f.Runner.HelperExists=_=>true;
+        Assert.True(await Invoke(f,"t \"two words\""));
+        var start=Assert.Single(f.Starts);
+        Assert.EndsWith("RunnerReborn.PlacementHelper.exe",start.FileName);
+        Assert.Equal("runas",start.Verb);
+        var request=HelperLaunchRequest.Parse(start.ArgumentList.ToArray(),_=>true);
+        Assert.Equal(c.Path,request.Executable);
+        Assert.Equal(batch?"":"fixture-display",request.Monitor);
+        Assert.True(request.MoveExisting);
+        Assert.True(request.HideConsole);
+        if(batch) Assert.Equal("two words",request.BatchValues!["RUNNER_REBORN_ARG_0"]);
+        else Assert.Equal("\"two words\"",request.Arguments);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingHelperDoesNotLoseDynamicBatchValues(bool dynamic)
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("fixture.cmd"),template:dynamic?"{0}":"");
+        c.RunAsAdministrator=true;
+        f.Publish(c);
+        Assert.Equal(!dynamic,await Invoke(f,dynamic?"t value":"t"));
+        if (dynamic)
+        {
+            Assert.Empty(f.Starts);
+            Assert.Contains(f.Host.Messages,m=>m.Title=="Cannot launch elevated batch command");
+        }
+        else
+        {
+            Assert.Equal("runas",Assert.Single(f.Starts).Verb);
+            Assert.Contains(f.Host.Warnings,w=>w.Contains("helper missing"));
+        }
+    }
+
+    [Fact] public async Task OrdinaryBatchUsesCmdWrapperWithDynamicValues()
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("fixture.cmd"),template:"{0}");
+        c.HideConsoleWindow=true;
+        f.Publish(c);
+        Assert.True(await Invoke(f,"t \"a&b\""));
+        var start=Assert.Single(f.Starts);
+        Assert.False(start.UseShellExecute);
+        Assert.True(start.CreateNoWindow);
+        Assert.Equal(c.Path,start.Environment[BatchEnvironment.FileVariable]);
+        Assert.Equal("a&b",start.Environment["RUNNER_REBORN_ARG_0"]);
+    }
+}
