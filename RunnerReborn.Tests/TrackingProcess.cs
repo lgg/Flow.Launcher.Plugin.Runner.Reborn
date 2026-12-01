@@ -7,7 +7,8 @@ namespace RunnerReborn.Tests;
 internal sealed class TrackingProcess : Process
 {
     internal int DisposeCalls {get;private set;}
-    internal bool ThrowOnDispose {get;init;}
+    // Test-only state, not a component-designer serialized property.
+    internal bool ThrowOnDispose;
     protected override void Dispose(bool disposing)
     {
         if(disposing) DisposeCalls++;
