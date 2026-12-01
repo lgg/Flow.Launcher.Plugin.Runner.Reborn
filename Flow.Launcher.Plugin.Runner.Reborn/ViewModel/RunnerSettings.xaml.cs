@@ -63,7 +63,15 @@ public partial class RunnerSettings
     internal void RunnerSettings_Unloaded(object sender, RoutedEventArgs e)
     {
         if (!_viewModel.HasUnsavedChanges) return;
-        if (ConfirmUnsavedSave()) btnSaveChanges_Click(this, new RoutedEventArgs());
+        bool save;
+        try { save=ConfirmUnsavedSave(); }
+        catch (Exception ex)
+        {
+            // A failed prompt is not a decision to discard unsaved changes.
+            NotifySafely(ex.Message,"Unsaved changes");
+            return;
+        }
+        if (save) btnSaveChanges_Click(this, new RoutedEventArgs());
         else _viewModel.DiscardChanges();
     }
 
@@ -81,7 +89,7 @@ public partial class RunnerSettings
                 _viewModel.Commands?.Contains(command)==true)
                 apply(command,selected);
         }
-        catch (Exception ex) { Notify(ex.Message,errorTitle); }
+        catch (Exception ex) { NotifySafely(ex.Message,errorTitle); }
     }
 
     internal void btnBrowsePath_Click(object sender, RoutedEventArgs e) =>
@@ -117,9 +125,15 @@ public partial class RunnerSettings
             var selected=ChooseFile(dialog);
             if (selected==null) return;
             var summary = _viewModel.ImportCommands(selected);
-            Notify($"Imported {summary.Imported} commands; skipped {summary.Duplicates} identical and {summary.Invalid} invalid entries. {summary.UnavailableIcons} imported custom icons are unavailable locally. Review all imported commands and save to apply.", "Plugin Runner Reborn");
+            NotifySafely($"Imported {summary.Imported} commands; skipped {summary.Duplicates} identical and {summary.Invalid} invalid entries. {summary.UnavailableIcons} imported custom icons are unavailable locally. Review all imported commands and save to apply.", "Plugin Runner Reborn");
         }
-        catch (Exception ex) { Notify(ex.Message, "Import failed"); }
+        catch (Exception ex) { NotifySafely(ex.Message, "Import failed"); }
+    }
+
+    private void NotifySafely(string message,string title)
+    {
+        try { Notify(message,title); }
+        catch (Exception) { /* Dialog failure must not change an import or editor outcome. */ }
     }
 
     internal void btnAdd_Click(object sender, RoutedEventArgs e)

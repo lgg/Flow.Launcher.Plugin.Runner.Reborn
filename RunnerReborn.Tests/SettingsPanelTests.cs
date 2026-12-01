@@ -522,4 +522,129 @@ public class SettingsPanelTests
             Assert.Equal(mode is "invalid" or "malformed-template"?0:1,f.Host.SaveCalls);
         });
     }
+
+    [Theory]
+    [InlineData("path",false)]
+    [InlineData("path",true)]
+    [InlineData("directory",false)]
+    [InlineData("directory",true)]
+    [InlineData("icon",false)]
+    [InlineData("icon",true)]
+    [InlineData("import",false)]
+    [InlineData("import",true)]
+    public void FailedDialogAndNotificationLeaveCurrentDraftUnchanged(string operation,bool notificationThrows)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var panel=Panel(f,out var vm);
+            var entry=Assert.Single(vm.Commands!);
+            vm.SelectedCommand=entry;
+            entry.Description="Unsaved draft";
+            var notices=new List<(string Message,string Title)>();
+            panel.ChooseFile=_=>throw new IOException("fixture dialog failed");
+            panel.ChooseFolder=()=>throw new IOException("fixture dialog failed");
+            panel.Notify=(message,title)=>
+            {
+                notices.Add((message,title));
+                if(notificationThrows)throw new IOException("fixture notification failed");
+            };
+            var args=new RoutedEventArgs();
+            switch(operation)
+            {
+                case "path":panel.btnBrowsePath_Click(panel,args);break;
+                case "directory":panel.btnBrowseWorkDir_Click(panel,args);break;
+                case "icon":panel.BrowseIcon_Click(panel,args);break;
+                case "import":panel.Import_Click(panel,args);break;
+            }
+            var notice=Assert.Single(notices);
+            Assert.Contains("fixture dialog failed",notice.Message);
+            Assert.Equal(operation switch
+            {
+                "path"=>"Path selection failed",
+                "directory"=>"Working directory selection failed",
+                "icon"=>"Icon import failed",
+                _=>"Import failed"
+            },notice.Title);
+            Assert.Same(entry,Assert.Single(vm.Commands!));
+            Assert.Same(entry,vm.SelectedCommand);
+            Assert.Equal("https://example.com",entry.Path);
+            Assert.Equal("",entry.WorkingDirectory);
+            Assert.Equal("",entry.CustomIconPath);
+            Assert.Equal("Unsaved draft",entry.Description);
+            Assert.True(entry.IsDirty);
+            Assert.True(vm.HasUnsavedChanges);
+            Assert.Equal(0,f.Host.SaveCalls);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ImportSuccessIsNotReportedAsFailureWhenNotificationThrows(bool notificationThrows)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var panel=Panel(f,out var vm);
+            var entry=Assert.Single(vm.Commands!);
+            vm.SelectedCommand=entry;
+            string file=Path.Combine(f.Folder.FullName,"import.json");
+            File.WriteAllText(file,"[{\"Shortcut\":\"new\",\"Path\":\"https://example.org\"}]");
+            var notices=new List<(string Message,string Title)>();
+            panel.ChooseFile=_=>file;
+            panel.Notify=(message,title)=>
+            {
+                notices.Add((message,title));
+                if(notificationThrows)throw new IOException("fixture notification failed");
+            };
+            panel.Import_Click(panel,new RoutedEventArgs());
+            var notice=Assert.Single(notices);
+            Assert.Equal("Plugin Runner Reborn",notice.Title);
+            Assert.Contains("Imported 1 commands",notice.Message);
+            Assert.Equal(new[]{"t","new"},vm.Commands!.Select(c=>c.Shortcut));
+            Assert.Same(entry,vm.SelectedCommand);
+            Assert.True(vm.HasUnsavedChanges);
+            Assert.Equal("t",Assert.Single(f.Host.Settings.Commands).Shortcut);
+            Assert.Equal(0,f.Host.SaveCalls);
+        });
+    }
+
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(false,true)]
+    [InlineData(true,false)]
+    [InlineData(true,true)]
+    public void FailedCloseConfirmationRetainsDraftAndAllowsLaterExplicitDecision(bool notificationThrows,bool retrySave)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var panel=Panel(f,out var vm);
+            var entry=Assert.Single(vm.Commands!);
+            entry.Description="Unsaved";
+            var notices=new List<(string Message,string Title)>();
+            panel.ConfirmUnsavedSave=()=>throw new IOException("fixture prompt failed");
+            panel.Notify=(message,title)=>
+            {
+                notices.Add((message,title));
+                if(notificationThrows)throw new IOException("fixture notification failed");
+            };
+            panel.RunnerSettings_Unloaded(panel,new RoutedEventArgs());
+            var notice=Assert.Single(notices);
+            Assert.Equal("Unsaved changes",notice.Title);
+            Assert.Contains("fixture prompt failed",notice.Message);
+            Assert.Same(entry,Assert.Single(vm.Commands!));
+            Assert.True(vm.HasUnsavedChanges);
+            Assert.True(entry.IsDirty);
+            Assert.Equal("Unsaved",entry.Description);
+            Assert.Equal("",Assert.Single(f.Host.Settings.Commands).Description);
+            Assert.Equal(0,f.Host.SaveCalls);
+            panel.ConfirmUnsavedSave=()=>retrySave;
+            panel.RunnerSettings_Unloaded(panel,new RoutedEventArgs());
+            Assert.False(vm.HasUnsavedChanges);
+            Assert.Equal(retrySave?1:0,f.Host.SaveCalls);
+            Assert.Equal(retrySave?"Unsaved":"",Assert.Single(f.Host.Settings.Commands).Description);
+        });
+    }
 }

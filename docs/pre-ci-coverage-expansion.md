@@ -299,3 +299,7 @@ Adjusted the manual validation workflow to run the helper suite even when the pl
 ## Symmetric helper serialization and malformed wire fields (source only)
 
 Added 23 shared scenarios covering null wire/request fields, exact serialized JSON field length boundaries and invalid helper executable locations. The sender rejects oversized JSON rather than emitting a payload the receiver rejects; the existing total command-line limit remains separately enforced. Invalid helper locations cannot construct a runas request. Updated the existing Unicode expansion regression to assert symmetric rejection. Floors: 2333 plugin and 1357 helper. No execution.
+
+## Settings dialog failure and confirmation recovery (source only)
+
+Added 14 plugin-only integration cases for failure in file/folder/icon/import dialogs, notification failure after unsuccessful and successful imports, and close-time confirmation errors followed by explicit save or discard. Dialog notifications no longer change the actual editor outcome. A failed close prompt preserves the draft instead of propagating an exception or treating failure as consent to discard. Floors: 2347 plugin and 1357 helper. No execution.
