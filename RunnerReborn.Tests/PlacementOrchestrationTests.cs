@@ -486,4 +486,106 @@ public class PlacementOrchestrationTests
         Assert.Equal(1,confirmations);
         Assert.Empty(reports);
     }
+
+    // The previous Cobertura run counted an incomplete state-machine branch
+    // without an associated source line. All earlier placement orchestration
+    // fixtures supplied completed tasks. Force actual suspension at each await
+    // independently, including cleanup after asynchronous fault/cancellation.
+    [Theory]
+    [InlineData("poll-success")]
+    [InlineData("poll-fault")]
+    [InlineData("poll-cancel")]
+    [InlineData("confirm-success")]
+    [InlineData("confirm-false")]
+    [InlineData("confirm-fault")]
+    [InlineData("confirm-cancel")]
+    public async Task SuspendedPlacementRetainsLeaseAndProcessUntilAwaitCompletes(string mode)
+    {
+        bool poll=mode.StartsWith("poll-",StringComparison.Ordinal);
+        bool canceled=mode.EndsWith("-cancel",StringComparison.Ordinal);
+        bool fault=mode.EndsWith("-fault",StringComparison.Ordinal);
+        var process=new TrackingProcess();
+        string key=Guid.NewGuid().ToString();
+        using var first=PlacementCoordinator.Register();
+        using var lease=PlacementCoordinator.Begin(key,first)!;
+        using var newer=PlacementCoordinator.Register();
+        var token=lease.Token;
+        var gate=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reports=new List<string>();
+        var window=W(1,RootPid,150);
+        int reads=0,moves=0,confirmations=0,delays=0;
+        var ops=new PlacementOperations
+        {
+            Root=p=>{Assert.Same(process,p);return (RootPid,150L);},
+            Parents=()=>null,
+            Foreground=()=>window.Handle,
+            HasExited=_=>false,
+            Windows=()=>{reads++;return new[]{window};},
+            Move=(w,device)=>
+            {
+                Assert.Equal(window,w);
+                Assert.Equal("fixture-monitor",device);
+                moves++;
+                return true;
+            },
+            Confirm=(w,device,observedToken)=>
+            {
+                Assert.Equal(window,w);
+                Assert.Equal("fixture-monitor",device);
+                Assert.Equal(token,observedToken);
+                confirmations++;
+                return poll?Task.FromResult(true):gate.Task;
+            },
+            Delay=observedToken=>
+            {
+                Assert.Equal(token,observedToken);
+                delays++;
+                return poll?gate.Task:Task.CompletedTask;
+            },
+            TimedOut=()=>false
+        };
+        // Invocation itself returns at the incomplete await. The gate is
+        // never released until that suspension has been observed.
+        var placement=PlaceCoreAsync(Snapshot(),process,Exe,false,reports.Add,ops,lease);
+        try
+        {
+            Assert.False(placement.IsCompleted);
+            Assert.Equal(0,process.DisposeCalls);
+            Assert.Equal(poll?0:2,reads);
+            Assert.Equal(poll?0:1,moves);
+            Assert.Equal(poll?0:1,confirmations);
+            Assert.Equal(poll?1:2,delays);
+            Assert.Empty(reports);
+            Assert.True(lease.TryRun(()=>true,out bool retained));
+            Assert.True(retained);
+            if(canceled)
+            {
+                Assert.True(PlacementCoordinator.Supersede(key,newer));
+                Assert.True(token.IsCancellationRequested);
+                gate.SetCanceled(token);
+            }
+            else if(fault)gate.SetException(new IOException("fixture asynchronous failure"));
+            else gate.SetResult(mode!="confirm-false");
+            await placement.WaitAsync(TimeSpan.FromSeconds(10));
+            bool pollAborted=poll&&(canceled||fault);
+            Assert.Equal(pollAborted?0:2,reads);
+            Assert.Equal(pollAborted?0:1,moves);
+            Assert.Equal(pollAborted?0:1,confirmations);
+            Assert.Equal(pollAborted?1:2,delays);
+            if(fault)Assert.Contains("fixture asynchronous failure",Assert.Single(reports));
+            else if(mode=="confirm-false")Assert.Contains("did not remain",Assert.Single(reports));
+            else Assert.Empty(reports);
+            Assert.Equal(1,process.DisposeCalls);
+            Assert.False(lease.TryRun(()=>true,out _));
+            using var next=PlacementCoordinator.Begin(key,newer)!;
+            Assert.True(next.TryRun(()=>true,out bool active));
+            Assert.True(active);
+        }
+        finally
+        {
+            // Release the fixture even if an earlier assertion fails.
+            gate.TrySetResult(true);
+            await placement.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+    }
 }

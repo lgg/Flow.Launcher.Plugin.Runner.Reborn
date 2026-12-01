@@ -6,6 +6,9 @@
         <Configuration>
           <Format>cobertura</Format>
           <Include>[Flow.Launcher.Plugin.Runner.Reborn]*</Include>
+          <!-- Only the WPF markup compiler's framework bridge, not XAML,
+               InitializeComponent, handwritten UI code, or async state machines. -->
+          <Exclude>[Flow.Launcher.Plugin.Runner.Reborn]XamlGeneratedNamespace.GeneratedInternalTypeHelper</Exclude>
           <IncludeTestAssembly>false</IncludeTestAssembly>
         </Configuration>
       </DataCollector>

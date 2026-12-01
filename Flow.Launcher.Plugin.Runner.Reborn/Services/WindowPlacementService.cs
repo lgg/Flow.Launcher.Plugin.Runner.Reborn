@@ -92,7 +92,7 @@ internal static class WindowPlacementService
         finally { if (previousContext!=IntPtr.Zero) setDpi(previousContext); }
     }
 
-    private static IntPtr GetFlowWindow()
+    internal static IntPtr GetFlowWindow()
     {
         var app = Application.Current;
         if (app == null) return IntPtr.Zero;
