@@ -62,19 +62,24 @@ internal static class WindowPlacementService
         return result.OrderBy(d=>d.Label,StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    public static Target? Capture(Command command)
+    public static Target? Capture(Command command) =>
+        CaptureCore(command,GetFlowWindow,hwnd=>MonitorFromWindow(hwnd,Nearest),CursorMonitor,
+            FindMonitor,()=>MonitorFromPoint(default,Primary),TryInfo,DisplayId,SetThreadDpiAwarenessContext);
+
+    internal static Target? CaptureCore(Command command,Func<IntPtr> flowWindow,Func<IntPtr,IntPtr> fromWindow,
+        Func<IntPtr> cursor,Func<string?,IntPtr> find,Func<IntPtr> primary,
+        ReadMonitorInfo read,Func<string,string> identify,Func<IntPtr,IntPtr> setDpi)
     {
         if (!Enum.IsDefined(command.WindowPlacement) || command.WindowPlacement == PlacementMode.SystemDefault) return null;
-        var flow = command.WindowPlacement == PlacementMode.FlowLauncher ? GetFlowWindow() : IntPtr.Zero;
-        var previousContext=SetThreadDpiAwarenessContext(new IntPtr(-4));
+        var flow = command.WindowPlacement == PlacementMode.FlowLauncher ? flowWindow() : IntPtr.Zero;
+        var previousContext=setDpi(new IntPtr(-4));
         try
         {
             var handle=MonitorSelection.Choose(command.WindowPlacement,flow,command.MonitorDevice,
-                hwnd=>MonitorFromWindow(hwnd,Nearest),CursorMonitor,
-                FindMonitor,()=>MonitorFromPoint(default,Primary));
-            return TryInfo(handle,out var info) ? new Target(DisplayId(info.Device),flow) : null;
+                fromWindow,cursor,find,primary);
+            return read(handle,out var info) ? new Target(identify(info.Device),flow) : null;
         }
-        finally { if (previousContext!=IntPtr.Zero) SetThreadDpiAwarenessContext(previousContext); }
+        finally { if (previousContext!=IntPtr.Zero) setDpi(previousContext); }
     }
 
     private static IntPtr GetFlowWindow()
@@ -567,13 +572,17 @@ internal static class WindowPlacementService
     internal static bool HasSameWindowClass(string? expected,string? observed) =>
         !string.IsNullOrEmpty(expected) && string.Equals(expected,observed,StringComparison.Ordinal);
 
-    internal static bool StillSameWindow(Window candidate)
+    internal static bool StillSameWindow(Window candidate) =>
+        StillSameWindowCore(candidate,IsMovableWindow,GetWindowThreadProcessId,ReadCreationTime,ReadClassName);
+
+    internal static bool StillSameWindowCore(Window candidate,Func<IntPtr,bool> movable,ReadWindowPid readPid,
+        Func<int,long> readCreation,Func<IntPtr,string?> readClass)
     {
-        if (!IsMovableWindow(candidate.Handle)) return false;
-        if (GetWindowThreadProcessId(candidate.Handle,out var pid)==0 ||
-            pid!=candidate.Pid || ReadCreationTime((int)pid)!=candidate.Started) return false;
-        if (string.IsNullOrEmpty(candidate.ClassName)) return false;
-        return HasSameWindowClass(candidate.ClassName,ReadClassName(candidate.Handle));
+        if (candidate.Pid<=0 || candidate.Started<=0 || string.IsNullOrEmpty(candidate.ClassName)) return false;
+        if (!movable(candidate.Handle)) return false;
+        if (readPid(candidate.Handle,out var pid)==0 ||
+            pid!=candidate.Pid || readCreation((int)pid)!=candidate.Started) return false;
+        return HasSameWindowClass(candidate.ClassName,readClass(candidate.Handle));
     }
 
     private static bool TryMove(Window candidate,string device) =>
