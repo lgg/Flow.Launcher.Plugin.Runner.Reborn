@@ -194,3 +194,24 @@ Reviewed search and settings preflight contracts. These are concrete input-valid
 Counts verified from GitHub source diffs, not test discovery. No additional build, test, workflow execution or release. No coverage exclusions. Actual current coverage, compilation and the 17 historical failures require fresh authorized validation. Further coverage-targeted changes require a current report rather than inferring gaps from the substantially older diagnostic.
 
 Commits: [e68916f](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/e68916f2bb2a48a4425c2cfa487143c5ed7328d8), [4ba4f63](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/4ba4f63eb94ed1d7a63d30f3aa8909694505b1ef).
+
+## Eighth targeted source-only pass
+
+Reviewed current executable resolution and native monitor/Terminal recognition boundaries. Both production assemblies use the same source; added independent shared-contract cases to each test assembly.
+
+| Area | Source changes and regression scope |
+| --- | --- |
+| Executable resolution | Read PATHEXT only after an exact extensionless probe fails, capture the result once, use the standard fallback if environment access fails, and retain independent App Paths lookup when obtaining or iterating PATH directories fails. Twenty-seven cases cover the exact path and five expected exception families. |
+| Terminal alias recognition | Require an absolute NUL-free target and LocalApplicationData root. A missing or malformed profile or expected folder lookup failure cannot create a trusted relative alias or turn optional recognition into a launch failure. Preserve exact generic/stable/preview alias matching and safe extended DOS aliases. Twenty-three cases. |
+| Monitor identity | Reject malformed native device identifiers even with valid geometry, and reject the invalid handle sentinel before native monitor reads or matching. Five cases. |
+
+| Scope | Prior source floor | Additional cases | Current source floor |
+| --- | ---: | ---: | ---: |
+| Plugin | 2925 | 55 | 2980 |
+| Helper | 1608 | 55 | 1663 |
+| PowerShell | 297 | 0 | 297 |
+| Total | 4830 | 110 | 4940 |
+
+Counts verified from GitHub source diffs and linked helper project, not actual test discovery. No additional build, test, workflow execution or release. No coverage exclusions. Actual current coverage, compilation and the 17 historical failures require fresh authorized validation. The historical diagnostic is not a reliable map of current coverage gaps after 793 additional planned executions. Native interactive desktop verification remains distinct.
+
+Commits: [3951b26](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/3951b26df18d5c494ab299225fb238767ec54172), [d75748e](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/d75748e108bf66e1f3e064a352b8e4fb10b57a2f).

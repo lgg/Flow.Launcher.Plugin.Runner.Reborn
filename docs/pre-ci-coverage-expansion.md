@@ -354,3 +354,7 @@ Added 55 plugin cases, including 20 shared helper rows (75 additional planned ex
 ## Seventh post-diagnostic source-only pass (2026-12-01)
 
 Added 22 plugin cases; expected floors: 2925 plugin, 1608 helper and 297 PowerShell scenarios, totaling 4830. Reject embedded NUL or excessive search input before command enumeration and host fuzzy matching; reject undefined placement/icon modes before persistence while preserving legacy import normalization. See [coverage gap follow-up](coverage-gap-followup.md#seventh-targeted-source-only-pass). Counts checked from source diff and linked test project. No build/test/CI execution or new coverage measurement.
+
+## Eighth post-diagnostic source-only pass (2026-12-01)
+
+Added 55 shared regression cases, independently compiled into both test assemblies (110 additional planned executions). Expected floors: 2980 plugin, 1663 helper and 297 PowerShell scenarios, totaling 4940. Deferred PATHEXT lookup, retained App Paths fallback after directory enumeration failures, and required valid absolute profile metadata and monitor identifiers. See [coverage gap follow-up](coverage-gap-followup.md#eighth-targeted-source-only-pass). Counts checked from source diff and linked test project. No build/test/CI execution or new coverage measurement.
