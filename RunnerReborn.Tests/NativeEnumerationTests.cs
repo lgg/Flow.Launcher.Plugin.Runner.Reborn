@@ -129,11 +129,13 @@ public class NativeEnumerationTests
                 return pid==50?(0,null,null):pid==60?throw new Win32Exception(5):(100L,@"C:\fixture.exe","package");
             },
             h=>h==H(7)?null:h==H(8)?"": "Main");
-        Assert.Equal(baseline?new[]{1,2,5,6,7,8}:new[]{1},windows.Select(w=>w.Handle.ToInt32()));
+        Assert.Equal(baseline?new[]{1,2,3,4,5,6,7,8}:new[]{1},windows.Select(w=>w.Handle.ToInt32()));
         Assert.Equal(new uint[]{10,50,60},identityCalls);
         Assert.Equal("package",windows[0].PackageFamily);
         if(baseline)
         {
+            Assert.Equal(0,windows.Single(w=>w.Handle==H(3)).Pid);
+            Assert.Equal(0,windows.Single(w=>w.Handle==H(4)).Pid);
             Assert.Equal(0,windows.Single(w=>w.Handle==H(5)).Started);
             Assert.Null(windows.Single(w=>w.Handle==H(6)).Path);
         }
@@ -192,11 +194,11 @@ public class NativeEnumerationTests
                 identities++;
                 return (pid==41 && mode=="negative-start"?-1L:pid==41 && mode=="zero-start"?0L:100L,@"C:\fixture.exe",null);
             },_=>{classes++;return "Main";});
-        bool firstValid=mode=="duplicate-handle" || baseline && (mode=="negative-start"||mode=="zero-start");
+        bool firstValid=mode=="duplicate-handle" || baseline && mode!="zero-handle";
         Assert.Equal(firstValid?new[]{1,2}:new[]{2},windows.Select(w=>w.Handle.ToInt32()));
         Assert.Equal(mode=="zero-handle"?1:2,reads);
         Assert.Equal(mode is "zero-handle" or "zero-pid" or "oversized-pid"?1:2,identities);
-        Assert.Equal(firstValid?2:1,classes);
+        Assert.Equal(mode=="duplicate-handle" || baseline && (mode=="negative-start" || mode=="zero-start")?2:1,classes);
         if(firstValid && mode!="duplicate-handle")Assert.Equal(0L,windows[0].Started);
     }
 
@@ -262,4 +264,71 @@ public class NativeEnumerationTests
     }
 #endif
 
+
+    [Theory]
+    [InlineData("argument",false)]
+    [InlineData("invalid",false)]
+    [InlineData("win32",false)]
+    [InlineData("argument",true)]
+    [InlineData("invalid",true)]
+    [InlineData("win32",true)]
+    public void ExpectedNativePidReadFailureRetainsOnlyUnknownBaselineHandle(string kind,bool baseline)
+    {
+        int identities=0;
+        var windows=SnapshotCore(baseline,c=>Enumerate(c,1,2),_=>true,
+            (IntPtr h,out uint pid)=>
+            {
+                pid=0;
+                if(h==H(1))throw kind switch
+                {
+                    "argument"=>new ArgumentException("fixture"),
+                    "invalid"=>new InvalidOperationException("fixture"),
+                    _=>new Win32Exception(5)
+                };
+                pid=42;return 1;
+            },pid=>{identities++;Assert.Equal(42u,pid);return (100L,@"C:\fixture.exe",null);},_=>"Main");
+        Assert.Equal(baseline?new[]{1,2}:new[]{2},windows.Select(w=>w.Handle.ToInt32()));
+        Assert.Equal(1,identities);
+        if(baseline)
+        {
+            Assert.Equal(0,windows[0].Pid);
+            Assert.Equal(0L,windows[0].Started);
+            Assert.Null(windows[0].Path);
+            Assert.False(HasValidWindowIdentity(windows[0]));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InvalidClassTextCannotSupplyPositiveWindowIdentity(bool baseline)
+    {
+        var windows=SnapshotCore(baseline,c=>Enumerate(c,1,2),_=>true,
+            (IntPtr h,out uint pid)=>{pid=42;return 1;},
+            _=>(100L,@"C:\fixture.exe",null),h=>h==H(1)?"Main\0truncated":"Main");
+        Assert.Equal(baseline?new[]{1,2}:new[]{2},windows.Select(w=>w.Handle.ToInt32()));
+        if(baseline)
+        {
+            Assert.Null(windows[0].ClassName);
+            Assert.False(HasValidWindowIdentity(windows[0]));
+        }
+        Assert.True(HasValidWindowIdentity(windows[^1]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InvalidSentinelWindowHandleNeverReachesNativeAdapters(bool baseline)
+    {
+        Assert.Empty(SnapshotCore(baseline,c=>Enumerate(c,-1),
+            _=>throw new InvalidOperationException("No movability lookup"),
+            (IntPtr h,out uint pid)=>throw new InvalidOperationException("No PID lookup"),
+            _=>throw new InvalidOperationException("No process lookup"),_=>throw new InvalidOperationException("No class lookup")));
+        Assert.False(HasValidWindowIdentity(new Window(H(-1),42,100,@"C:\fixture.exe","Main")));
+        Assert.False(IsMovableCore(H(-1),_=>throw new InvalidOperationException("No visibility lookup"),
+            _=>throw new InvalidOperationException("No owner lookup"),
+            _=>throw new InvalidOperationException("No style lookup"),
+            (IntPtr h,out Rect rect)=>throw new InvalidOperationException("No rect lookup"),
+            _=>throw new InvalidOperationException("No cloak lookup")));
+    }
 }

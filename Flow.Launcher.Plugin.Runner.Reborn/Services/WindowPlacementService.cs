@@ -251,8 +251,11 @@ internal static class WindowPlacementService
             w.Pid==Environment.ProcessId) return MatchEvidence.None;
         // A pre-existing hidden window becoming visible is not a new window. When the old
         // process was inaccessible, do not assume PID/handle reuse based on missing data.
-        bool isNew = !snapshot.Before.TryGetValue(w.Handle, out var old) || old.Pid != w.Pid ||
-            (old.Started != 0 && old.Started != w.Started);
+        // A baseline handle without a readable PID is still an observed
+        // pre-existing handle; missing data alone cannot prove HWND reuse.
+        bool isNew = !snapshot.Before.TryGetValue(w.Handle, out var old) ||
+            (old.Pid>0 && (old.Pid != w.Pid ||
+                (old.Started>0 && old.Started != w.Started)));
         bool sameProcess = w.Pid == root && rootStart != 0 && w.Started == rootStart;
         bool child = children.TryGetValue(w.Pid, out var time) && time == w.Started;
         bool exact = expected != null && MatchesExecutable(w.Path, expected, w.PackageFamily);
@@ -487,7 +490,7 @@ internal static class WindowPlacementService
     internal static bool IsMovableCore(IntPtr hwnd,Func<IntPtr,bool> visible,Func<IntPtr,IntPtr> owner,
         Func<IntPtr,(int Style,int Error)> readStyle,ReadWindowRect readRect,Func<IntPtr,(int Status,int Cloaked)> readCloak)
     {
-        if (hwnd==IntPtr.Zero || !visible(hwnd) || owner(hwnd)!=IntPtr.Zero) return false;
+        if (hwnd==IntPtr.Zero || hwnd==InvalidHandle || !visible(hwnd) || owner(hwnd)!=IntPtr.Zero) return false;
         var (style,error)=readStyle(hwnd);
         if (!AllowsExtendedWindowStyle(style,error) || !readRect(hwnd,out var rect) ||
             rect.Right<=rect.Left || rect.Bottom<=rect.Top) return false;
@@ -516,11 +519,16 @@ internal static class WindowPlacementService
         var identities=new Dictionary<uint,(long Started,string? Path,string? PackageFamily)>();
         bool complete=enumerate(hwnd =>
         {
-            if (hwnd==IntPtr.Zero || !handles.Add(hwnd)) return true;
-            if (!includeHidden && !movable(hwnd)) return true;
-            if (readPid(hwnd,out uint pid)==0 || pid==0 || pid>int.MaxValue) return true;
+            if (hwnd==IntPtr.Zero || hwnd==InvalidHandle || !handles.Add(hwnd)) return true;
+            uint pid=0;
             try
             {
+                if (!includeHidden && !movable(hwnd)) return true;
+                if (readPid(hwnd,out pid)==0 || pid==0 || pid>int.MaxValue)
+                {
+                    if (includeHidden) result.Add(new Window(hwnd,0,0,null));
+                    return true;
+                }
                 if (!identities.TryGetValue(pid,out var identity))
                     identities[pid]=identity=readIdentity(pid);
                 if (identity.Started>0 || includeHidden)
@@ -528,7 +536,11 @@ internal static class WindowPlacementService
                     string? className=readClass(hwnd);
                     // Retain every known baseline handle, but a failed class
                     // lookup must not authorize movement (or hide a console).
-                    if (!includeHidden && string.IsNullOrEmpty(className)) return true;
+                    if (string.IsNullOrEmpty(className) || className.IndexOf('\0')>=0)
+                    {
+                        if (!includeHidden) return true;
+                        className=null;
+                    }
                     // A malformed negative timestamp carries no positive
                     // identity, but the baseline must retain the handle/PID.
                     result.Add(new Window(hwnd,(int)pid,Math.Max(0,identity.Started),identity.Path,className,identity.PackageFamily));
@@ -538,7 +550,7 @@ internal static class WindowPlacementService
             {
                 // In the baseline, retain the handle/PID even if detailed identity
                 // could not be collected. Never misclassify it as a new window.
-                if (includeHidden) result.Add(new Window(hwnd,(int)pid,0,null));
+                if (includeHidden) result.Add(new Window(hwnd,pid<=int.MaxValue?(int)pid:0,0,null));
             }
             return true;
         });
@@ -675,7 +687,7 @@ internal static class WindowPlacementService
     // Unknown class names are not evidence of identity, even when both
     // observations failed in the same way.
     internal static bool HasValidWindowIdentity(Window candidate) =>
-        candidate.Handle!=IntPtr.Zero && candidate.Pid>0 && candidate.Started>0 &&
+        candidate.Handle!=IntPtr.Zero && candidate.Handle!=InvalidHandle && candidate.Pid>0 && candidate.Started>0 &&
         !string.IsNullOrEmpty(candidate.ClassName) && candidate.ClassName.IndexOf('\0')<0;
 
     internal static bool HasSameWindowClass(string? expected,string? observed) =>

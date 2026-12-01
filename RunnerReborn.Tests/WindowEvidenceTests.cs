@@ -306,4 +306,25 @@ public class WindowEvidenceTests
         Assert.Equal(expected,IsVerifiedDescendant(Other,200,Root,100,parents,
             new Dictionary<int,long>(),pid=>{Assert.Equal(Root,pid);return live;}));
     }
+
+    [Theory]
+    [InlineData(0,0L,false,false)]
+    [InlineData(0,0L,true,false)]
+    [InlineData(0,0L,false,true)]
+    [InlineData(0,0L,true,true)]
+    [InlineData(-1,150L,false,false)]
+    [InlineData(-1,150L,true,false)]
+    [InlineData(-1,150L,false,true)]
+    [InlineData(-1,150L,true,true)]
+    public void UnknownBaselinePidCannotProveNewWindowEvenIfRootIsFresh(int oldPid,long oldTime,bool optIn,bool foreground)
+    {
+        var candidate=W(1,Root,150);
+        var old=W(1,oldPid,oldTime);
+        var snapshot=Snapshot(old);
+        var evidence=Evidence(candidate,snapshot,Root,150,new Dictionary<int,long>(),Exe,
+            foreground?H(1):H(2),optIn,false);
+        Assert.Equal(optIn&&foreground?MatchEvidence.ExistingActivation:MatchEvidence.None,evidence);
+        Assert.Equal(MatchEvidence.None,Evidence(candidate,snapshot,Root,150,new Dictionary<int,long>(),
+            null,foreground?H(1):H(2),optIn,false,shellAssociation:true));
+    }
 }
