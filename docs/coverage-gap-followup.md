@@ -153,3 +153,24 @@ Reviewed the current native process identity and top-level snapshot boundaries. 
 The counts are verified from source diffs, not test discovery. No additional build, test, workflow execution or release. No coverage exclusions. Actual current coverage, compilation and the 17 historical failures require fresh authorized validation. Do not infer the remaining exact line/branch gaps from the old report after the substantial source changes; physical desktop behavior remains a separate verification requirement.
 
 Commits: [c9d5d7f](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/c9d5d7f7c4503452a3107e8d58ba96340a4fffe2), [652882e](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/652882ecfecb6d458112afdf3834220c60b02d20), [2e52796](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/2e52796016830c842e52da31d34478b54ad93a87).
+
+## Sixth targeted source-only pass
+
+Reviewed current source and regression fixtures; addressed concrete failure boundaries and transaction integrity rather than claiming new measurements from the old report.
+
+| Area | Source changes and regression scope |
+| --- | --- |
+| Working directory | Treat expected directory-probe errors as unavailable and preserve documented executable-directory or shell-default fallback. Twenty shared cases cover five exception families across ordinary executable, batch, and URL launch paths. |
+| Settings transaction | Validate and capture the absolute settings directory before asking the host to save; verify that the destination, collection identity, command order, and payload still match the original draft snapshots. Fourteen cases cover malformed metadata and host mutation during persistence, active configuration rollback and a successful retry. The rollback is in memory; a host write that changed disk is not claimed to have been undone. |
+| Icon resolution | Contain expected lookup, metadata and decoder exceptions; reject invalid resolved paths and impossible file metadata before decoding or caching. Twenty-one cases check rejection, no unintended file probe and successful retry. |
+
+| Scope | Prior source floor | Additional cases | Current source floor |
+| --- | ---: | ---: | ---: |
+| Plugin | 2848 | 55 | 2903 |
+| Helper | 1588 | 20 | 1608 |
+| PowerShell | 297 | 0 | 297 |
+| Total | 4733 | 75 | 4808 |
+
+Counts verified from GitHub source diffs and linked helper project, not actual test discovery. No additional build, test, workflow execution or release. No coverage exclusions. Actual current coverage, compilation and the 17 historical failures require fresh authorized validation. The historical diagnostic is not a reliable map of exact current coverage gaps after the subsequent additions.
+
+Commits: [5e6725b](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/5e6725b39faaba81a339f235e18d122ecb0dad1b), [f7e33b6](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/f7e33b60610c06903b58a5070b0c327dc01dd1c5).

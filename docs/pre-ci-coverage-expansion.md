@@ -346,3 +346,7 @@ Added 66 plugin cases, including 15 shared helper rows (81 additional planned ex
 ## Fifth post-diagnostic source-only pass (2026-12-01)
 
 Added 40 shared native identity and snapshot cases, separately compiled for both plugin and helper (80 additional planned executions). Expected floors: 2848 plugin, 1588 helper and 297 PowerShell scenarios, totaling 4733. Verified native output-length conventions against Microsoft Win32 documentation; preserve unknown baseline HWND observations and reject invalid or partially written PID/class data rather than treating missing information as proof of a newly created window. See [coverage gap follow-up](coverage-gap-followup.md#fifth-targeted-source-only-pass). Counts checked from source diff and linked test project. No build/test/CI execution or new coverage measurement.
+
+## Sixth post-diagnostic source-only pass (2026-12-01)
+
+Added 55 plugin cases, including 20 shared helper rows (75 additional planned executions). Expected floors: 2903 plugin, 1608 helper and 297 PowerShell scenarios, totaling 4808. Hardened working-directory fallback, exact settings transaction verification, and icon lookup/metadata boundaries. See [coverage gap follow-up](coverage-gap-followup.md#sixth-targeted-source-only-pass). Counts checked from source diff and linked test project. No build/test/CI execution or new coverage measurement.
