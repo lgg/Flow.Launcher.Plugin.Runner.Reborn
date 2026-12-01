@@ -1,0 +1,13 @@
+{
+  "ID": "B84A2F8D94C7428FADB32642E1805B61",
+  "ActionKeyword": "r",
+  "Name": "Plugin Runner Reborn",
+  "Description": "Custom command shortcuts, advanced arguments and multi-monitor window placement. Maintained by @lgg.",
+  "Author": "lgg (@lgg)",
+  "Version": "3.0.0",
+  "Language": "csharp",
+  "Website": "https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn",
+  "IcoPath": "Images\\reborn.png",
+  "ExecuteFileName": "Flow.Launcher.Plugin.Runner.Reborn.dll",
+  "MinimumAppVersion": "2.1.4"
+}

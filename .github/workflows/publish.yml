@@ -21,19 +21,31 @@ concurrency:
 
 jobs:
   publish:
-    if: ${{ vars.REBORN_CI_AUTHORIZED == 'true' && vars.REBORN_RELEASE_AUTHORIZED == 'true' && github.ref == 'refs/heads/master' }}
-    runs-on: [self-hosted, Windows, X64, runner-reborn-ci]
+    if: ${{ vars.REBORN_CI_AUTHORIZED == 'true' && vars.REBORN_WINDOWS_RUNNER_LABEL != '' && vars.REBORN_WINDOWS_RUNNER_NAME != '' && vars.REBORN_RELEASE_AUTHORIZED == 'true' && github.ref == 'refs/heads/master' }}
+    runs-on: [self-hosted, Windows, X64, "${{ vars.REBORN_WINDOWS_RUNNER_LABEL }}"]
     timeout-minutes: 15
     permissions:
       contents: write
       actions: read
     steps:
+      - name: Verify authorized dedicated runner
+        shell: pwsh
+        env:
+          EXPECTED_RUNNER_NAME: ${{ vars.REBORN_WINDOWS_RUNNER_NAME }}
+          ACTUAL_RUNNER_NAME: ${{ runner.name }}
+          ACTUAL_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          if ($env:ACTUAL_RUNNER_ENVIRONMENT -ne 'self-hosted' -or
+              [string]::IsNullOrWhiteSpace($env:EXPECTED_RUNNER_NAME) -or
+              $env:ACTUAL_RUNNER_NAME -cne $env:EXPECTED_RUNNER_NAME) { throw 'Unexpected validation runner' }
       - name: Check successful validation and identical source tree
         id: validation
         uses: actions/github-script@v7
         env:
           VALIDATION_RUN_ID: ${{ inputs.validation_run_id }}
           VERSION: ${{ inputs.version }}
+          EXPECTED_RUNNER_NAME: ${{ vars.REBORN_WINDOWS_RUNNER_NAME }}
+          EXPECTED_RUNNER_LABEL: ${{ vars.REBORN_WINDOWS_RUNNER_LABEL }}
         with:
           script: |
             const id = Number(process.env.VALIDATION_RUN_ID);
@@ -42,8 +54,16 @@ jobs:
             const repo = context.repo;
             const run = (await github.rest.actions.getWorkflowRun({...repo, run_id:id})).data;
             if (run.conclusion !== 'success' || run.event !== 'workflow_dispatch' ||
-                !['reborn-v3','master'].includes(run.head_branch) || !run.path.startsWith('.github/workflows/build.yml') ||
+                !['reborn-v3','master'].includes(run.head_branch) || run.path.split('@')[0] !== '.github/workflows/build.yml' ||
                 run.head_repository?.full_name !== repo.owner + '/' + repo.repo) throw new Error('Validation run is not an approved successful Reborn build');
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt, {...repo, run_id:id, attempt_number:run.run_attempt, per_page:100});
+            const validation = jobs.filter(job => job.name === 'validate');
+            const required = ['self-hosted','windows','x64',process.env.EXPECTED_RUNNER_LABEL.toLowerCase()];
+            if (validation.length !== 1 || validation[0].conclusion !== 'success' ||
+                validation[0].runner_name !== process.env.EXPECTED_RUNNER_NAME ||
+                !required.every(label => (validation[0].labels ?? []).some(actual => actual.toLowerCase() === label))) {
+              throw new Error('Validation did not run on the authorized dedicated Windows runner');
+            }
             const verified = (await github.rest.repos.getCommit({...repo, ref:run.head_sha})).data;
             const current = (await github.rest.repos.getCommit({...repo, ref:context.sha})).data;
             if (verified.commit.tree.sha !== current.commit.tree.sha) throw new Error('Master tree differs from validated source');
@@ -56,27 +76,31 @@ jobs:
               throw new Error('Tag already exists; review it before publishing');
             } catch (error) { if (error.status !== 404) throw error; }
             core.setOutput('sha', run.head_sha);
+            core.setOutput('attempt',String(run.run_attempt));
       - uses: actions/download-artifact@v4
         with:
-          name: runner-reborn-validated-package
+          name: runner-reborn-validated-package-attempt-${{ steps.validation.outputs.attempt }}
           run-id: ${{ inputs.validation_run_id }}
           github-token: ${{ github.token }}
-          path: validated
+          path: ${{ runner.temp }}/reborn-validated-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Verify artifact integrity
         shell: pwsh
         env:
           VERIFIED_SHA: ${{ steps.validation.outputs.sha }}
           RELEASE_VERSION: ${{ inputs.version }}
+          VERIFIED_RUN_ID: ${{ inputs.validation_run_id }}
+          VERIFIED_ATTEMPT: ${{ steps.validation.outputs.attempt }}
+          ARTIFACT_DIRECTORY: ${{ runner.temp }}/reborn-validated-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
-          $metadata = Get-Content validated/artifact-metadata.json -Raw | ConvertFrom-Json
-          if ($metadata.commit -ne $env:VERIFIED_SHA -or $metadata.version -ne $env:RELEASE_VERSION) { throw "Artifact source/version mismatch" }
-          $hash = (Get-FileHash validated/Flow.Launcher.Plugin.Runner.Reborn.zip -Algorithm SHA256).Hash
+          $metadata = Get-Content (Join-Path $env:ARTIFACT_DIRECTORY 'artifact-metadata.json') -Raw | ConvertFrom-Json
+          if ($metadata.commit -ne $env:VERIFIED_SHA -or $metadata.version -ne $env:RELEASE_VERSION -or $metadata.runId -ne $env:VERIFIED_RUN_ID -or $metadata.runAttempt -ne $env:VERIFIED_ATTEMPT) { throw "Artifact source/version mismatch" }
+          $hash = (Get-FileHash (Join-Path $env:ARTIFACT_DIRECTORY 'Flow.Launcher.Plugin.Runner.Reborn.zip') -Algorithm SHA256).Hash
           if ($hash -ne $metadata.sha256) { throw "Artifact SHA256 mismatch" }
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ inputs.version }}
           target_commitish: ${{ github.sha }}
-          files: validated/Flow.Launcher.Plugin.Runner.Reborn.zip
+          files: ${{ runner.temp }}/reborn-validated-${{ github.run_id }}-${{ github.run_attempt }}/Flow.Launcher.Plugin.Runner.Reborn.zip
           fail_on_unmatched_files: true
           generate_release_notes: true
           draft: false

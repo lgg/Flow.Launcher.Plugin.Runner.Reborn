@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);PLACEMENT_HELPER</DefineConstants>
+    <Version>3.0.0</Version>
+    <AssemblyName>RunnerReborn.PlacementHelper</AssemblyName>
+    <AssemblyTitle>Plugin Runner Reborn - Elevated Window Placement</AssemblyTitle>
+    <Authors>lgg</Authors>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RunnerReborn.HelperTests" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Services/ElevatedLaunchService.cs" Link="ElevatedLaunchService.cs" />
+    <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Services/PlacementCoordinator.cs" Link="PlacementCoordinator.cs" />
+    <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Services/PlacementPolling.cs" Link="PlacementPolling.cs" />
+    <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Services/WindowPlacementService.cs" Link="WindowPlacementService.cs" />
+    <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Infrastructure/TerminalArguments.cs" Link="TerminalArguments.cs" />
+    <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Infrastructure/CommandArguments.cs" Link="CommandArguments.cs" />
+    <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Infrastructure/HelperLaunchRequest.cs" Link="HelperLaunchRequest.cs" />
+    <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Infrastructure/BatchEnvironment.cs" Link="BatchEnvironment.cs" />
+    <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Infrastructure/LaunchOptions.cs" Link="LaunchOptions.cs" />
+    <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Infrastructure/ExecutablePathResolver.cs" Link="ExecutablePathResolver.cs" />
+  </ItemGroup>
+</Project>

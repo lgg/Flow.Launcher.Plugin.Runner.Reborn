@@ -206,3 +206,12 @@ FakesAssemblies/
 
 # JetBrains IDEs
 .idea/
+
+# Reborn package outputs
+package/
+*.zip
+
+artifact-metadata.json
+validated/
+
+HelperTestResults/

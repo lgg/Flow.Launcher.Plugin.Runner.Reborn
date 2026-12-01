@@ -1,0 +1,33 @@
+# Changelog
+
+## 3.0.0 (unreleased)
+
+- Independent Plugin Runner Reborn identity maintained by @lgg; original MIT license and contributor credits retained.
+- Case-insensitive shortcuts, Windows command-line tokenization and optional positional parameters (upstream #36, #31, #30; adapted from PRs #58, #60, #61).
+- Unified executable and working directory handling (upstream #63).
+- Per-command batch console visibility (upstream #29 / PR #62) and custom icons (upstream #44).
+- Per-command monitor selection, native startup positioning for explicit new Windows Terminal windows, identity-ranked Win32 relocation and opt-in existing window relocation.
+- Explicit JSON import of original Runner settings; original settings are not modified. Verified saved-file payload, case-sensitive edits, portable icon storage and safe Explorer timeout.
+- Updated Flow Launcher SDK and .NET target; .NET 10 LTS standalone elevated helper; manual-only self-hosted validation, packaging and explicitly authorized release from the verified artifact.
+
+Elevation regression audit: apply native Terminal hints only after the actual launch process has a valid baseline, retain original arguments when optional hints fail validation, and recheck elevated placement ordering before helper launch.
+
+Counterexample audit: preserve absent argument token boundaries across adjacent quotes and backslashes, separate intermediate marker and final argv size limits, and discard injected Terminal position hints after failed snapshots.
+
+Convergence audit: preserve literal executable/directory selections and uncopied icon references containing percent signs; keep manual environment-variable templates intact.
+
+Execution audit: preflight actual elevated batch launches, account for generated cmd wrapper length, preserve native Explorer ordering, validate loaded commands before execution, and share working-directory fallback across elevation.
+
+Launch-boundary audit: preserve literal Explorer and selected icon paths, support file-URI working directories, validate helper fields before elevation and on receipt, reject duplicate/noncanonical batch variables and recheck command freshness immediately before process launch.
+
+Portability audit: copy relative source-profile icons, avoid unrelated Explorer directory probes, restore settings watermark and list virtualization, tighten shell-association window evidence, verify archived binary hashes and runtime inventory.
+
+Contract audit: fix coordinator call signature, suppress stale native positioning hints, verify host JSON shape, reject duplicate fields, bound retained substitutions, require complete process snapshots and conservative protocol placement.
+
+Boundary audit: prevent working-directory executable shadowing and stale-result launches, isolate batch environment names, tighten native Terminal option detection and Win32 snapshot/move validation, avoid SDK installation in development CI.
+
+Final pre-CI regression audit: resolved branch conflicts, corrected adjacent argv rendering, added invocation-order coordination and verified process ancestry, isolated confirmed settings, improved partial imports and strengthened build-output provenance.
+
+Additional deep audit: argument quoting/limits and native argv fixtures, batch-value separation, repeated-launch cancellation, robust settings verification, icon decode bounds and network-aware query caching, Terminal global option/package detection, graceful fallback for placement failures, exact validated assembly/ZIP and workflow attempt provenance.
+
+Automated Windows verification: [run 46747359248](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46747359248) passed 3,184 plugin tests, 1,762 helper tests and 297 PowerShell contract checks. Both production assemblies achieved 100% measured lines, branches and reported methods (only the generated WPF reflection bridge is excluded). Manual desktop acceptance, dedicated-runner release validation and publication remain pending.

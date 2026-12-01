@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat Code Coverage">
+        <Configuration>
+          <!-- Keep the established report and retain raw IL branch offsets for diagnosis. -->
+          <Format>cobertura,json</Format>
+          <Include>[Flow.Launcher.Plugin.Runner.Reborn]*</Include>
+          <!-- Only the WPF markup compiler's framework bridge, not XAML,
+               InitializeComponent, handwritten UI code, or async state machines. -->
+          <Exclude>[Flow.Launcher.Plugin.Runner.Reborn]XamlGeneratedNamespace.GeneratedInternalTypeHelper</Exclude>
+          <IncludeTestAssembly>false</IncludeTestAssembly>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

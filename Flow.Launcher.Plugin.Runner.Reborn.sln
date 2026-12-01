@@ -1,0 +1,48 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 16
+VisualStudioVersion = 16.0.30128.74
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Flow.Launcher.Plugin.Runner.Reborn", "Flow.Launcher.Plugin.Runner.Reborn\Flow.Launcher.Plugin.Runner.Reborn.csproj", "{4EB7F8F4-97BD-42A6-B38F-349B260398DE}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{687211DD-FAAC-44A8-B25D-2EDD64E80991}"
+	ProjectSection(SolutionItems) = preProject
+		README.md = README.md
+		CHANGELOG.md = CHANGELOG.md
+	EndProjectSection
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "RunnerReborn.PlacementHelper", "RunnerReborn.PlacementHelper\RunnerReborn.PlacementHelper.csproj", "{E942B5A4-7404-4550-9D81-E7F0A32D3A1B}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "RunnerReborn.Tests", "RunnerReborn.Tests\RunnerReborn.Tests.csproj", "{7C302390-C817-4812-82BD-B9DD6B6CAF48}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "RunnerReborn.HelperTests", "RunnerReborn.HelperTests\RunnerReborn.HelperTests.csproj", "{F4793961-061B-4451-881E-1AC2C8C0E46B}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{F4793961-061B-4451-881E-1AC2C8C0E46B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F4793961-061B-4451-881E-1AC2C8C0E46B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F4793961-061B-4451-881E-1AC2C8C0E46B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F4793961-061B-4451-881E-1AC2C8C0E46B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7C302390-C817-4812-82BD-B9DD6B6CAF48}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7C302390-C817-4812-82BD-B9DD6B6CAF48}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7C302390-C817-4812-82BD-B9DD6B6CAF48}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7C302390-C817-4812-82BD-B9DD6B6CAF48}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E942B5A4-7404-4550-9D81-E7F0A32D3A1B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E942B5A4-7404-4550-9D81-E7F0A32D3A1B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E942B5A4-7404-4550-9D81-E7F0A32D3A1B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E942B5A4-7404-4550-9D81-E7F0A32D3A1B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4EB7F8F4-97BD-42A6-B38F-349B260398DE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4EB7F8F4-97BD-42A6-B38F-349B260398DE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4EB7F8F4-97BD-42A6-B38F-349B260398DE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4EB7F8F4-97BD-42A6-B38F-349B260398DE}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {A8CBAF43-79B2-4361-A9D4-E09A2D6E2126}
+	EndGlobalSection
+EndGlobal

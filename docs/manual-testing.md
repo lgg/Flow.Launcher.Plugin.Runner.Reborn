@@ -1,0 +1,86 @@
+# Manual verification checklist (pending)
+
+Use the owner-authorized, successfully built test package for local acceptance. This does not substitute for the dedicated-runner release validation. See [installation](../README.md#installation). Test on Windows 10 22H2 x64 and Windows 11 x64 with Flow Launcher 2.1.4 or later. Record OS/Flow/plugin versions, monitor topology and actual results.
+
+## Migration and settings
+
+- [ ] Back up original Runner settings; install Reborn with a unique ID and check visible name, author, version and links.
+- [ ] Import the old JSON, verify all aliases (t, ta, d, da, h, c, g, gh) and argument/admin/workdir values. Verify duplicate aliases with different arguments are retained.
+- [ ] Disable original Runner; set global keyword if desired; verify no duplicate results.
+- [ ] Save multiple edits, reopen settings, restart Flow, change a saved field back, test Ctrl+S, search, add/delete, drag reorder and unsaved-change handling.
+- [ ] Check automatic/PNG/ICO/EXE/default icons, preview, portable Icons directory, missing custom icon fallback and path expansion.
+
+## Launching and arguments
+
+- [ ] Launch bare wt.exe/taskmgr.exe, quoted full paths, %ENV% paths, URLs and registered app protocols.
+- [ ] Verify explicit directory with spaces, quoted C:\, blank fallback, nonexistent folder warning and {explorer}.
+- [ ] Verify uppercase aliases, quoted paths/empty arguments, embedded quotes, trailing backslashes, positional/wildcard/missing arguments and duplicate shortcut ranking.
+- [ ] Verify normal and elevated .cmd/.bat launching a GUI app; enabling Hide console window should not hide the GUI, disabling preserves normal console behavior.
+- [ ] Verify cancellation of UAC (including non-English Windows); no target launch and no false success.
+
+- [ ] Verify explicit empty batch arguments, paths with percent signs and shell metacharacters, and rejection of embedded quotes/line breaks in dynamic batch values.
+- [ ] Verify network icon lookup does not block search and browse/import stores a bounded local PNG.
+
+## Window placement
+
+- [ ] For t and ta with -w new, start Flow on each available monitor; Terminal appears on that monitor.
+- [ ] For d and da, repeat with Task Manager initially closed and initially running; verify normal vs explicitly elevated behavior.
+- [ ] Rapidly launch the same executable from two displays and verify older in-process relocation does not move the later window; test stable and preview Terminal aliases.
+- [ ] Test Happ (h), Notepad, another ordinary GUI app, delayed startup and a batch launcher that starts a child GUI.
+- [ ] Exercise System default, Same monitor as Flow Launcher, mouse, primary and specific display; test cursor on a different display from Flow.
+- [ ] Test existing-window option on/off, multiple existing windows, minimized/maximized windows, mixed DPI, negative coordinates, smaller work areas and disconnected/reconnected display.
+- [ ] Check no unrelated windows moved, no launcher UI hangs, and bounded timeout for programs without visible windows.
+- [ ] Verify helper UAC, cancellation, behavior if missing, different account limitations and diagnostics. Verify Flow itself remains unelevated.
+- [ ] Verify c/g/gh and URL launches retain original behavior.
+
+## Release/install
+
+- [ ] Validate ZIP root manifest and DLL, icon, helper files and MIT license; install directly through Flow and verify independent settings.
+- [ ] Verify update/reinstall retains commands and icons; uninstalling Reborn does not delete the original plugin's data.
+- [ ] After release and store approval, verify listing, icon, maintainer, installation, repository link and automatic update path.
+
+## Follow-up regression checks
+
+- [ ] Import a legacy array with valid and malformed entries; verify valid commands are retained, skip counts are accurate and duplicate aliases with different options survive.
+- [ ] Attempt an invalid/failed settings save; verify search still uses the last confirmed settings and the draft remains editable.
+- [ ] Launch the same app rapidly from different monitors while an older invocation is resolving an Explorer path; verify no stale in-process placement takes precedence.
+- [ ] Verify adjacent quoted positional values, visible/static batch commands and elevated batch commands on the dedicated Windows setup.
+
+## Boundary audit follow-up
+
+- [ ] Use a controlled test directory containing a same-named fixture and verify a bare system command still resolves to System32; explicit relative paths remain supported.
+- [ ] Change/delete a command while a prior query result is retained; verify stale results request a new search instead of launching the old target.
+- [ ] Verify a hidden/cloaked or closed candidate is skipped if its state changes before relocation, and test the behavior of windows that move themselves after startup.
+
+## Contract audit follow-up
+
+- [ ] Verify save/restart with the host's Settings.json object; import legacy arrays separately and report duplicate fields.
+- [ ] Rapidly invoke Terminal from two monitors while the first invocation is still preparing its launch; verify stale native hints are not retained where cancellation is detected before launch.
+- [ ] Open a URL in an existing browser and in a new browser instance; verify no existing unrelated browser window is moved.
+
+## Portability audit follow-up
+
+- [ ] Import a copied Reborn Settings.json with its Icons directory, then remove the source directory; verify imported custom icons still resolve. Repeat with missing assets and review the reported count.
+- [ ] Check the empty search watermark, keyboard focus, disabled controls and smooth pixel scrolling/reordering in a large command list.
+- [ ] Open a local Explorer folder while another network folder is offline; verify unrelated network paths are not probed during ranking. Verify cloaked windows are skipped when the Shell exposes them.
+- [ ] Launch a document or shortcut through Shell; verify existing unrelated handler windows are not moved.
+- [ ] Verify the self-contained helper runtime inventory and archive-entry SHA-256 checks on the authorized runner.
+
+## Launch boundary audit follow-up
+
+- [ ] Use an Explorer directory containing a literal percent-delimited environment-variable name and launch an explicit relative fixture. Confirm the original directory is used.
+- [ ] Select an icon with a percent-delimited filename and verify it is copied correctly; check a file-URI working directory.
+- [ ] Change/delete a command during slow launch preparation and verify the old command is not started when the final freshness check detects the change.
+
+## Execution audit follow-up
+
+- [ ] Verify an oversized elevated batch request is rejected before UAC and a valid request still launches.
+- [ ] Open several Explorer windows; minimize them and verify `{explorer}` prefers the foremost non-minimized eligible window, then the foremost minimized eligible window.
+- [ ] Use a working directory unavailable to the elevated account; verify the warning and target-directory fallback. Check native cmd UNC limitations separately.
+- [ ] Load a controlled invalid configuration and verify invalid commands are rejected before launch preparation.
+
+- [ ] Browse to an executable and working directory with a literal percent-delimited name; change the corresponding environment variable and verify the chosen paths remain unchanged. Verify ordinary browse paths and manual environment-variable templates still work.
+
+- [ ] Verify missing quoted path segments, adjacent quoted spans with missing arguments and explicitly empty values against a controlled argv fixture. Confirm a failed window snapshot does not retain an injected Terminal position hint.
+
+- [ ] Verify ordinary and elevated Terminal new-window launches, explicit caller positions, failed snapshot fallback and optional hint length limits. Verify rapid overlapping invocations before UAC; distinguish already-issued UAC requests from requests still being prepared in the plugin.

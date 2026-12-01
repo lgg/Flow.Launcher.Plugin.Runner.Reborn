@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>RunnerReborn.HelperTests</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);HELPER_TESTS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../RunnerReborn.PlacementHelper/RunnerReborn.PlacementHelper.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" PrivateAssets="all" />
+    <PackageReference Include="coverlet.collector" Version="6.0.4" PrivateAssets="all" />
+  </ItemGroup>
+  <!-- Compile the same behavioral fixtures against the actual helper assembly,
+       not against a copy of the production sources or the in-process plugin. -->
+  <ItemGroup>
+    <Compile Include="../RunnerReborn.Tests/BatchArgumentTests.cs" Link="Shared/BatchArgumentTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/BatchExecutionTests.cs" Link="Shared/BatchExecutionTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/CommandArgumentsTests.cs" Link="Shared/CommandArgumentsTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/HelperLaunchRequestTests.cs" Link="Shared/HelperLaunchRequestTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/LaunchBoundaryTests.cs" Link="Shared/LaunchBoundaryTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/TerminalArgumentsTests.cs" Link="Shared/TerminalArgumentsTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/PlacementCoordinatorTests.cs" Link="Shared/PlacementCoordinatorTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/PlacementPollingTests.cs" Link="Shared/PlacementPollingTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/WindowEvidenceTests.cs" Link="Shared/WindowEvidenceTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/WindowMoveTests.cs" Link="Shared/WindowMoveTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/PlacementOrchestrationTests.cs" Link="Shared/PlacementOrchestrationTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/NativeProcessOperationsTests.cs" Link="Shared/NativeProcessOperationsTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/RegistryResolutionTests.cs" Link="Shared/RegistryResolutionTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/ResolverOperationsTests.cs" Link="Shared/ResolverOperationsTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/MonitorOperationsTests.cs" Link="Shared/MonitorOperationsTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/TrackingProcess.cs" Link="Shared/TrackingProcess.cs" />
+    <Compile Include="../RunnerReborn.Tests/ElevatedLaunchServiceTests.cs" Link="Shared/ElevatedLaunchServiceTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/NativeArgumentsTests.cs" Link="Shared/NativeArgumentsTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/TestAssembly.cs" Link="Shared/TestAssembly.cs" />
+    <Compile Include="../RunnerReborn.Tests/PathResolutionTests.cs" Link="Shared/PathResolutionTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/WindowPlacementTests.cs" Link="Shared/WindowPlacementTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/NativeEnumerationTests.cs" Link="Shared/NativeEnumerationTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/NativeWindowSnapshotTests.cs" Link="Shared/NativeWindowSnapshotTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/StaFixture.cs" Link="Shared/StaFixture.cs" />
+    <Compile Include="../RunnerReborn.Tests/PlacementDecisionMatrixTests.cs" Link="Shared/PlacementDecisionMatrixTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/MonitorGeometryMatrixTests.cs" Link="Shared/MonitorGeometryMatrixTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/LaunchOptionsTests.cs" Link="Shared/LaunchOptionsTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/DecodedPathTests.cs" Link="Shared/DecodedPathTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/BoundaryCoverageTests.cs" Link="Shared/BoundaryCoverageTests.cs" />
+  </ItemGroup>
+</Project>
