@@ -338,3 +338,7 @@ Reopened the raw Cobertura and all 17 failing TRX results from the hosted diagno
 ## Third post-diagnostic source-only pass (2026-12-01)
 
 Reexamined the historical raw Cobertura XML at `36d25b6` and the current development sources. Added 87 plugin cases (1 Fact + 86 InlineData), including 32 linked helper cases (119 additional planned executions). Expected floors: 2742 plugin, 1533 helper and 297 PowerShell scenarios, totaling 4572. Actual discovery, pass/fail and coverage are not yet measured. Details: [coverage gap follow-up](coverage-gap-followup.md#third-targeted-source-only-pass). No build, test, workflow dispatch, coverage exclusions or release.
+
+## Fourth post-diagnostic source-only pass (2026-12-01)
+
+Added 66 plugin cases, including 15 shared helper rows (81 additional planned executions). The expected floors are 2808 plugin, 1548 helper and 297 PowerShell scenarios, totaling 4653. Hardened per-candidate executable search, migration-root lookup and Explorer automation input. See [coverage gap follow-up](coverage-gap-followup.md#fourth-targeted-source-only-pass). Counts checked against the GitHub compare diff and linked test project. No build, test, workflow execution or measured coverage in this pass.

@@ -110,3 +110,24 @@ Reexamined the archived Cobertura XML from the historical diagnostic run 4668051
 The counts were checked against the GitHub compare diff and helper project linked-file list. The 32 shared rows are counted separately for each test assembly. Source changes are not a new successful validation. Coverage of generated WPF helper glue, separate release-process instrumentation, defensive unreachable paths and physical Windows desktop behaviors remains distinct; do not claim a new percentage or that the 17 old failures pass before authorized execution. No workflow configuration changes.
 
 Commits: [da00603](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/da00603233b74cc7a076380ba646f294f0795e7e), [ecda01f](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/ecda01fe8fbbc6815bbef6bd2fd001b34c5cb52a).
+
+## Fourth targeted source-only pass
+
+Reviewed current source and regression fixtures against the historical coverage-gap inventory. This pass addresses concrete fallback and automation input problems, without fabricating a new uncovered-line inventory or adding duplicate tests solely to increase counts.
+
+| Area | Source changes and regression scope |
+| --- | --- |
+| Executable resolution | Isolate expected file probe and canonicalization failures per candidate; a broken extensionless, COM or other PATHEXT candidate must not mask a usable next extension. Fifteen shared cases cover five expected exception families and their fallback behavior. |
+| Settings migration | Accept only absolute, NUL-free migration roots; never probe relative to the process cwd if a special-folder lookup or profile path is missing or malformed. Continue through documented migration precedence after expected I/O and access failures. Thirty cases cover invalid roots and unavailable candidates. |
+| Explorer discovery | Reject malformed source/location strings and nonintegral automation HWND values before ranking; preserve supported integral types and skip invalid handles without masking a valid later observation. Twenty-one cases cover malformed and supported values. |
+
+| Scope | Prior source floor | Additional cases | Current source floor |
+| --- | ---: | ---: | ---: |
+| Plugin | 2742 | 66 | 2808 |
+| Helper | 1533 | 15 | 1548 |
+| PowerShell | 297 | 0 | 297 |
+| Total | 4572 | 81 | 4653 |
+
+The counts are verified from source diffs, not test discovery. Current-tree compilation, the 17 historical failures, and actual new line/branch/method coverage remain unverified. The next meaningful coverage iteration requires a fresh authorized report; generated WPF glue, native desktop operations and separately executed release helper instrumentation have not been artificially excluded. No workflow configuration changes or CI dispatches.
+
+Commits: [f002b3e](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/f002b3e617a5b312414fb10eda460bc8266149d0), [526745c](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/526745c135f83f8a3b05e0651e83090621b117aa).
