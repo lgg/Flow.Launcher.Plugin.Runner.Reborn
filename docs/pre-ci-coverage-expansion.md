@@ -122,3 +122,21 @@ The suite defines **1,022 cases in 36 test files**, independently recounted from
 Revalidate window identity immediately before native relocation writes, reducing the handle-reuse race during geometry collection. Check cancellation before and after confirmation delays, identity checks and completed monitor observations, restoring DPI context on failure. The new host-save fixture observes active results while the host is writing and verifies rollback or publication after persisted payload verification; assertions are outside the production exception boundary. No coverage filter changes.
 
 No build, test execution or coverage measurement. The count is source-derived, and the minimum discovery floor is 1022. Static inspection cannot establish compilation or actual line/branch coverage. The remaining coverage gaps must ultimately be measured with the expanded suite on explicitly approved Windows CI; avoid adding duplicate scenarios just to increase counts. No merge or release.
+
+## Seventh source-only pass
+
+The suite defines **1,048 cases in 36 test files**, recounted independently (445 + 603). Added 26 cases since the preceding pass and 714 since the verified 334-case baseline.
+
+| Area | Added |
+|---|---:|
+| Native move failure and restoration boundaries | 8 |
+| Terminal alias, Task Manager and shell executable identity | 10 |
+| Process identity failure without image or package lookup | 1 |
+| Real ICO decoding, largest-frame selection and invalid assets | 7 |
+| **Total** | **26** |
+
+Test reliability: disable parallel xUnit collections because test classes share Runner's process-global host, active commands, icon storage/cache and environment variables. Explicit concurrency fixtures retain their own tasks and threads. Record supersession, cancellation and ownership observations outside production exception handlers; assert exact failure diagnostics instead of accepting any warning. This avoids tests falsely passing when a callback assertion is swallowed by a best-effort operation.
+
+The existing summary script now also emits coverage-gaps.json, containing class-level uncovered source line numbers and incomplete branch evidence from the same Cobertura report. It preserves raw condition coverage and does not sum duplicate source lines across classes. The existing aggregate counters and coverage filters remain unchanged.
+
+No builds, tests, workflow dispatches or new coverage measurements were performed. The new report generation, ICO decoding fixtures and expanded suite are not runtime-validated. The helper's independent executable entry adapter, real host, UAC, actual monitor hardware and generated glue remain verification boundaries. The discovery floor is 1048. At this stage further static test-count increases are not evidence of additional coverage; use the next explicitly approved Windows run to identify and prioritize actual gaps. No merge or release.
