@@ -1,0 +1,188 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Flow.Launcher.Plugin.Runner.Reborn.Services;
+using Xunit;
+using static Flow.Launcher.Plugin.Runner.Reborn.Services.WindowPlacementService;
+
+namespace RunnerReborn.Tests;
+
+public class WindowEvidenceTests
+{
+    private static readonly int Root=int.MaxValue-10,Other=int.MaxValue-11;
+    private const string Exe=@"C:\fixture\app.exe",Different=@"C:\fixture\other.exe";
+    private static IntPtr H(int value)=>new(value);
+    private static Window W(int handle,int pid,long started,string? path=Exe)=>new(H(handle),pid,started,path,"Main");
+    private static LaunchSnapshot Snapshot(Window? old=null,long time=100,int foreground=99)=>
+        new(new Target("fixture",H(98)),old==null?new():new(){[old.Handle]=old},H(foreground),time);
+
+    [Theory]
+    [InlineData("flow")]
+    [InlineData("self")]
+    [InlineData("unknown-time")]
+    public void ExcludedWindowsCannotBeAuthorizedByOtherwiseMatchingEvidence(string mode)
+    {
+        var candidate=W(mode=="flow"?98:1,mode=="self"?Environment.ProcessId:Root,mode=="unknown-time"?0:150);
+        Assert.Equal(MatchEvidence.None,Evidence(candidate,Snapshot(),candidate.Pid,candidate.Started,
+            new Dictionary<int,long>{{candidate.Pid,candidate.Started}},Exe,candidate.Handle,true));
+    }
+
+    [Theory]
+    [InlineData(false,false,false)]
+    [InlineData(false,true,true)]
+    [InlineData(true,false,true)]
+    [InlineData(true,true,true)]
+    public void NewlyObservedRootRequiresNewProcessOrActivation(bool startedAfterCapture,bool activated,bool eligible)
+    {
+        long time=startedAfterCapture?150:50;
+        var candidate=W(1,Root,time);
+        Assert.Equal(eligible?MatchEvidence.NewRoot:MatchEvidence.None,
+            Evidence(candidate,Snapshot(),Root,time,new Dictionary<int,long>(),Exe,activated?H(1):H(99),false,false));
+    }
+
+    [Theory]
+    [InlineData("new-pid",MatchEvidence.NewRoot)]
+    [InlineData("new-time",MatchEvidence.NewRoot)]
+    [InlineData("unknown-old-time",MatchEvidence.None)]
+    [InlineData("same-identity",MatchEvidence.None)]
+    public void BaselineHandleReuseRequiresPositiveIdentityEvidence(string mode,MatchEvidence expected)
+    {
+        var candidate=W(1,Root,150);
+        var old=W(1,mode=="new-pid"?Other:Root,mode=="new-time"?120:mode=="unknown-old-time"?0:150);
+        Assert.Equal(expected,Evidence(candidate,Snapshot(old),Root,150,new Dictionary<int,long>(),Exe,H(1),false,false));
+    }
+
+    [Theory]
+    [InlineData(true,true,true)]
+    [InlineData(false,true,false)]
+    [InlineData(true,false,false)]
+    [InlineData(false,false,false)]
+    public void ExistingRootWindowRequiresOptInAndForegroundButNotNewActivation(bool optIn,bool foreground,bool eligible)
+    {
+        var candidate=W(1,Root,50);
+        Assert.Equal(eligible?MatchEvidence.ExistingActivation:MatchEvidence.None,
+            Evidence(candidate,Snapshot(candidate,foreground:1),Root,50,new Dictionary<int,long>(),Exe,
+                foreground?H(1):H(2),optIn,false));
+    }
+
+    [Theory]
+    [InlineData("exact",MatchEvidence.NewDescendant)]
+    [InlineData("no-expected",MatchEvidence.NewDescendant)]
+    [InlineData("activated-other",MatchEvidence.NewDescendant)]
+    [InlineData("unrelated-background",MatchEvidence.None)]
+    [InlineData("old-time",MatchEvidence.None)]
+    [InlineData("reused-pid",MatchEvidence.None)]
+    public void DescendantEvidenceRequiresCorrectCreationTimeAndExecutableOrActivation(string mode,MatchEvidence expected)
+    {
+        var candidate=W(1,Other,mode=="old-time"?80:170,mode is "activated-other" or "unrelated-background"?Different:Exe);
+        var known=new Dictionary<int,long>{{Other,mode=="reused-pid"?169:candidate.Started}};
+        Assert.Equal(expected,Evidence(candidate,Snapshot(),Root,120,known,mode=="no-expected"?null:Exe,
+            mode=="activated-other"?H(1):H(99),false,false));
+    }
+
+    [Theory]
+    [InlineData("empty")]
+    [InlineData("none")]
+    [InlineData("ambiguous")]
+    public void CandidateSelectionNeverFallsBackToWeakerOrUnidentifiedWindow(string mode)
+    {
+        var a=W(1,Root,150);var b=W(2,Root,150);var c=W(3,Other,160);
+        (Window Window,MatchEvidence Evidence)[] candidates=mode switch
+        {
+            "empty"=>Array.Empty<(Window,MatchEvidence)>(),
+            "none"=>new[]{(a,MatchEvidence.None)},
+            _=>new[]{(a,MatchEvidence.NewRoot),(b,MatchEvidence.NewRoot),(c,MatchEvidence.NewActivation)}
+        };
+        Assert.Null(SelectBestCandidate(candidates,H(3)));
+    }
+
+    [Theory]
+    [InlineData("stable","terminal-package",true)]
+    [InlineData("preview","terminal-package",true)]
+    [InlineData("stable","terminal-stable",true)]
+    [InlineData("preview","terminal-stable",false)]
+    [InlineData("stable","terminal-preview",false)]
+    [InlineData("preview","terminal-preview",true)]
+    [InlineData("lookalike","terminal-package",false)]
+    public void TerminalInstallPathFallbackRecognizesOnlyKnownPackagePrefixes(string edition,string expected,bool matches)
+    {
+        string packages=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"WindowsApps");
+        string folder=edition=="stable"?"Microsoft.WindowsTerminal_1.2.3.4_x64__8wekyb3d8bbwe":
+            edition=="preview"?"Microsoft.WindowsTerminalPreview_1.2.3.4_x64__8wekyb3d8bbwe":"Microsoft.WindowsTerminalFake_1.2.3";
+        string path=Path.Combine(packages,folder,"WindowsTerminal.exe");
+        Assert.Equal(matches,MatchesExecutable(path,expected));
+        Assert.False(MatchesExecutable(Path.Combine(packages,folder,"helper.exe"),expected));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void KnownPackageFamilyCanIdentifyUnavailableImagePathButNotUnknownPackage(string? path)
+    {
+        Assert.True(MatchesExecutable(path,"terminal-package","Microsoft.WindowsTerminal_8wekyb3d8bbwe"));
+        Assert.False(MatchesExecutable(path,"terminal-package","Unrelated_123"));
+        Assert.False(MatchesExecutable(path,"terminal-package"));
+        Assert.False(MatchesExecutable(path,Exe));
+    }
+
+    [Theory]
+    [InlineData("zero-child")]
+    [InlineData("zero-root")]
+    [InlineData("older-child")]
+    [InlineData("same-pid")]
+    public void InvalidDescendantIdentityNeverReadsCurrentProcessTimes(string mode)
+    {
+        int child=mode=="same-pid"?1:3;
+        long time=mode=="zero-child"?0:mode=="older-child"?99:200;
+        long rootTime=mode=="zero-root"?0:100;
+        Assert.False(IsVerifiedDescendant(child,time,1,rootTime,new Dictionary<int,int>{{3,1}},
+            new Dictionary<int,long>(),_=>throw new InvalidOperationException("No valid identity")));
+    }
+
+    [Theory]
+    [InlineData("unreadable-live",false)]
+    [InlineData("exited-known",true)]
+    [InlineData("reused-known",false)]
+    [InlineData("known-too-old",false)]
+    [InlineData("known-too-new",false)]
+    [InlineData("live-known",true)]
+    public void KnownParentMustHaveChronologicallyValidAndNonRecycledIdentity(string mode,bool expected)
+    {
+        var parents=new Dictionary<int,int>{{3,2}};
+        if(mode=="unreadable-live")parents[2]=0;
+        long known=mode=="known-too-old"?99:mode=="known-too-new"?201:150;
+        long live=mode=="live-known"?150:mode=="reused-known"?160:0;
+        Assert.Equal(expected,IsVerifiedDescendant(3,200,1,100,parents,new Dictionary<int,long>{{2,known}},_=>live));
+    }
+
+    [Fact] public void ParentCycleWithEqualTimestampsCannotBecomeVerifiedDescendant()
+    {
+        var parents=new Dictionary<int,int>{{3,2},{2,3}};
+        Assert.False(IsVerifiedDescendant(3,200,1,100,parents,new Dictionary<int,long>(),_=>200));
+    }
+
+    [Theory]
+    [InlineData("source-height")]
+    [InlineData("target-width")]
+    [InlineData("target-height")]
+    [InlineData("old-width")]
+    [InlineData("old-height")]
+    [InlineData("width-overflow")]
+    [InlineData("height-overflow")]
+    public void InvalidGeometryIsRejectedBeforeClamping(string mode)
+    {
+        Rect old=new(){Left=0,Top=0,Right=100,Bottom=100};
+        Rect source=old,target=old;
+        switch(mode)
+        {
+            case "source-height":source.Bottom=0;break;
+            case "target-width":target.Right=0;break;
+            case "target-height":target.Bottom=0;break;
+            case "old-width":old.Right=0;break;
+            case "old-height":old.Bottom=0;break;
+            case "width-overflow":old.Left=target.Left=int.MinValue;old.Right=target.Right=int.MaxValue;break;
+            case "height-overflow":old.Top=target.Top=int.MinValue;old.Bottom=target.Bottom=int.MaxValue;break;
+        }
+        Assert.Null(FitToWorkArea(old,source,target));
+    }
+}
