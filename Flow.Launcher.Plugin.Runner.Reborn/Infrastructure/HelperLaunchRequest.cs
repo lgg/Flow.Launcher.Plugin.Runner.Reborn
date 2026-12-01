@@ -14,12 +14,17 @@ internal sealed record HelperLaunchRequest(string Monitor,string Executable,stri
     {
         ValidateFields();
         var basic=new[]{Monitor,Executable,Arguments,WorkingDirectory,MoveExisting?"1":"0",HideConsole?"1":"0"};
-        return BatchValues is {Count:>0} ? basic.Append(JsonSerializer.Serialize(BatchValues)).ToArray() : basic;
+        if (BatchValues is not {Count:>0}) return basic;
+        string json=JsonSerializer.Serialize(BatchValues);
+        if (json.Length>CommandArguments.MaximumCommandLineLength)
+            throw new FormatException("Elevated batch environment request is too long.");
+        return basic.Append(json).ToArray();
     }
 
     private void ValidateFields()
     {
-        if (Monitor.Length>1024 || Executable.Length>CommandArguments.MaximumCommandLineLength ||
+        if (Monitor==null || Executable==null || Arguments==null || WorkingDirectory==null ||
+            Monitor.Length>1024 || Executable.Length>CommandArguments.MaximumCommandLineLength ||
             Arguments.Length>CommandArguments.MaximumCommandLineLength ||
             WorkingDirectory.Length>CommandArguments.MaximumCommandLineLength ||
             new[]{Monitor,Executable,Arguments,WorkingDirectory}.Any(v=>v.IndexOf('\0')>=0) ||
@@ -34,7 +39,8 @@ internal sealed record HelperLaunchRequest(string Monitor,string Executable,stri
     internal static HelperLaunchRequest Parse(string[] args,Func<string,bool>? fileExists=null)
     {
         fileExists ??=File.Exists;
-        if ((args.Length!=6 && args.Length!=7) ||
+        if (args==null || (args.Length!=6 && args.Length!=7) ||
+            args.Any(value=>value==null) ||
             (args[4]!="0" && args[4]!="1") || (args[5]!="0" && args[5]!="1"))
             throw new ArgumentException("Invalid elevated launch request.");
         Dictionary<string,string>? values=null;

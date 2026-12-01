@@ -116,6 +116,8 @@ internal static class LaunchOptions
         string arguments, string? workingDirectory, bool moveExisting, bool hideConsole,IReadOnlyDictionary<string,string>? batchEnvironment=null)
     {
         // Validate the actual child launch before requesting administrator consent.
+        if (string.IsNullOrWhiteSpace(helper) || helper.IndexOf('\0')>=0 || !Path.IsPathFullyQualified(helper))
+            throw new ArgumentException("Invalid placement helper path.",nameof(helper));
         Validate(executable,arguments,workingDirectory,false,batchEnvironment);
         var info = new ProcessStartInfo(helper) { UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(helper) ?? "" };
         var request = new HelperLaunchRequest(monitor ?? "",executable,arguments,workingDirectory ?? "",moveExisting,hideConsole,batchEnvironment);

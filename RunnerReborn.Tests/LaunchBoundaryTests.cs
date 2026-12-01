@@ -209,10 +209,29 @@ public class LaunchBoundaryTests
         var expansion=CommandArguments.FormatBatch("{0}",new[]{value});
         LaunchOptions.Validate(executable,expansion.Arguments,null,false,expansion.Environment);
         var request=new HelperLaunchRequest("",executable,expansion.Arguments,"",false,true,expansion.Environment);
-        string[] fields=request.ToArguments();
-        Assert.True(fields[6].Length>CommandArguments.MaximumCommandLineLength);
-        Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(fields,_=>throw new InvalidOperationException("No target probe")));
+        string json=System.Text.Json.JsonSerializer.Serialize(expansion.Environment);
+        Assert.True(json.Length>CommandArguments.MaximumCommandLineLength);
+        Assert.Throws<FormatException>(()=>request.ToArguments());
+        Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(
+            new[]{"",executable,expansion.Arguments,"","0","1",json},
+            _=>throw new InvalidOperationException("No target probe")));
         Assert.Throws<FormatException>(()=>LaunchOptions.BuildHelper(@"C:\helper.exe",null,executable,
             expansion.Arguments,null,false,true,expansion.Environment));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("helper.exe")]
+    [InlineData(@"C:helper.exe")]
+    [InlineData(@"\helper.exe")]
+    [InlineData("https://example.com/helper.exe")]
+    [InlineData("C:\\bad\0helper.exe")]
+    public void InvalidHelperLocationCannotConstructElevatedStartInfo(string? helper)
+    {
+        var error=Assert.Throws<ArgumentException>(()=>LaunchOptions.BuildHelper(
+            helper!,null,@"C:\fixture.exe","",null,false,false));
+        Assert.Equal("helper",error.ParamName);
     }
 }

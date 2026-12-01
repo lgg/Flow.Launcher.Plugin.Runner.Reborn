@@ -217,4 +217,70 @@ public class HelperLaunchRequestTests
         else Assert.Null(parsed.BatchValues);
         Assert.Equal(wire,parsed.ToArguments());
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void NullTextFieldsAreRejectedByBothProtocolDirections(int index)
+    {
+        var fields=new[]{"display",@"C:\fixture.exe","argument",@"C:\work","0","1"};
+        fields[index]=null!;
+        Assert.Throws<ArgumentException>(()=>new HelperLaunchRequest(
+            fields[0],fields[1],fields[2],fields[3],false,true).ToArguments());
+        Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(fields,
+            _=>throw new InvalidOperationException("No target probe")));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public void NullWireFieldsNeverReachTargetOrJsonProbe(int index)
+    {
+        var fields=new[]{"",@"C:\fixture.cmd","","","0","0","{}"};
+        if(index<0)fields=null!;
+        else fields[index]=null!;
+        Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(fields,
+            _=>throw new InvalidOperationException("No target probe")));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void SerializedEnvironmentFieldHasSymmetricLengthLimit(int offset)
+    {
+        const string key="RUNNER_REBORN_ARG_0";
+        // Unicode escaping expands one character to six JSON characters.
+        // Adjust with ASCII so the requested boundary is exact.
+        int max=CommandArguments.MaximumCommandLineLength;
+        var values=new System.Collections.Generic.Dictionary<string,string>{{key,""}};
+        int overhead=System.Text.Json.JsonSerializer.Serialize(values).Length;
+        int remaining=max+offset-overhead;
+        values[key]=new string('\u4e00',remaining/6)+new string('x',remaining%6);
+        string json=System.Text.Json.JsonSerializer.Serialize(values);
+        Assert.Equal(max+offset,json.Length);
+        var request=new HelperLaunchRequest("",@"C:\fixture.cmd","","",false,false,values);
+        if(offset>0)
+        {
+            Assert.Throws<FormatException>(()=>request.ToArguments());
+            Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(
+                new[]{"",@"C:\fixture.cmd","","","0","0",json},
+                _=>throw new InvalidOperationException("No target probe")));
+        }
+        else
+        {
+            var fields=request.ToArguments();
+            Assert.Equal(json,fields[6]);
+            var decoded=HelperLaunchRequest.Parse(fields,_=>true);
+            Assert.Equal(values[key],decoded.BatchValues![key]);
+        }
+    }
 }

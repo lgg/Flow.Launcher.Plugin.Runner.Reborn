@@ -295,3 +295,7 @@ Added 23 shared cases for alternating, disconnected, reconnected and mismatching
 ## First authorized run: independent diagnostic evidence (source only)
 
 Adjusted the manual validation workflow to run the helper suite even when the plugin suite fails, provided build provenance succeeded and the run was not cancelled. Verify provenance after the suites and summarize each successful scope independently. Raw TRX/coverage artifacts remain uploaded on failures; a failed suite cannot produce a validated summary. Package step requires success of both summaries and overall workflow success. No continue-on-error, auto-run, retry, or change to authorization/runner gates. No workflow execution or measured coverage.
+
+## Symmetric helper serialization and malformed wire fields (source only)
+
+Added 23 shared scenarios covering null wire/request fields, exact serialized JSON field length boundaries and invalid helper executable locations. The sender rejects oversized JSON rather than emitting a payload the receiver rejects; the existing total command-line limit remains separately enforced. Invalid helper locations cannot construct a runas request. Updated the existing Unicode expansion regression to assert symmetric rejection. Floors: 2333 plugin and 1357 helper. No execution.
