@@ -77,6 +77,9 @@ internal static class ExecutablePathResolver
         if (IsUrl(candidate)) return candidate;
         if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri) && uri.IsFile &&
             candidate.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) candidate = uri.LocalPath;
+        // A syntactically valid file URI may decode a percent-escaped NUL.
+        // Validate the actual filesystem string before any drive or file probe.
+        if (string.IsNullOrWhiteSpace(candidate) || candidate.IndexOf('\0')>=0) return null;
         var extensions = Path.HasExtension(candidate) ? Array.Empty<string>() :
             Extensions(ops.PathExtensions());
 
@@ -99,7 +102,8 @@ internal static class ExecutablePathResolver
             var directory=workingDirectoryIsLiteral ? workingDirectory ?? "" : NormalizeDirectory(workingDirectory);
             // GetFullPath can itself expand short names, so reject an offline
             // network base before normalizing the relative executable.
-            if (!Path.IsPathFullyQualified(directory) || (!allowRemote && ops.IsRemote(directory))) return null;
+            if (directory.IndexOf('\0')>=0 || !Path.IsPathFullyQualified(directory) ||
+                (!allowRemote && ops.IsRemote(directory))) return null;
             return Find(ops.FullPathRelative(candidate,directory));
         }
 

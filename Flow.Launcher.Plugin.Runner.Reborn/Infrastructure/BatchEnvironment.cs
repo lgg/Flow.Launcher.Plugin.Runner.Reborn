@@ -64,7 +64,9 @@ internal static class BatchEnvironment
             {
                 var token="%"+pair.Key+"%";
                 int index=0;
-                while ((index=arguments.IndexOf(token,index,StringComparison.Ordinal))>=0)
+                // cmd.exe environment-variable names are case-insensitive,
+                // including references received through the helper protocol.
+                while ((index=arguments.IndexOf(token,index,StringComparison.OrdinalIgnoreCase))>=0)
                 {
                     expanded+=pair.Value.Length-token.Length;
                     index+=token.Length;

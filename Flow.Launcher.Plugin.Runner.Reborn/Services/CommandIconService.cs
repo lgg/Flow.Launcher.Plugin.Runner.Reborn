@@ -83,7 +83,7 @@ internal static class CommandIconService
         try
         {
             var path=literal ? configured ?? "" : ExecutablePathResolver.NormalizeDirectory(configured);
-            if (string.IsNullOrEmpty(path)) return null;
+            if (string.IsNullOrEmpty(path) || path.IndexOf('\0')>=0) return null;
             if (!Path.IsPathFullyQualified(path))
             {
                 if (Path.IsPathRooted(path)) return null;
@@ -165,7 +165,7 @@ internal static class CommandIconService
         try
         {
             var relative=ExecutablePathResolver.NormalizeDirectory(configured);
-            if (string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative) ||
+            if (string.IsNullOrWhiteSpace(relative) || relative.IndexOf('\0')>=0 || Path.IsPathRooted(relative) ||
                 ExecutablePathResolver.IsUrl(relative)) return null;
             var directory=Path.GetDirectoryName(Path.GetFullPath(settingsPath))!;
             var root=Path.EndsInDirectorySeparator(directory) ? directory : directory+Path.DirectorySeparatorChar;

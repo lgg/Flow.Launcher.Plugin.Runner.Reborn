@@ -139,11 +139,15 @@ internal static class SettingsMigration
     internal static bool IsValidCommand(Command command) =>
         CommandSearch.IsValidShortcut(command.Shortcut) && !string.IsNullOrWhiteSpace(command.Path) &&
         command.Path.IndexOf('\0')<0 &&
-        !string.IsNullOrWhiteSpace(ExecutablePathResolver.Normalize(command.Path)) &&
-        (command.WorkingDirectory?.IndexOf('\0')??-1)<0 &&
+        !string.IsNullOrWhiteSpace(ExecutablePathResolver.NormalizeDirectory(command.Path)) &&
+        !HasDecodedNul(command.Path) &&
+        (command.WorkingDirectory?.IndexOf('\0')??-1)<0 && !HasDecodedNul(command.WorkingDirectory) &&
         (command.ArgumentsFormat?.IndexOf('\0')??-1)<0 &&
         (command.MonitorDevice?.IndexOf('\0')??-1)<0 &&
-        (command.CustomIconPath?.IndexOf('\0')??-1)<0;
+        (command.CustomIconPath?.IndexOf('\0')??-1)<0 && !HasDecodedNul(command.CustomIconPath);
+
+    private static bool HasDecodedNul(string? configured) =>
+        ExecutablePathResolver.NormalizeDirectory(configured).IndexOf('\0')>=0;
 
     // Reject malformed or oversized settings before writing to host storage.
     // The default JSON encoder replaces unpaired UTF-16 surrogates, so a
