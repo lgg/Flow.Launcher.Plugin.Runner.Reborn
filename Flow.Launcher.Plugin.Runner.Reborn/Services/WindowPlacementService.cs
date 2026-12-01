@@ -887,11 +887,24 @@ internal static class WindowPlacementService
     internal static bool AllowsExistingWindowMove(string executable,string arguments,bool requested) =>
         requested && (!IsTerminalAlias(executable) || TerminalArguments.AllowsExistingWindowRelocation(arguments));
 
-    internal static string? TerminalAliasFamily(string path)
+    internal static string? TerminalAliasFamily(string path) =>
+        TerminalAliasFamilyCore(path,()=>Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+
+    internal static string? TerminalAliasFamilyCore(string path,Func<string?> profile)
     {
-        if (ExecutablePathResolver.IsUrl(path)) return null;
+        if (string.IsNullOrWhiteSpace(path) || path.IndexOf('\0')>=0 ||
+            ExecutablePathResolver.IsUrl(path) || !Path.IsPathFullyQualified(path)) return null;
         path=ExecutablePathResolver.ExecutableIdentity(path);
-        var aliases=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Microsoft","WindowsApps");
+        // Missing profile metadata must not turn a relative WindowsApps
+        // directory into a trusted Terminal execution-alias location.
+        string? root;
+        try { root=profile(); }
+        catch (Exception ex) when (ex is ArgumentException or IOException or
+            UnauthorizedAccessException or NotSupportedException or System.Security.SecurityException)
+        { return null; }
+        if (string.IsNullOrWhiteSpace(root) || root.IndexOf('\0')>=0 ||
+            !Path.IsPathFullyQualified(root)) return null;
+        var aliases=Path.Combine(root,"Microsoft","WindowsApps");
         if (string.Equals(path,Path.Combine(aliases,"wt.exe"),StringComparison.OrdinalIgnoreCase)) return "terminal-package";
         if (string.Equals(path,Path.Combine(aliases,"Microsoft.WindowsTerminal_8wekyb3d8bbwe","wt.exe"),StringComparison.OrdinalIgnoreCase)) return "terminal-stable";
         if (string.Equals(path,Path.Combine(aliases,"Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe","wt.exe"),StringComparison.OrdinalIgnoreCase)) return "terminal-preview";
@@ -910,7 +923,7 @@ internal static class WindowPlacementService
         // a match. Only a directly observed matching handle is returned.
         enumerate(h=>
         {
-            if (h==IntPtr.Zero || !read(h,out var info) || !IsMonitorIdentifier(info.Device) ||
+            if (h==IntPtr.Zero || h==InvalidHandle || !read(h,out var info) || !IsMonitorIdentifier(info.Device) ||
                 (!string.Equals(info.Device,device,StringComparison.OrdinalIgnoreCase) &&
                  !string.Equals(identify(info.Device),device,StringComparison.OrdinalIgnoreCase))) return true;
             found=h;return false;
@@ -925,7 +938,8 @@ internal static class WindowPlacementService
     internal static bool TryInfoCore(IntPtr handle,out MonitorInfo info,ReadNativeMonitorInfo read)
     {
         info=new MonitorInfo {Size=Marshal.SizeOf<MonitorInfo>(),Device=""};
-        return handle!=IntPtr.Zero && read(handle,ref info) &&
+        return handle!=IntPtr.Zero && handle!=InvalidHandle && read(handle,ref info) &&
+            IsMonitorIdentifier(info.Device) &&
             info.Bounds.Right>info.Bounds.Left && info.Bounds.Bottom>info.Bounds.Top &&
             info.Work.Right>info.Work.Left && info.Work.Bottom>info.Work.Top;
     }

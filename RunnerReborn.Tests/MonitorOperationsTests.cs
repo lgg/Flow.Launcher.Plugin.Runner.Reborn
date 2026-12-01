@@ -334,4 +334,89 @@ public class MonitorOperationsTests
         string path=terminal?TerminalAlias:@"C:\fixture\wt.exe";
         Assert.Equal(expected,AllowsExistingWindowMove(path,arguments,requested));
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("relative")]
+    [InlineData(@"C:profile")]
+    [InlineData(@"\profile")]
+    [InlineData("C:\\bad\0profile")]
+    [InlineData("https://example.com")]
+    public void MissingOrMalformedProfileCannotSupplyTrustedTerminalIdentity(string? root)
+    {
+        Assert.Null(TerminalAliasFamilyCore(@"C:\Microsoft\WindowsApps\wt.exe",()=>root));
+        Assert.Null(TerminalAliasFamilyCore(@"Microsoft\WindowsApps\wt.exe",()=>root));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData(@"Microsoft\WindowsApps\wt.exe")]
+    [InlineData(@"C:wt.exe")]
+    [InlineData("C:\\bad\0wt.exe")]
+    [InlineData("https://example.com/wt.exe")]
+    public void InvalidTerminalTargetDoesNotReadProfile(string path)
+        => Assert.Null(TerminalAliasFamilyCore(path,
+            ()=>throw new InvalidOperationException("No profile lookup for invalid target")));
+
+    [Theory]
+    [InlineData("argument")]
+    [InlineData("io")]
+    [InlineData("denied")]
+    [InlineData("unsupported")]
+    [InlineData("security")]
+    public void UnavailableProfileCannotTurnOptionalTerminalRecognitionIntoLaunchFailure(string failure)
+        => Assert.Null(TerminalAliasFamilyCore(@"C:\profile\Microsoft\WindowsApps\wt.exe",()=>throw (failure switch
+        {
+            "argument"=>new ArgumentException("fixture"),
+            "io"=>new IOException("fixture"),
+            "denied"=>new UnauthorizedAccessException("fixture"),
+            "unsupported"=>new NotSupportedException("fixture"),
+            _=>(Exception)new System.Security.SecurityException("fixture")
+        })));
+
+    [Theory]
+    [InlineData(@"C:\profile\Microsoft\WindowsApps\wt.exe","terminal-package")]
+    [InlineData(@"C:\PROFILE\Microsoft\WindowsApps\Microsoft.WindowsTerminal_8wekyb3d8bbwe\WT.EXE","terminal-stable")]
+    [InlineData(@"\\?\C:\profile\Microsoft\WindowsApps\Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe\wt.exe","terminal-preview")]
+    [InlineData(@"C:\elsewhere\Microsoft\WindowsApps\wt.exe",null)]
+    public void TrustedTerminalAliasRequiresExactAbsoluteProfileLocation(string path,string? expected)
+        => Assert.Equal(expected,TerminalAliasFamilyCore(path,()=>@"C:\profile"));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("display\0suffix")]
+    public void MonitorInfoRejectsMalformedIdentifierEvenWithValidGeometry(string? device)
+    {
+        Assert.False(TryInfoCore(H(1),out _,
+            (IntPtr handle,ref MonitorInfo info)=>
+            {
+                info.Device=device!;
+                info.Bounds=R(0,0,100,100);
+                info.Work=R(0,0,100,90);
+                return true;
+            }));
+    }
+
+    [Fact]
+    public void InvalidNativeMonitorSentinelCannotReachInfoLookupOrMatchSavedIdentifier()
+    {
+        Assert.False(TryInfoCore(H(-1),out _,
+            (IntPtr h,ref MonitorInfo info)=>throw new InvalidOperationException("No native sentinel query")));
+        Assert.Equal(H(2),FindMonitorCore("fixture",callback=>
+        {
+            Assert.True(callback(H(-1)));
+            Assert.False(callback(H(2)));
+            return false;
+        },(IntPtr h,out MonitorInfo info)=>
+        {
+            Assert.Equal(H(2),h);
+            info=new MonitorInfo{Device="fixture"};
+            return true;
+        },_=>throw new InvalidOperationException("Exact legacy device matched")));
+    }
 }
