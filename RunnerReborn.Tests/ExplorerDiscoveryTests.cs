@@ -582,4 +582,21 @@ public class ExplorerDiscoveryTests
         var result=ExplorerPathsService.DiscoverPaths(()=>new Shell(new Windows(malformed,valid)),Values);
         Assert.Equal(new[]{@"C:\valid"},result);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void InvalidNativeExplorerHandleNeverReachesVisibilityOrZOrderChecks(int value)
+    {
+        var handle=new IntPtr(value);
+        Assert.False(ExplorerPathsService.IsEligibleExplorerWindowCore(handle,
+            _=>throw new InvalidOperationException("No visibility read for invalid handle"),
+            _=>throw new InvalidOperationException("No cloak read for invalid handle")));
+        var paths=new Dictionary<IntPtr,string>{{handle,@"C:\invalid"}};
+        Assert.Empty(ExplorerPathsService.OrderPaths(paths,callback=>
+        {
+            Assert.True(callback(handle));return true;
+        },_=>throw new InvalidOperationException("No eligibility read for invalid handle"),
+          _=>throw new InvalidOperationException("No minimization read for invalid handle")));
+    }
 }

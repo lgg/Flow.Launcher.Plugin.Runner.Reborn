@@ -419,4 +419,17 @@ public class MonitorOperationsTests
             return true;
         },_=>throw new InvalidOperationException("Exact legacy device matched")));
     }
+
+    [Theory]
+    [InlineData(-1,9,9,1)]
+    [InlineData(-1,-1,0,1)]
+    [InlineData(-1,0,0,1)]
+    [InlineData(0,-1,0,1)]
+    [InlineData(7,-1,7,0)]
+    public void InvalidNativeMonitorSentinelCannotBeReturnedAsResolvedDisplay(int found,int primary,int expected,int calls)
+    {
+        int fallbacks=0;
+        Assert.Equal(H(expected),ResolveMonitorCore("fixture",_=>H(found),()=>{fallbacks++;return H(primary);}));
+        Assert.Equal(calls,fallbacks);
+    }
 }

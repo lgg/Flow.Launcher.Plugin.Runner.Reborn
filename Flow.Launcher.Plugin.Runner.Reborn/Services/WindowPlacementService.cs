@@ -49,7 +49,7 @@ internal static class WindowPlacementService
             bool incompleteInfo=false;
             bool complete=enumerate(monitor =>
             {
-                if (monitor==IntPtr.Zero) { incompleteInfo=true; return true; }
+                if (monitor==IntPtr.Zero || monitor==InvalidHandle) { incompleteInfo=true; return true; }
                 if (!handles.Add(monitor)) return true;
                 if (!read(monitor,out var info) || !IsMonitorIdentifier(info.Device) ||
                     info.Bounds.Right<=info.Bounds.Left || info.Bounds.Bottom<=info.Bounds.Top)
@@ -83,7 +83,7 @@ internal static class WindowPlacementService
         {
             var handle=MonitorSelection.Choose(command.WindowPlacement,flow,command.MonitorDevice,
                 fromWindow,cursor,find,primary);
-            if (handle==IntPtr.Zero || !read(handle,out var info) || !IsMonitorIdentifier(info.Device)) return null;
+            if (handle==IntPtr.Zero || handle==InvalidHandle || !read(handle,out var info) || !IsMonitorIdentifier(info.Device)) return null;
             var id=identify(info.Device);
             return new Target(IsMonitorIdentifier(id)?id:info.Device,flow);
         }
@@ -842,7 +842,9 @@ internal static class WindowPlacementService
     internal static IntPtr ResolveMonitorCore(string? device,Func<string?,IntPtr> find,Func<IntPtr> primary)
     {
         var monitor = find(device);
-        return monitor != IntPtr.Zero ? monitor : primary();
+        if (monitor!=IntPtr.Zero && monitor!=InvalidHandle) return monitor;
+        var fallback=primary();
+        return fallback==InvalidHandle?IntPtr.Zero:fallback;
     }
 
     // For explicitly requested new Terminal windows, native placement is preferable to

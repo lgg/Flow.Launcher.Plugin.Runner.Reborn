@@ -322,6 +322,8 @@ internal static class ExecutablePathResolver
         // name ending in whitespace must retain it even without percent signs.
         if (!path.Contains('%')) return path.Trim()==path ? path : "\""+path+"\"";
         string full=fullPath(path);
+        if (string.IsNullOrEmpty(full) || full.IndexOf('\0')>=0)
+            throw new ArgumentException("Invalid canonical file or directory path.");
         // A file URI cannot preserve the special semantics of every extended
         // Windows namespace. Never silently turn such a selection into a
         // different file (e.g. a directory whose name ends with a dot).
@@ -341,12 +343,16 @@ internal static class ExecutablePathResolver
         if (full.StartsWith(@"\\",StringComparison.Ordinal))
         {
             int separator=full.IndexOf('\\',2);
-            if (separator<0) throw new ArgumentException("Expected a complete UNC path.");
-            uri="file://"+full[2..separator]+"/"+EscapeSegments(full[(separator+1)..]);
+            if (separator<=2 || separator==full.Length-1 || full[separator+1]=='\\')
+                throw new ArgumentException("Expected a complete UNC server and share path.");
+            string server=full[2..separator];
+            if (server.IndexOfAny(Path.GetInvalidFileNameChars())>=0)
+                throw new ArgumentException("Invalid UNC server name.");
+            uri="file://"+server+"/"+EscapeSegments(full[(separator+1)..]);
         }
         else
         {
-            if (full.Length<3 || full[1]!=':' || full[2]!='\\')
+            if (full.Length<3 || !char.IsAsciiLetter(full[0]) || full[1]!=':' || full[2]!='\\')
                 throw new ArgumentException("Expected an absolute drive or UNC path.");
             uri="file:///"+full[..2]+"/"+EscapeSegments(full[3..]);
         }

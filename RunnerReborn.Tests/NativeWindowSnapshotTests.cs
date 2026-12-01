@@ -203,11 +203,49 @@ public class NativeWindowSnapshotTests
             monitors++;
             // Logical cursor coordinates came from GetCursorPos, not the
             // failed physical read. No real window is moved or activated.
+            Assert.NotEqual(int.MinValue,x);
+            Assert.NotEqual(int.MinValue,y);
             return marker;
         });
         Assert.Equal(1,physical);
         Assert.InRange(monitors,0,1);
         Assert.Equal(monitors==1?marker:IntPtr.Zero,selected);
+    }
+
+    [Fact]
+    public void RealDispatcherShutdownSkipsWindowCollectionEvenOnOwningThread()
+    {
+        StaFixture.Run(()=>
+        {
+            var dispatcher=System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            dispatcher.InvokeShutdown();
+            Assert.True(dispatcher.HasShutdownStarted);
+            Assert.Equal(IntPtr.Zero,WindowPlacementService.GetFlowWindowCore(dispatcher,
+                ()=>throw new InvalidOperationException("No window collection on shut down dispatcher")));
+        });
+    }
+
+    [Fact]
+    public void NativeCursorMonitorAdapterMatchesDirectMonitorLookupForKnownPhysicalCoordinate()
+    {
+        int physical=0;
+        var actual=WindowPlacementService.CursorMonitorCore(()=>
+        {
+            physical++;return (true,0,0);
+        });
+        // Use the real primary-monitor adapter only as independent reference
+        // for the origin; Windows defines the primary monitor at (0,0).
+        var primary=WindowPlacementService.Capture(new Command{WindowPlacement=PlacementMode.PrimaryMonitor});
+        var ops=new WindowPlacementService.MoveOperations();
+        Assert.Equal(1,physical);
+        if(primary!=null)
+        {
+            Assert.NotEqual(IntPtr.Zero,actual);
+            Assert.True(ops.MonitorInfo(actual,out var info));
+            Assert.True(info.Bounds.Left<=0 && info.Bounds.Right>0);
+            Assert.True(info.Bounds.Top<=0 && info.Bounds.Bottom>0);
+            Assert.NotEqual(0u,info.Flags&1u);
+        }
     }
 
     [Fact] public void MonitorEnumerationAndSpecificCaptureAgreeOnConnectedDisplayIdentifiers()

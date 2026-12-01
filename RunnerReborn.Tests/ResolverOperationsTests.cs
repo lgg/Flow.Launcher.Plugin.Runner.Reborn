@@ -829,4 +829,38 @@ public class ResolverOperationsTests
         string path=stage=="exact-probe"?@"C:\fixture\app.exe":stage=="pathext"?"app":"app.exe";
         Assert.Same(error,Assert.Throws<InvalidOperationException>(()=>Resolve(path,ops)));
     }
+
+    // Exact d737b66 path serialization gap: distinguish a complete UNC
+    // share / drive from a malformed canonicalizer result before decoding.
+    [Theory]
+    [InlineData(@"\\server\")]
+    [InlineData(@"\\server\\folder%literal%")]
+    [InlineData(@"\\\share\folder%literal%")]
+    [InlineData(@"\\bad?server\share%literal%")]
+    [InlineData(@"1:\folder%literal%")]
+    [InlineData(@"?:\folder%literal%")]
+    [InlineData("C:\\bad\0folder%literal%")]
+    [InlineData(null)]
+    public void InvalidCanonicalPickerIdentityIsRejectedBeforeUriDecoder(string? canonical)
+    {
+        const string selected=@"C:\fixture%literal%";
+        Assert.Throws<ArgumentException>(()=>FormatSelectedPathCore(selected,
+            _=>canonical!,_=>throw new InvalidOperationException("No decoding of invalid canonical identity")));
+    }
+
+    [Theory]
+    [InlineData(@"\\server\share%literal%", "file://server/share%25literal%25")]
+    [InlineData(@"\\server\share\folder%literal%", "file://server/share/folder%25literal%25")]
+    [InlineData(@"C:\folder%literal%", "file:///C:/folder%25literal%25")]
+    public void CompletePickerIdentitySerializesAllLiteralSegmentsBeforeRoundTripCheck(string path,string expected)
+    {
+        int decodes=0;
+        Assert.Equal(expected,FormatSelectedPathCore(path,p=>p,uri=>
+        {
+            decodes++;
+            Assert.Equal(expected,uri);
+            return path;
+        }));
+        Assert.Equal(1,decodes);
+    }
 }

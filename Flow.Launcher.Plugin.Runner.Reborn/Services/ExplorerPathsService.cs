@@ -142,7 +142,8 @@ internal static class ExplorerPathsService
         var seen=new HashSet<IntPtr>();
         bool complete=enumerate(hwnd =>
         {
-            if (hwnd!=IntPtr.Zero && seen.Add(hwnd) && paths.TryGetValue(hwnd,out var path) && eligible(hwnd))
+            if (hwnd!=IntPtr.Zero && hwnd!=new IntPtr(-1) && seen.Add(hwnd) &&
+                paths.TryGetValue(hwnd,out var path) && eligible(hwnd))
                 ordered.Add((path,isIconic(hwnd)));
             return true;
         });
@@ -171,7 +172,7 @@ internal static class ExplorerPathsService
     internal static bool IsEligibleExplorerWindowCore(IntPtr hwnd,Func<IntPtr,bool> visible,
         Func<IntPtr,(int Status,int Cloaked)> cloak)
     {
-        if (hwnd==IntPtr.Zero || !visible(hwnd)) return false;
+        if (hwnd==IntPtr.Zero || hwnd==new IntPtr(-1) || !visible(hwnd)) return false;
         var (status,cloaked)=cloak(hwnd);
         return status!=0 || cloaked==0;
     }
