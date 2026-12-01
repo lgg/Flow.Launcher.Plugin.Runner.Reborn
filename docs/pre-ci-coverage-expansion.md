@@ -225,3 +225,7 @@ Added 16 shared cancellation callback cases and five plugin cleanup cases. Publi
 ## PATH search and helper wire protocol (source only)
 
 Added 86 shared cases for invalid search roots/canonical outputs, actual search directory priority, flag and field-count rejection, malformed/duplicate environment JSON, and all helper protocol flag combinations. Guard absolute non-NUL paths before drive/file probes; extract deterministic search-directory enumeration using real normalization. New floors: 1883 plugin, 1147 helper. No execution.
+
+## Explorer COM fault isolation and native observation invariants (source only)
+
+Added 31 plugin-only cases for expected per-entry COM/binder/value failures at four access points and concurrent waiters sharing one STA discovery. Added 13 shared cases for duplicate/zero HWNDs, malformed PID/timestamp observations and fail-closed identity checks. Isolate expected argument/state errors per Explorer item; de-duplicate native HWND observations and reject invalid PID/handle before reads/ranking, preserving an unknown timestamp in the baseline. Floors: 1927 plugin, 1160 helper. No execution.

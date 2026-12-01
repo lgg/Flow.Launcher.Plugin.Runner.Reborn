@@ -271,4 +271,102 @@ public class ExplorerDiscoveryTests
         var entries=new Windows(new Entry{LocationURL="file:///C:/literal%2500folder"});
         Assert.Equal(new[]{@"C:\literal%00folder"},ExplorerPathsService.DiscoverPaths(()=>new Shell(entries),Values));
     }
+
+    public sealed class FaultyEntry
+    {
+        private readonly Exception _failure;
+        private readonly string _stage;
+        public FaultyEntry(Exception failure,string stage){_failure=failure;_stage=stage;}
+        public object FullName=>_stage=="fullname"?throw _failure:@"C:\Windows\explorer.exe";
+        public object LocationURL=>_stage=="location"?throw _failure:"file:///C:/bad";
+        public object HWND=>_stage=="hwnd"?throw _failure:42L;
+    }
+
+    [Theory]
+    [InlineData("com","item")]
+    [InlineData("com","fullname")]
+    [InlineData("com","location")]
+    [InlineData("com","hwnd")]
+    [InlineData("binder","item")]
+    [InlineData("binder","fullname")]
+    [InlineData("binder","location")]
+    [InlineData("binder","hwnd")]
+    [InlineData("cast","item")]
+    [InlineData("cast","fullname")]
+    [InlineData("cast","location")]
+    [InlineData("cast","hwnd")]
+    [InlineData("format","item")]
+    [InlineData("format","fullname")]
+    [InlineData("format","location")]
+    [InlineData("format","hwnd")]
+    [InlineData("overflow","item")]
+    [InlineData("overflow","fullname")]
+    [InlineData("overflow","location")]
+    [InlineData("overflow","hwnd")]
+    [InlineData("argument","item")]
+    [InlineData("argument","fullname")]
+    [InlineData("argument","location")]
+    [InlineData("argument","hwnd")]
+    [InlineData("invalid-operation","item")]
+    [InlineData("invalid-operation","fullname")]
+    [InlineData("invalid-operation","location")]
+    [InlineData("invalid-operation","hwnd")]
+    public void ExpectedEntryAccessFailureDoesNotMaskOtherExplorerWindows(string kind,string stage)
+    {
+        Exception failure=kind switch
+        {
+            "com"=>new COMException("fixture"),
+            "binder"=>new Microsoft.CSharp.RuntimeBinder.RuntimeBinderException("fixture"),
+            "cast"=>new InvalidCastException("fixture"),
+            "format"=>new FormatException("fixture"),
+            "overflow"=>new OverflowException("fixture"),
+            "argument"=>new ArgumentException("fixture"),
+            _=>new InvalidOperationException("fixture")
+        };
+        var first=new Entry{LocationURL="file:///C:/first",HWND=41};
+        var last=new Entry{LocationURL="file:///C:/last",HWND=43};
+        object bad=stage=="item"?failure:new FaultyEntry(failure,stage);
+        var collection=new Windows(first,bad,last);
+        var shell=new Shell(collection);
+        var released=new List<object?>();
+        var paths=ExplorerPathsService.DiscoverPaths(()=>shell,values=>
+        {
+            Assert.Equal(new[]{new IntPtr(41),new IntPtr(43)},values.Keys);
+            Assert.Equal(new object?[]{first,stage=="item"?null:bad,last,collection,shell},released);
+            return Values(values);
+        },released.Add);
+        Assert.Equal(new[]{@"C:\first",@"C:\last"},paths);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    [InlineData(10)]
+    public async Task ConcurrentWaitingCallersShareOneDiscoveryWithoutLosingTheirResult(int count)
+    {
+        var coordinator=new ExplorerPathsService.DiscoveryCoordinator();
+        using var entered=new ManualResetEventSlim();
+        using var release=new ManualResetEventSlim();
+        int calls=0;
+        List<string> Discover()
+        {
+            Interlocked.Increment(ref calls);
+            entered.Set();
+            if(!release.Wait(TimeSpan.FromSeconds(10)))throw new TimeoutException("fixture");
+            return new(){@"C:\shared"};
+        }
+        try
+        {
+            var first=coordinator.GetAsync(Discover,TimeSpan.FromSeconds(5));
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+            var waiters=Enumerable.Range(0,count-1).Select(_=>
+                coordinator.GetAsync(Discover,TimeSpan.FromSeconds(5))).Prepend(first).ToArray();
+            Assert.Equal(1,Volatile.Read(ref calls));
+            release.Set();
+            Assert.All(await Task.WhenAll(waiters),result=>Assert.Equal(@"C:\shared",result));
+            Assert.Equal(1,Volatile.Read(ref calls));
+            Assert.Equal(@"C:\fresh",await coordinator.GetAsync(()=>new(){@"C:\fresh"},TimeSpan.FromSeconds(5)));
+        }
+        finally {release.Set();}
+    }
 }

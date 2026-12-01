@@ -163,4 +163,51 @@ public class NativeEnumerationTests
         }
         else Assert.Empty(windows);
     }
+
+    [Theory]
+    [InlineData("zero-handle",false)]
+    [InlineData("zero-handle",true)]
+    [InlineData("duplicate-handle",false)]
+    [InlineData("duplicate-handle",true)]
+    [InlineData("zero-pid",false)]
+    [InlineData("zero-pid",true)]
+    [InlineData("oversized-pid",false)]
+    [InlineData("oversized-pid",true)]
+    [InlineData("negative-start",false)]
+    [InlineData("negative-start",true)]
+    [InlineData("zero-start",false)]
+    [InlineData("zero-start",true)]
+    public void MalformedOrRepeatedNativeObservationCannotCreateFalseCandidate(string mode,bool baseline)
+    {
+        int first=mode=="zero-handle"?0:1;
+        int reads=0,identities=0,classes=0;
+        var windows=SnapshotCore(baseline,callback=>Enumerate(callback,first,first,2),_=>true,
+            (IntPtr handle,out uint pid)=>
+            {
+                reads++;
+                pid=handle==H(2)?42u:mode=="zero-pid"?0u:mode=="oversized-pid"?uint.MaxValue:41u;
+                return 1;
+            },pid=>
+            {
+                identities++;
+                return (pid==41 && mode=="negative-start"?-1L:pid==41 && mode=="zero-start"?0L:100L,@"C:\fixture.exe",null);
+            },_=>{classes++;return "Main";});
+        bool firstValid=mode=="duplicate-handle" || baseline && (mode=="negative-start"||mode=="zero-start");
+        Assert.Equal(firstValid?new[]{1,2}:new[]{2},windows.Select(w=>w.Handle.ToInt32()));
+        Assert.Equal(mode=="zero-handle"?1:2,reads);
+        Assert.Equal(mode is "zero-handle" or "zero-pid" or "oversized-pid"?1:2,identities);
+        Assert.Equal(firstValid?2:1,classes);
+        if(firstValid && mode!="duplicate-handle")Assert.Equal(0L,windows[0].Started);
+    }
+
+    [Fact]
+    public void ZeroHandleIsRejectedBeforeNativeIdentityLookups()
+    {
+        var candidate=new Window(IntPtr.Zero,42,100,@"C:\fixture.exe","Main");
+        Assert.False(StillSameWindowCore(candidate,
+            _=>throw new InvalidOperationException("No movability lookup"),
+            (IntPtr h,out uint pid)=>throw new InvalidOperationException("No PID lookup"),
+            _=>throw new InvalidOperationException("No process lookup"),
+            _=>throw new InvalidOperationException("No class lookup")));
+    }
 }

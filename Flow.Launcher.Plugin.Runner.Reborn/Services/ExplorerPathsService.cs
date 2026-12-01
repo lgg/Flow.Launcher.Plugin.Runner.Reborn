@@ -103,6 +103,8 @@ internal static class ExplorerPathsService
                 catch (InvalidCastException) { }
                 catch (FormatException) { }
                 catch (OverflowException) { }
+                catch (ArgumentException) { }
+                catch (InvalidOperationException) { }
                 finally { release(item); }
             }
         }

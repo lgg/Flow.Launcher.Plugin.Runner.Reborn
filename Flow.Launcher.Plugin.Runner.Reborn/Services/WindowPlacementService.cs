@@ -457,22 +457,26 @@ internal static class WindowPlacementService
         Func<uint,(long Started,string? Path,string? PackageFamily)> readIdentity,Func<IntPtr,string?> readClass)
     {
         var result=new List<Window>();
+        var handles=new HashSet<IntPtr>();
         var identities=new Dictionary<uint,(long Started,string? Path,string? PackageFamily)>();
         bool complete=enumerate(hwnd =>
         {
+            if (hwnd==IntPtr.Zero || !handles.Add(hwnd)) return true;
             if (!includeHidden && !movable(hwnd)) return true;
-            if (readPid(hwnd,out uint pid)==0 || pid==0) return true;
+            if (readPid(hwnd,out uint pid)==0 || pid==0 || pid>int.MaxValue) return true;
             try
             {
                 if (!identities.TryGetValue(pid,out var identity))
                     identities[pid]=identity=readIdentity(pid);
-                if (identity.Started!=0 || includeHidden)
+                if (identity.Started>0 || includeHidden)
                 {
                     string? className=readClass(hwnd);
                     // Retain every known baseline handle, but a failed class
                     // lookup must not authorize movement (or hide a console).
                     if (!includeHidden && string.IsNullOrEmpty(className)) return true;
-                    result.Add(new Window(hwnd,(int)pid,identity.Started,identity.Path,className,identity.PackageFamily));
+                    // A malformed negative timestamp carries no positive
+                    // identity, but the baseline must retain the handle/PID.
+                    result.Add(new Window(hwnd,(int)pid,Math.Max(0,identity.Started),identity.Path,className,identity.PackageFamily));
                 }
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
@@ -615,7 +619,7 @@ internal static class WindowPlacementService
     internal static bool StillSameWindowCore(Window candidate,Func<IntPtr,bool> movable,ReadWindowPid readPid,
         Func<int,long> readCreation,Func<IntPtr,string?> readClass)
     {
-        if (candidate.Pid<=0 || candidate.Started<=0 || string.IsNullOrEmpty(candidate.ClassName)) return false;
+        if (candidate.Handle==IntPtr.Zero || candidate.Pid<=0 || candidate.Started<=0 || string.IsNullOrEmpty(candidate.ClassName)) return false;
         if (!movable(candidate.Handle)) return false;
         if (readPid(candidate.Handle,out var pid)==0 ||
             pid!=candidate.Pid || readCreation((int)pid)!=candidate.Started) return false;
