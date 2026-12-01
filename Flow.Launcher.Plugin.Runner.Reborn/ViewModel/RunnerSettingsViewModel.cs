@@ -27,10 +27,11 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     private IReadOnlyList<DisplayChoice> _nativeDisplays = Array.Empty<DisplayChoice>();
     private IReadOnlyList<DisplayChoice> _displays = Array.Empty<DisplayChoice>();
     public IReadOnlyList<DisplayChoice> Displays => _displays;
+    internal Func<IReadOnlyList<DisplayChoice>> DisplayProvider {get;set;} = WindowPlacementService.Displays;
 
     public void RefreshDisplays()
     {
-        try { _nativeDisplays=WindowPlacementService.Displays(); }
+        try { _nativeDisplays=DisplayProvider(); }
         catch (Exception ex) { _context?.API.LogWarn(nameof(RunnerSettingsViewModel),"Could not enumerate displays: "+ex.Message); }
         RebuildDisplayChoices();
     }

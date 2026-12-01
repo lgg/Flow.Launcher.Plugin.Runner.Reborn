@@ -17,7 +17,7 @@ public class WindowMoveTests
 
     private sealed class NativeFixture
     {
-        public bool Same=true,Info=true,Placement=true,Rect=true,Minimized,Maximized,Write=true;
+        public bool Same=true,Info=true,Placement=true,RectAvailable=true,Minimized,Maximized,Write=true;
         public IntPtr Resolve=TargetMonitor,Current=Source,Dpi=PriorDpi;
         public Rect WindowRect=R(100,100,900,700);
         public Rect WorkspaceRect=R(80,60,880,660);
@@ -51,7 +51,7 @@ public class WindowMoveTests
             },
             Minimized=_=>Minimized,
             Maximized=_=>Maximized,
-            GetRect=(IntPtr handle,out Rect rect)=>{rect=WindowRect;return Rect;},
+            GetRect=(IntPtr handle,out Rect rect)=>{rect=WindowRect;return RectAvailable;},
             SetPosition=(handle,after,x,y,width,height,flags)=>
             {
                 Assert.Equal(Candidate.Handle,handle);
@@ -110,7 +110,7 @@ public class WindowMoveTests
             case "no-source": f.Current=IntPtr.Zero;break;
             case "monitor-info": f.Info=false;break;
             case "placement": f.Placement=false;break;
-            case "rect": f.Rect=false;break;
+            case "rect": f.RectAvailable=false;break;
             case "geometry": f.WindowRect=R(10,10,10,10);break;
         }
         Assert.False(TryMoveCore(Candidate,"target",f.Ops()));

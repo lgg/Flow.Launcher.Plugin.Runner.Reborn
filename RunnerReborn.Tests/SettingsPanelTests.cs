@@ -1,0 +1,273 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Flow.Launcher.Plugin.Runner.Reborn;
+using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
+using Flow.Launcher.Plugin.Runner.Reborn.Services;
+using Flow.Launcher.Plugin.Runner.Reborn.ViewModel;
+using Xunit;
+
+namespace RunnerReborn.Tests;
+
+public class SettingsPanelTests
+{
+    private static Command Cmd(string alias="t")=>new(){Shortcut=alias,Path="https://example.com",IconMode=CommandIconMode.Default};
+    private static RunnerSettings Panel(FlowHostFixture fixture,out RunnerSettingsViewModel vm)
+    {
+        var panel=Assert.IsType<RunnerSettings>(fixture.Runner.CreateSettingPanel());
+        vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
+        panel.Notify=(_,_)=>throw new InvalidOperationException("Unexpected modal notification");
+        return panel;
+    }
+
+    [Fact] public void BrowseExecutableAndDirectoryRespectCancellationAndSelection()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var panel=Panel(f,out var vm);
+            string file=f.FileTarget("tool.exe");
+            panel.ChooseFile=dialog=>{Assert.False(dialog.DereferenceLinks);return file;};
+            panel.ChooseFolder=()=>f.Folder.FullName;
+            panel.btnBrowsePath_Click(panel,new RoutedEventArgs());
+            panel.btnBrowseWorkDir_Click(panel,new RoutedEventArgs());
+            var c=Assert.Single(vm.Commands!);
+            Assert.Equal("https://example.com",c.Path);
+            Assert.Equal("",c.WorkingDirectory);
+            vm.SelectedCommand=c;
+            panel.btnBrowsePath_Click(panel,new RoutedEventArgs());
+            panel.btnBrowseWorkDir_Click(panel,new RoutedEventArgs());
+            Assert.Equal(file,c.Path);
+            Assert.Equal(f.Folder.FullName,c.WorkingDirectory);
+            panel.ChooseFile=_=>null;
+            panel.ChooseFolder=()=>null;
+            panel.btnBrowsePath_Click(panel,new RoutedEventArgs());
+            panel.btnBrowseWorkDir_Click(panel,new RoutedEventArgs());
+            Assert.Equal(file,c.Path);
+            Assert.Equal(f.Folder.FullName,c.WorkingDirectory);
+        });
+    }
+
+    [Fact] public void UnrepresentableSelectedPathsLeaveFieldsIntactAndReportErrors()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var panel=Panel(f,out var vm);
+            var c=Assert.Single(vm.Commands!);
+            vm.SelectedCommand=c;
+            var errors=new List<string>();
+            panel.Notify=(_,title)=>errors.Add(title);
+            const string invalid=@"\\?\UNC\server\share\%TEMP%\folder.\tool.exe";
+            panel.ChooseFile=_=>invalid;
+            panel.ChooseFolder=()=>invalid;
+            panel.btnBrowsePath_Click(panel,new RoutedEventArgs());
+            panel.btnBrowseWorkDir_Click(panel,new RoutedEventArgs());
+            Assert.Equal(new[]{"Path selection failed","Working directory selection failed"},errors);
+            Assert.Equal("https://example.com",c.Path);
+            Assert.Equal("",c.WorkingDirectory);
+        });
+    }
+
+    [Fact] public void IconPickerImportsOwnedPngAndDoesNotReplaceItOnFailure()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var panel=Panel(f,out var vm);
+            var c=Assert.Single(vm.Commands!);
+            vm.SelectedCommand=c;
+            c.IconMode=CommandIconMode.Custom;
+            string image=Path.Combine(f.Folder.FullName,"fixture.png");
+            var bitmap=BitmapSource.Create(1,1,96,96,PixelFormats.Bgra32,null,new byte[]{0,0,255,255},4);
+            var encoder=new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using(var output=File.Create(image)) encoder.Save(output);
+            panel.ChooseFile=dialog=>{Assert.Contains("*.png;*.ico;*.exe",dialog.Filter);return image;};
+            panel.BrowseIcon_Click(panel,new RoutedEventArgs());
+            string stored=c.CustomIconPath;
+            Assert.NotEmpty(stored);
+            Assert.NotNull(CommandIconService.ResolveCustom(stored));
+            panel.ChooseFile=_=>null;
+            panel.BrowseIcon_Click(panel,new RoutedEventArgs());
+            Assert.Equal(stored,c.CustomIconPath);
+            panel.ChooseFile=_=>Path.Combine(f.Folder.FullName,"missing.png");
+            var notices=new List<string>();
+            panel.Notify=(_,title)=>notices.Add(title);
+            panel.BrowseIcon_Click(panel,new RoutedEventArgs());
+            Assert.Equal("Icon import failed",Assert.Single(notices));
+            Assert.Equal(stored,c.CustomIconPath);
+        });
+    }
+
+    [Fact] public void ImportDialogUsesLegacyLocationReportsResultsAndHandlesMalformedFile()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            // Put the legacy sibling in an isolated profile root, not in real Flow settings.
+            var profile=Directory.CreateDirectory(Path.Combine(f.Folder.FullName,"profiles"));
+            var current=Directory.CreateDirectory(Path.Combine(profile.FullName,"Reborn"));
+            var legacy=Directory.CreateDirectory(Path.Combine(profile.FullName,"Wox.Plugin.Runner"));
+            string path=Path.Combine(legacy.FullName,"Settings.json");
+            File.WriteAllText(path,"""[{"Shortcut":"d","Path":"taskmgr.exe"}]""");
+            typeof(Flow.Launcher.Plugin.PluginMetadata).GetProperty(nameof(Flow.Launcher.Plugin.PluginMetadata.PluginSettingsDirectoryPath))!.SetValue(f.Context.CurrentPluginMetadata,current.FullName);
+            var panel=Panel(f,out var vm);
+            var notices=new List<(string Message,string Title)>();
+            panel.Notify=(message,title)=>notices.Add((message,title));
+            panel.ChooseFile=dialog=>
+            {
+                Assert.Equal(legacy.FullName,dialog.InitialDirectory);
+                Assert.Equal("Settings.json",dialog.FileName);
+                return null;
+            };
+            panel.Import_Click(panel,new RoutedEventArgs());
+            Assert.Single(vm.Commands!);
+            Assert.Empty(notices);
+            panel.ChooseFile=_=>path;
+            panel.Import_Click(panel,new RoutedEventArgs());
+            Assert.Equal(2,vm.Commands!.Count);
+            Assert.Contains("Imported 1 commands",Assert.Single(notices).Message);
+            File.WriteAllText(path,"{broken");
+            panel.Import_Click(panel,new RoutedEventArgs());
+            Assert.Equal("Import failed",notices[1].Title);
+            Assert.Equal(2,vm.Commands.Count);
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UnloadPromptsOnlyForDirtySettingsAndSavesOrDiscards(bool save)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var panel=Panel(f,out var vm);
+            int prompts=0;
+            panel.ConfirmUnsavedSave=()=>{prompts++;return save;};
+            panel.RunnerSettings_Unloaded(panel,new RoutedEventArgs());
+            Assert.Equal(0,prompts);
+            Assert.Single(vm.Commands!).Description="Changed";
+            panel.RunnerSettings_Unloaded(panel,new RoutedEventArgs());
+            Assert.Equal(1,prompts);
+            Assert.Equal(save?1:0,f.Host.SaveCalls);
+            Assert.False(vm.HasUnsavedChanges);
+            Assert.Equal(save?"Changed":"",Assert.Single(f.Host.Settings.Commands).Description);
+        });
+    }
+
+    [Fact] public void ButtonHandlersAddDeleteRefreshAndSave()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var panel=Panel(f,out var vm);
+            var list=Assert.IsType<ListBox>(panel.FindName("LbxCommands"));
+            panel.BntDelete(panel,new RoutedEventArgs());
+            Assert.Single(vm.Commands!);
+            panel.btnAdd_Click(panel,new RoutedEventArgs());
+            Assert.Equal(2,vm.Commands!.Count);
+            var selected=vm.SelectedCommand!;
+            Assert.Same(selected,list.SelectedItem);
+            panel.BntDelete(panel,new RoutedEventArgs());
+            Assert.Single(vm.Commands);
+            Assert.Null(vm.SelectedCommand);
+            vm.DisplayProvider=()=>new[]{new DisplayChoice("fixture","Test display")};
+            panel.RefreshDisplays_Click(panel,new RoutedEventArgs());
+            Assert.Contains(vm.Displays,d=>d.Id=="fixture");
+            Assert.Single(vm.Commands).Description="saved";
+            panel.btnSaveChanges_Click(panel,new RoutedEventArgs());
+            Assert.Equal("saved",Assert.Single(f.Host.Settings.Commands).Description);
+        });
+    }
+
+    [Fact] public void DisplayEnumerationFailureRetainsLastSuccessfulChoices()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.DisplayProvider=()=>new[]{new DisplayChoice("native","Native monitor")};
+            vm.LoadCommands();
+            var before=vm.Displays;
+            vm.DisplayProvider=()=>throw new InvalidOperationException("display failure");
+            vm.RefreshDisplays();
+            Assert.Same(before,vm.Displays);
+            Assert.Contains(f.Host.Warnings,w=>w.Contains("display failure"));
+        });
+    }
+
+    [Fact] public void DragRequiresValidSourceButtonAndThresholdAndCanOnlyBeginOnce()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var panel=Panel(f,out var vm);
+            var entry=Assert.Single(vm.Commands!);
+            var child=new Border();
+            var item=new ListBoxItem{DataContext=entry,Content=child};
+            // A direct container is a valid source even before layout.
+            var moves=new List<CommandViewModel>();
+            panel.BeginDrag(null,()=>throw new InvalidOperationException("No source position"));
+            panel.MoveDrag(true,()=>throw new InvalidOperationException("No active drag"),moves.Add);
+            panel.BeginDrag(item,()=>new Point(0,0));
+            panel.MoveDrag(true,()=>new Point(0,0),moves.Add);
+            Assert.Empty(moves);
+            panel.MoveDrag(false,()=>throw new InvalidOperationException("Released button"),moves.Add);
+            panel.MoveDrag(true,()=>throw new InvalidOperationException("No active drag"),moves.Add);
+            panel.BeginDrag(item,()=>new Point(0,0));
+            panel.MoveDrag(true,()=>new Point(SystemParameters.MinimumHorizontalDragDistance+1,0),moves.Add);
+            Assert.Same(entry,Assert.Single(moves));
+            panel.MoveDrag(true,()=>throw new InvalidOperationException("Drag already consumed"),moves.Add);
+        });
+    }
+
+    [Fact] public void ReorderRejectsForeignRemovedAndSameItemWithoutChangingSelection()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd("a"),Cmd("b"),Cmd("c"));
+            var panel=Panel(f,out var vm);
+            var a=vm.Commands![0];var b=vm.Commands[1];var c=vm.Commands[2];
+            vm.SelectedCommand=a;
+            var foreign=new CommandViewModel(Cmd("foreign"));
+            Assert.False(panel.TryReorderCommand(null,b));
+            Assert.False(panel.TryReorderCommand(a,null));
+            Assert.False(panel.TryReorderCommand(foreign,b));
+            Assert.False(panel.TryReorderCommand(a,foreign));
+            Assert.False(panel.TryReorderCommand(a,a));
+            Assert.Same(a,vm.SelectedCommand);
+            Assert.True(panel.TryReorderCommand(a,c));
+            Assert.Equal(new[]{"b","c","a"},vm.Commands.Select(v=>v.Shortcut));
+            Assert.Same(a,vm.SelectedCommand);
+            Assert.True(vm.HasUnsavedChanges);
+            vm.Delete(b);
+            Assert.False(panel.TryReorderCommand(b,a));
+        });
+    }
+
+    [Fact] public void FindAncestorTraversesVisualAndContentTrees()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            var border=new Border();
+            var child=new TextBlock();
+            border.Child=child;
+            Assert.Same(border,RunnerSettings.FindAncestor<Border>(child));
+            Assert.Same(child,RunnerSettings.FindAncestor<TextBlock>(child));
+            Assert.Null(RunnerSettings.FindAncestor<ListBoxItem>(child));
+            Assert.Null(RunnerSettings.FindAncestor<Border>(null));
+            var span=new Span();
+            var run=new Run("fixture");
+            span.Inlines.Add(run);
+            Assert.Same(span,RunnerSettings.FindAncestor<Span>(run));
+        });
+    }
+}

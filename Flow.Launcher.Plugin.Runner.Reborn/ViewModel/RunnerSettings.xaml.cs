@@ -25,6 +25,20 @@ public partial class RunnerSettings
     private Point? _dragStartPoint;
     private CommandViewModel? _dragCommand;
 
+    // Keep modal dialogs and the OS drag operation outside deterministic UI fixtures.
+    internal Func<OpenFileDialog,string?> ChooseFile {get;set;} = dialog=>dialog.ShowDialog()==true ? dialog.FileName : null;
+    internal Func<string?> ChooseFolder {get;set;} = SelectFolder;
+    internal Func<bool> ConfirmUnsavedSave {get;set;} = ()=>MessageBox.Show(
+        "You have unsaved changes. Do you want to save them?", "Unsaved Changes",
+        MessageBoxButtons.YesNo, MessageBoxIcon.Warning)==DialogResult.Yes;
+    internal Action<string,string> Notify {get;set;} = (message,title)=>MessageBox.Show(message,title);
+
+    private static string? SelectFolder()
+    {
+        using var dialog = new FolderBrowserDialog { Description = "Select working directory" };
+        return dialog.ShowDialog()==DialogResult.OK ? dialog.SelectedPath : null;
+    }
+
     public RunnerSettings(RunnerSettingsViewModel viewModel)
     {
         InitializeComponent();
@@ -46,62 +60,56 @@ public partial class RunnerSettings
         Unloaded += RunnerSettings_Unloaded;
     }
 
-    private void RunnerSettings_Unloaded(object sender, RoutedEventArgs e)
+    internal void RunnerSettings_Unloaded(object sender, RoutedEventArgs e)
     {
         if (!_viewModel.HasUnsavedChanges) return;
-        var result = MessageBox.Show(
-            "You have unsaved changes. Do you want to save them?",
-            "Unsaved Changes",
-            MessageBoxButtons.YesNo,
-            MessageBoxIcon.Warning);
-
-        if (result == DialogResult.Yes) btnSaveChanges_Click(this, new RoutedEventArgs());
+        if (ConfirmUnsavedSave()) btnSaveChanges_Click(this, new RoutedEventArgs());
         else _viewModel.DiscardChanges();
     }
 
-    private void btnBrowsePath_Click(object sender, RoutedEventArgs e)
+    internal void btnBrowsePath_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog
         {
             DereferenceLinks = false
         };
-        var result = dialog.ShowDialog();
-        if (result == true && _viewModel.SelectedCommand != null)
+        var selected=ChooseFile(dialog);
+        if (selected!=null && _viewModel.SelectedCommand != null)
         {
-            try { _viewModel.SelectedCommand.Path=ExecutablePathResolver.FormatSelectedPath(dialog.FileName); }
-            catch (Exception ex) { MessageBox.Show(ex.Message,"Path selection failed"); }
+            try { _viewModel.SelectedCommand.Path=ExecutablePathResolver.FormatSelectedPath(selected); }
+            catch (Exception ex) { Notify(ex.Message,"Path selection failed"); }
         }
     }
 
-    private void btnBrowseWorkDir_Click(object sender, RoutedEventArgs e)
+    internal void btnBrowseWorkDir_Click(object sender, RoutedEventArgs e)
     {
-        using var dialog = new FolderBrowserDialog();
-        dialog.Description = "Select working directory";
-        if (dialog.ShowDialog() == DialogResult.OK && _viewModel.SelectedCommand != null)
+        var selected=ChooseFolder();
+        if (selected!=null && _viewModel.SelectedCommand != null)
         {
-            try { _viewModel.SelectedCommand.WorkingDirectory=ExecutablePathResolver.FormatSelectedPath(dialog.SelectedPath); }
-            catch (Exception ex) { MessageBox.Show(ex.Message,"Working directory selection failed"); }
+            try { _viewModel.SelectedCommand.WorkingDirectory=ExecutablePathResolver.FormatSelectedPath(selected); }
+            catch (Exception ex) { Notify(ex.Message,"Working directory selection failed"); }
         }
     }
 
-    private void btnSaveChanges_Click(object sender, RoutedEventArgs e)
+    internal void btnSaveChanges_Click(object sender, RoutedEventArgs e)
     {
         _viewModel.SaveChanges();
     }
 
-    private void RefreshDisplays_Click(object sender, RoutedEventArgs e) => _viewModel.RefreshDisplays();
+    internal void RefreshDisplays_Click(object sender, RoutedEventArgs e) => _viewModel.RefreshDisplays();
 
-    private void BrowseIcon_Click(object sender, RoutedEventArgs e)
+    internal void BrowseIcon_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Filter = "Icons and executables|*.png;*.ico;*.exe" };
-        if (dialog.ShowDialog() == true && _viewModel.SelectedCommand != null)
+        var selected=ChooseFile(dialog);
+        if (selected!=null && _viewModel.SelectedCommand != null)
         {
-            try { _viewModel.SelectedCommand.CustomIconPath = CommandIconService.StoreIcon(dialog.FileName); }
-            catch (Exception ex) { MessageBox.Show(ex.Message, "Icon import failed"); }
+            try { _viewModel.SelectedCommand.CustomIconPath = CommandIconService.StoreIcon(selected); }
+            catch (Exception ex) { Notify(ex.Message, "Icon import failed"); }
         }
     }
 
-    private void Import_Click(object sender, RoutedEventArgs e)
+    internal void Import_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Filter = "Runner settings|*.json" };
         var legacy = _viewModel.LegacySettingsFile;
@@ -110,22 +118,23 @@ public partial class RunnerSettings
             dialog.InitialDirectory = System.IO.Path.GetDirectoryName(legacy);
             dialog.FileName = System.IO.Path.GetFileName(legacy);
         }
-        if (dialog.ShowDialog() != true) return;
+        var selected=ChooseFile(dialog);
+        if (selected==null) return;
         try
         {
-            var summary = _viewModel.ImportCommands(dialog.FileName);
-            MessageBox.Show($"Imported {summary.Imported} commands; skipped {summary.Duplicates} identical and {summary.Invalid} invalid entries. {summary.UnavailableIcons} imported custom icons are unavailable locally. Review all imported commands and save to apply.", "Plugin Runner Reborn");
+            var summary = _viewModel.ImportCommands(selected);
+            Notify($"Imported {summary.Imported} commands; skipped {summary.Duplicates} identical and {summary.Invalid} invalid entries. {summary.UnavailableIcons} imported custom icons are unavailable locally. Review all imported commands and save to apply.", "Plugin Runner Reborn");
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Import failed"); }
+        catch (Exception ex) { Notify(ex.Message, "Import failed"); }
     }
 
-    private void btnAdd_Click(object sender, RoutedEventArgs e)
+    internal void btnAdd_Click(object sender, RoutedEventArgs e)
     {
         _viewModel.Add();
         LbxCommands.SelectedItem = _viewModel.SelectedCommand;
     }
 
-    private void BntDelete(object sender, RoutedEventArgs e)
+    internal void BntDelete(object sender, RoutedEventArgs e)
     {
         if (LbxCommands.SelectedItem is CommandViewModel selectedCommand)
             _viewModel.Delete(selectedCommand);
@@ -133,29 +142,36 @@ public partial class RunnerSettings
 
     #region Drag and Drop
 
-    private void LbxCommands_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void LbxCommands_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) =>
+        BeginDrag(e.OriginalSource as DependencyObject,()=>e.GetPosition(null));
+
+    internal void BeginDrag(DependencyObject? source,Func<Point> position)
     {
-        var item = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
+        var item = FindAncestor<ListBoxItem>(source);
         _dragCommand = item?.DataContext as CommandViewModel;
-        _dragStartPoint = _dragCommand == null ? null : e.GetPosition(null);
+        _dragStartPoint = _dragCommand == null ? null : position();
     }
 
-    private void LbxCommands_MouseMove(object sender, MouseEventArgs e)
+    private void LbxCommands_MouseMove(object sender, MouseEventArgs e) =>
+        MoveDrag(e.LeftButton==MouseButtonState.Pressed,()=>e.GetPosition(null),
+            command=>DragDrop.DoDragDrop(LbxCommands,command,DragDropEffects.Move));
+
+    internal void MoveDrag(bool pressed,Func<Point> position,Action<CommandViewModel> drag)
     {
-        if (e.LeftButton != MouseButtonState.Pressed)
+        if (!pressed)
         {
             _dragStartPoint = null;
             _dragCommand = null;
             return;
         }
         if (!_dragStartPoint.HasValue || _dragCommand == null) return;
-        var diff = _dragStartPoint.Value - e.GetPosition(null);
+        var diff = _dragStartPoint.Value - position();
         if (Math.Abs(diff.X) <= SystemParameters.MinimumHorizontalDragDistance &&
             Math.Abs(diff.Y) <= SystemParameters.MinimumVerticalDragDistance) return;
         var command = _dragCommand;
         _dragStartPoint = null;
         _dragCommand = null;
-        DragDrop.DoDragDrop(LbxCommands,command,DragDropEffects.Move);
+        drag(command);
     }
 
     private void LbxCommands_Drop(object sender, DragEventArgs e)
@@ -166,20 +182,26 @@ public partial class RunnerSettings
 
         if (droppedData == null || target == null || _viewModel.Commands == null) return;
         var targetData = LbxCommands.ItemContainerGenerator.ItemFromContainer(target) as CommandViewModel;
-        if (targetData == null) return;
+        if (!TryReorderCommand(droppedData,targetData)) return;
+        e.Handled=true;
+        e.Effects=DragDropEffects.Move;
+    }
+
+    internal bool TryReorderCommand(CommandViewModel? droppedData,CommandViewModel? targetData)
+    {
+        if (droppedData==null || targetData==null || _viewModel.Commands==null) return false;
         var oldIndex = _viewModel.Commands.IndexOf(droppedData);
         var newIndex = _viewModel.Commands.IndexOf(targetData);
 
         // A drop from another settings panel or a removed item has no valid
         // source index. Never select a command outside this panel's collection.
-        if (oldIndex<0 || newIndex<0 || oldIndex==newIndex) return;
+        if (oldIndex<0 || newIndex<0 || oldIndex==newIndex) return false;
         _viewModel.MoveCommand(oldIndex,newIndex);
         _viewModel.SelectedCommand=droppedData;
-        e.Handled=true;
-        e.Effects=DragDropEffects.Move;
+        return true;
     }
 
-    private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
+    internal static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
     {
         do
         {
