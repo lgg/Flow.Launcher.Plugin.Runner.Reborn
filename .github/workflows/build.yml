@@ -1,4 +1,5 @@
 name: Validate Reborn
+run-name: Validate Reborn on GitHub-hosted Windows (${{ github.ref_name }})
 on:
   workflow_dispatch:
   # Explicitly authorized hosted validation; code-only pushes do not trigger CI.
