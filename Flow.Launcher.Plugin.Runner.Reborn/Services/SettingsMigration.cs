@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
@@ -16,9 +17,35 @@ internal static class SettingsMigration
     private static string ReadText(string path)
     {
         using var stream = new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
-        if (stream.Length > MaxSettingsBytes) throw new InvalidDataException("Settings file is too large.");
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
+        long length=stream.Length;
+        if (length>MaxSettingsBytes) throw new InvalidDataException("Settings file is too large.");
+        var bytes=new byte[(int)length];
+        stream.ReadExactly(bytes);
+        if (stream.ReadByte()!=-1) throw new InvalidDataException("Settings file changed while being read.");
+        return DecodeSettings(bytes);
+    }
+
+    // StreamReader's default UTF encodings substitute replacement characters
+    // for malformed bytes. Never silently change command paths or arguments.
+    // Preserve the legacy BOM detection order (UTF-32 before UTF-16).
+    internal static string DecodeSettings(ReadOnlySpan<byte> bytes)
+    {
+        Encoding encoding=new UTF8Encoding(false,true);
+        int offset=0;
+        if (bytes.StartsWith(new byte[]{0xFF,0xFE,0x00,0x00}))
+        { encoding=new UTF32Encoding(false,false,true);offset=4; }
+        else if (bytes.StartsWith(new byte[]{0x00,0x00,0xFE,0xFF}))
+        { encoding=new UTF32Encoding(true,false,true);offset=4; }
+        else if (bytes.StartsWith(new byte[]{0xFF,0xFE}))
+        { encoding=new UnicodeEncoding(false,false,true);offset=2; }
+        else if (bytes.StartsWith(new byte[]{0xFE,0xFF}))
+        { encoding=new UnicodeEncoding(true,false,true);offset=2; }
+        else if (bytes.StartsWith(new byte[]{0xEF,0xBB,0xBF})) offset=3;
+        try { return encoding.GetString(bytes[offset..]); }
+        catch (DecoderFallbackException ex)
+        {
+            throw new InvalidDataException("Settings file contains invalid Unicode bytes.",ex);
+        }
     }
 
     public static List<Command> Read(string path) => Parse(ReadText(path));

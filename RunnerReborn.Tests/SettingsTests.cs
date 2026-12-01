@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using System.Text.Json;
 using System.IO;
 using System.Threading;
@@ -296,5 +297,65 @@ public class SettingsTests
     [Fact] public void InvalidUnicodeInRootNameRejectsAmbiguousImportContainer()
     {
         Assert.Throws<InvalidDataException>(()=>SettingsMigration.ParseForImport("""{"Commands":[],"\uD800":0}"""));
+    }
+
+    [Theory]
+    [InlineData("utf8")]
+    [InlineData("utf8-bom")]
+    [InlineData("utf16-le")]
+    [InlineData("utf16-be")]
+    [InlineData("utf32-le")]
+    [InlineData("utf32-be")]
+    public void StrictSettingsDecoderPreservesSupportedEncodings(string kind)
+    {
+        Encoding encoding=kind switch
+        {
+            "utf8"=>new UTF8Encoding(false,true),
+            "utf8-bom"=>new UTF8Encoding(true,true),
+            "utf16-le"=>new UnicodeEncoding(false,true,true),
+            "utf16-be"=>new UnicodeEncoding(true,true,true),
+            "utf32-le"=>new UTF32Encoding(false,true,true),
+            "utf32-be"=>new UTF32Encoding(true,true,true),
+            _=>throw new ArgumentException(nameof(kind))
+        };
+        const string json="""[{"Shortcut":"t","Path":"C:\\工具\\😀.exe","ArgumentsFormat":"текст"}]""";
+        byte[] prefix=encoding.GetPreamble();
+        byte[] payload=encoding.GetBytes(json);
+        byte[] bytes=new byte[prefix.Length+payload.Length];
+        prefix.CopyTo(bytes,0);
+        payload.CopyTo(bytes,prefix.Length);
+        Assert.Equal(json,SettingsMigration.DecodeSettings(bytes));
+        var command=Assert.Single(SettingsMigration.ParseForImport(SettingsMigration.DecodeSettings(bytes)).Commands);
+        Assert.Equal(@"C:\工具\😀.exe",command.Path);
+        Assert.Equal("текст",command.ArgumentsFormat);
+    }
+
+    [Theory]
+    [InlineData("80")]
+    [InlineData("EFBBBFC0AF")]
+    [InlineData("FFFE00D8")]
+    [InlineData("FEFFD800")]
+    [InlineData("FFFE000000001100")]
+    [InlineData("0000FEFF00110000")]
+    public void MalformedSettingsBytesAreNeverReplaced(string hex)
+        => Assert.Throws<InvalidDataException>(()=>SettingsMigration.DecodeSettings(Convert.FromHexString(hex)));
+
+    [Fact] public void InvalidUtf8CannotImportOrVerifyAsReplacementCharacter()
+    {
+        string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".json");
+        try
+        {
+            var expected=new[]{new Command{Shortcut="t",Path="C:\\tool\ufffd.exe"}};
+            byte[] prefix=Encoding.UTF8.GetBytes("{\"Commands\":[{\"Shortcut\":\"t\",\"Path\":\"C:\\\\tool");
+            byte[] suffix=Encoding.UTF8.GetBytes(".exe\"}]}");
+            byte[] bytes=new byte[prefix.Length+1+suffix.Length];
+            prefix.CopyTo(bytes,0);
+            bytes[prefix.Length]=0x80;
+            suffix.CopyTo(bytes,prefix.Length+1);
+            File.WriteAllBytes(path,bytes);
+            Assert.Throws<InvalidDataException>(()=>SettingsMigration.ReadForImport(path));
+            Assert.False(SettingsMigration.VerifySaved(path,expected));
+        }
+        finally { File.Delete(path); }
     }
 }
