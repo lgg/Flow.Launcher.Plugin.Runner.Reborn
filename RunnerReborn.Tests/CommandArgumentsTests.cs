@@ -148,4 +148,90 @@ public class CommandArgumentsTests
         Assert.Equal("",CommandArguments.Format(template,null));
         Assert.Equal(new string('x',7000),CommandArguments.Format(template,new[]{"x"}));
     }
+
+    [Theory]
+    [InlineData(null,0,false)]
+    [InlineData("",0,false)]
+    [InlineData("{1024}",1025,false)]
+    [InlineData("{1025}",0,false)]
+    [InlineData("{0,4097}",0,false)]
+    [InlineData("{0,-4097}",0,false)]
+    [InlineData("{*} {0",0,false)]
+    [InlineData("{{*}} {2}",3,false)]
+    [InlineData("{*} {2}",3,true)]
+    public void TemplateMetadataUsesSameValidationAsFormatter(string? template,int count,bool wildcard)
+    {
+        Assert.Equal(count,CommandArguments.Count(template));
+        Assert.Equal(wildcard,CommandArguments.HasWildcard(template));
+    }
+
+    [Theory]
+    [InlineData(null,0,50)]
+    [InlineData("",1,1)]
+    [InlineData("{2}",0,47)]
+    [InlineData("{2}",2,49)]
+    [InlineData("{2}",3,50)]
+    [InlineData("{2}",4,1)]
+    [InlineData("{1024}",0,11)]
+    [InlineData("{*}",0,10)]
+    [InlineData("{0,not-number}",1,1)]
+    public void RankDistinguishesExactPartialExcessWildcardAndInvalidTemplates(string? template,int count,int expected)
+        => Assert.Equal(expected,CommandArguments.Rank(template,count));
+
+    [Theory]
+    [InlineData("\uE0000\uE001")]
+    [InlineData("\uE000")]
+    [InlineData("prefix\uE00042\uE001suffix")]
+    public void LiteralTemplateMarkerCannotBeConfusedWithSubstitution(string literal)
+    {
+        string template=literal+" {0} "+literal+"{1}";
+        string[] expected={literal,"two words",literal+"value"};
+        Assert.Equal(expected,CommandArguments.ParseNative(CommandArguments.Format(template,new[]{"two words","value"})));
+    }
+
+    [Theory]
+    [InlineData("{0,4096}",4096)]
+    [InlineData("{0,-4096}",4096)]
+    [InlineData("{0,0}",1)]
+    public void AlignmentAcceptsExactBounds(string template,int length)
+    {
+        string value=Assert.Single(CommandArguments.ParseNative(CommandArguments.Format(template,new[]{"x"})));
+        Assert.Equal(length,value.Length);
+        Assert.Equal("x",value.Trim());
+    }
+
+    [Theory]
+    [InlineData("{0",false)]
+    [InlineData("{0,4097}",false)]
+    [InlineData("{1025}",false)]
+    [InlineData("{0,}",false)]
+    [InlineData("{0,\t}",false)]
+    [InlineData("{0}\0",true)]
+    public void MalformedTemplatesCannotBeAcceptedByEitherFormatter(string template,bool nul)
+    {
+        Assert.Throws<FormatException>(()=>CommandArguments.Format(template,new[]{"x"}));
+        Assert.Throws<FormatException>(()=>CommandArguments.FormatBatch(template,new[]{"x"}));
+        Assert.Equal(0,CommandArguments.Count(template));
+        if(nul)Assert.False(CommandArguments.HasWildcard(template));
+    }
+
+    [Fact] public void NativeFormatterEnforcesExactLimitAfterQuoting()
+    {
+        const int max=CommandArguments.MaximumCommandLineLength;
+        string plain=new string('x',max);
+        Assert.Equal(plain,CommandArguments.Format("{0}",new[]{plain}));
+        string quoted=new string('x',max-3)+" ";
+        Assert.Equal(max,CommandArguments.Format("{0}",new[]{quoted}).Length);
+        Assert.Throws<FormatException>(()=>CommandArguments.Format("{0}",new[]{quoted+" "}));
+        Assert.Throws<FormatException>(()=>CommandArguments.Format(plain+"x",null));
+    }
+
+    [Theory]
+    [InlineData("a\0b")]
+    [InlineData("\0")]
+    public void EmbeddedNulCannotReachNativeOrBatchSubstitution(string value)
+    {
+        Assert.Throws<FormatException>(()=>CommandArguments.Format("{*}",new[]{value}));
+        Assert.Throws<FormatException>(()=>CommandArguments.FormatBatch("{*}",new[]{value}));
+    }
 }

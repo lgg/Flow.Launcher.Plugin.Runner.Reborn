@@ -128,4 +128,59 @@ public class TerminalArgumentsTests
         Assert.True(TerminalArguments.AllowsExistingWindowRelocation(args));
         Assert.Equal(args,TerminalArguments.WithPosition(args,10,20));
     }
+
+    [Theory]
+    [InlineData("--window=")]
+    [InlineData("--window")]
+    [InlineData("-w -")]
+    [InlineData("-w --fullscreen")]
+    [InlineData("--size")]
+    [InlineData("--saved=")]
+    [InlineData("-MfX -w new")]
+    [InlineData("-w new; --window=new")]
+    [InlineData("--window=new; --size=")]
+    public void IncompleteOrConflictingGlobalOptionsCannotAuthorizePlacement(string arguments)
+    {
+        Assert.False(TerminalArguments.RequestsNewWindow(arguments));
+        Assert.False(TerminalArguments.AllowsExistingWindowRelocation(arguments));
+        Assert.Equal(arguments,TerminalArguments.WithPosition(arguments,10,20));
+    }
+
+    [Theory]
+    [InlineData("-s 1 -w new")]
+    [InlineData("--saved=1 --window=new")]
+    [InlineData("-MFf -w new")]
+    [InlineData("; -w new ;")]
+    [InlineData("new-tab;;--window=new")]
+    [InlineData("-w new --size=80,25")]
+    public void ValidGlobalOptionsAndEmptyCommandSegmentsPreserveNewWindowIntent(string arguments)
+    {
+        Assert.True(TerminalArguments.RequestsNewWindow(arguments));
+        Assert.False(TerminalArguments.AllowsExistingWindowRelocation(arguments));
+        Assert.Equal("--pos=-10,-20 "+arguments,TerminalArguments.WithPosition(arguments,-10,-20));
+    }
+
+    [Theory]
+    [InlineData("-w new --pos=-1,-2")]
+    [InlineData("-w new --pos -1,-2")]
+    [InlineData("new-tab; --pos=1,2; -w new")]
+    public void ExplicitPositionOnAnyCommandSegmentIsNotOverwritten(string arguments)
+    {
+        Assert.True(TerminalArguments.RequestsNewWindow(arguments));
+        Assert.False(TerminalArguments.AllowsExistingWindowRelocation(arguments));
+        Assert.Equal(arguments,TerminalArguments.WithPosition(arguments,10,20));
+    }
+
+    [Theory]
+    [InlineData("--window=+1")]
+    [InlineData("--window=0")]
+    [InlineData("-w \"named window\"")]
+    [InlineData("-w newish")]
+    [InlineData("--window=-00")]
+    public void PositiveAndNamedWindowIdsDoNotReceiveNewWindowHints(string arguments)
+    {
+        Assert.False(TerminalArguments.RequestsNewWindow(arguments));
+        Assert.True(TerminalArguments.AllowsExistingWindowRelocation(arguments));
+        Assert.Equal(arguments,TerminalArguments.WithPosition(arguments,10,20));
+    }
 }
