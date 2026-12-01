@@ -272,13 +272,15 @@ public class NativeEnumerationTests
     [InlineData("argument",true)]
     [InlineData("invalid",true)]
     [InlineData("win32",true)]
+    [InlineData("partial",false)]
+    [InlineData("partial",true)]
     public void ExpectedNativePidReadFailureRetainsOnlyUnknownBaselineHandle(string kind,bool baseline)
     {
         int identities=0;
         var windows=SnapshotCore(baseline,c=>Enumerate(c,1,2),_=>true,
             (IntPtr h,out uint pid)=>
             {
-                pid=0;
+                pid=kind=="partial"?41u:0u;
                 if(h==H(1))throw kind switch
                 {
                     "argument"=>new ArgumentException("fixture"),

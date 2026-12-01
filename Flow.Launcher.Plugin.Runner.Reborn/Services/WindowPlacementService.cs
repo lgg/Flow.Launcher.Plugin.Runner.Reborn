@@ -521,6 +521,7 @@ internal static class WindowPlacementService
         {
             if (hwnd==IntPtr.Zero || hwnd==InvalidHandle || !handles.Add(hwnd)) return true;
             uint pid=0;
+            bool pidVerified=false;
             try
             {
                 if (!includeHidden && !movable(hwnd)) return true;
@@ -529,6 +530,7 @@ internal static class WindowPlacementService
                     if (includeHidden) result.Add(new Window(hwnd,0,0,null));
                     return true;
                 }
+                pidVerified=true;
                 if (!identities.TryGetValue(pid,out var identity))
                     identities[pid]=identity=readIdentity(pid);
                 if (identity.Started>0 || includeHidden)
@@ -550,7 +552,7 @@ internal static class WindowPlacementService
             {
                 // In the baseline, retain the handle/PID even if detailed identity
                 // could not be collected. Never misclassify it as a new window.
-                if (includeHidden) result.Add(new Window(hwnd,pid<=int.MaxValue?(int)pid:0,0,null));
+                if (includeHidden) result.Add(new Window(hwnd,pidVerified?(int)pid:0,0,null));
             }
             return true;
         });
