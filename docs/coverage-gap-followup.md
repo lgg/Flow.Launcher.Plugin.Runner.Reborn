@@ -61,3 +61,28 @@ Commits:
 - [3fee95c](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/3fee95c8a11cfdb64cfd474c18bc859e7245c611): remaining UI, COM, process identity and broker scenarios.
 
 No new CI/build/test executions were authorized in this corrective pass. No automatic workflow trigger, release, merge, or coverage exclusions were introduced. The next authorized validation must compile both assemblies, execute every expected case, require zero failures/skips, record actual new counters and inspect any remaining uncovered executable behavior. Physical multi-monitor, UAC, actual drag/drop and interactive modal tests remain separate manual requirements.
+
+## Second targeted source-only pass
+
+Reopened the original Cobertura XML and TRX archive from run [46680516898](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46680516898). The following work extends the first correction pass without a new measurement:
+
+| Area | Regression additions / hardening |
+| --- | --- |
+| ExecutablePathResolver and App Paths | Validate the canonical result after a file match, skip malformed or newly remote results without masking later candidates, retain remote policy, stop NUL input before drive queries or relative canonicalization; cover captured blank paths and PATHEXT fallback. |
+| WPF editor | Explicit two-way, property-changed bindings on all 12 editable command fields; assert active source, original control value, user-like real item selection, retained bindings, resulting draft and saved value. |
+| Flow/native window identity | Match only the exact Flow main-window type, skip zero handles, use the primary fallback if dispatcher is shutting down/canceled/unavailable; bound the dispatcher queue wait to two seconds. Cover actual owned-window eligibility observations, original-root creation identity, default polling budget, protocol/Terminal classification and optional hint failure. |
+| Command arguments | Doubled quotes with static and dynamic arguments, native blank query, reconstructed token length rather than substituted-value length alone. |
+| Icons | Reject protocol references and invalid storage roots before filesystem probing/writing, recheck canonical profile remote policy, capture path/directory coherently for cache keys, capture storage root for one import operation, reject malformed source settings paths. |
+| Drag-and-drop | Reset failed drag gestures, handle expected WPF/COM/provider exceptions without propagating them or modifying drafts, retain a usable next gesture. |
+| Elevated helper and search | Reject directory/non-EXE helper targets before constructing a UAC launch; null legacy records cannot hide valid search results. |
+
+| Scope | Prior source floor | Additional cases | Current source floor |
+| --- | ---: | ---: | ---: |
+| Plugin | 2557 | 98 | 2655 |
+| Helper | 1457 | 44 | 1501 |
+| PowerShell | 297 | 0 | 297 |
+| Total | 4311 | 142 | 4453 |
+
+Counts are source-defined attributes and linked contracts, not actual test discovery or passing results. The 11 new Flow-window tests are plugin-only under the existing conditional compilation. The previous historical baseline is unchanged; 17 failed test executions still require revalidation. No coverage exclusions or reduced assertions. Defensive impossible conditions (e.g. invalid generated marker indices or validated enum defaults), compiler-generated WPF glue, separate release process instrumentation, native cursor fallback and actual interactive multi-monitor/UAC/modal/drag behavior are not claimed covered by source inspection. No work was executed on any CI runner.
+
+Commits: [be8607c](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/be8607c00ed347d2ed39c53ef4d60f1d2ed0cbee), [09b770c](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/09b770c9df22fc52920bcc3974e3816125de4186), [41b263f](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/41b263fd9a334e8a895a32b1ef6d7005346b7522).
