@@ -185,4 +185,49 @@ public class WindowEvidenceTests
         }
         Assert.Null(FitToWorkArea(old,source,target));
     }
+
+    [Theory]
+    [InlineData("Microsoft.WindowsTerminal_1.2.3.4_x64__8wekyb3d8bbwe","WindowsTerminal.exe",true,false,true)]
+    [InlineData("Microsoft.WindowsTerminalPreview_1.2.3.4_x64__8wekyb3d8bbwe","WindowsTerminal.exe",false,true,true)]
+    [InlineData("Microsoft.WindowsTerminal_1.2.3.4_arm64__8wekyb3d8bbwe","WindowsTerminal.exe",true,true,true)]
+    [InlineData("Microsoft.WindowsTerminalPreview_1.2.3.4_x86__8wekyb3d8bbwe","WindowsTerminal.exe",true,true,true)]
+    [InlineData("microsoft.windowsterminal_1.2.3.4_neutral__8WEKYB3D8BBWE","WINDOWSTERMINAL.EXE",true,false,true)]
+    [InlineData("Microsoft.WindowsTerminal_1.2.3.4_x64_resource_8wekyb3d8bbwe","WindowsTerminal.exe",true,false,true)]
+    [InlineData("Microsoft.WindowsTerminal_1.2.3.4_x64__8wekyb3d8bbwe","WindowsTerminal.exe",false,true,false)]
+    [InlineData("Microsoft.WindowsTerminalPreview_1.2.3.4_x64__8wekyb3d8bbwe","WindowsTerminal.exe",true,false,false)]
+    [InlineData("Microsoft.WindowsTerminal_1.2.3.4_x64__wrongpublisher","WindowsTerminal.exe",true,true,false)]
+    [InlineData("Microsoft.WindowsTerminal_1.2.3.4_x64__8wekyb3d8bbwe","nested\\WindowsTerminal.exe",true,true,false)]
+    [InlineData("Microsoft.WindowsTerminal_1.2.3.4_x64__8wekyb3d8bbwe","helper.exe",true,true,false)]
+    [InlineData("Microsoft.WindowsTerminalFake_1.2.3.4_x64__8wekyb3d8bbwe","WindowsTerminal.exe",true,true,false)]
+    [InlineData("Microsoft.WindowsTerminal_bad_x64__8wekyb3d8bbwe","WindowsTerminal.exe",true,true,false)]
+    [InlineData("Microsoft.WindowsTerminal_1.2_x64__8wekyb3d8bbwe","WindowsTerminal.exe",true,true,false)]
+    [InlineData("Microsoft.WindowsTerminal_1.2.3.4___8wekyb3d8bbwe","WindowsTerminal.exe",true,true,false)]
+    [InlineData("Microsoft.WindowsTerminal_1.2.3.4_x64_extra_resource_8wekyb3d8bbwe","WindowsTerminal.exe",true,true,false)]
+    [InlineData("Microsoft.WindowsTerminal_1.2.3.4_x64_8wekyb3d8bbwe","WindowsTerminal.exe",true,true,false)]
+    [InlineData("Microsoft.WindowsTerminal_1.2.3.4_x64__8wekyb3d8bbwe","WindowsTerminal.exe",false,false,false)]
+    [InlineData("Microsoft.WindowsTerminal_1.2.3.4_x64__8wekyb3d8bbwe\\nested","WindowsTerminal.exe",true,true,false)]
+    [InlineData("Microsoft.WindowsTerminal_1.2.3.4_x64__8wekyb3d8bbwe","WindowsTerminal.exe.bak",true,true,false)]
+    public void TerminalPathFallbackRequiresDirectExecutableAndMicrosoftPackageIdentity(string directory,string exe,bool stable,bool preview,bool expected)
+    {
+        const string root=@"C:\Program Files\WindowsApps";
+        string actual=Path.Combine(root,directory,exe);
+        Assert.Equal(expected,MatchesTerminalInstallPath(actual,stable,preview,root));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Program Files\WindowsAppsOther")]
+    [InlineData(@"C:\WindowsApps")]
+    [InlineData(@"D:\Program Files\WindowsApps")]
+    public void TerminalPathFallbackDoesNotTrustMatchingPackageOutsideProtectedRoot(string unrelatedRoot)
+    {
+        string actual=Path.Combine(unrelatedRoot,"Microsoft.WindowsTerminal_1.2.3.4_x64__8wekyb3d8bbwe","WindowsTerminal.exe");
+        Assert.False(MatchesTerminalInstallPath(actual,true,true,@"C:\Program Files\WindowsApps"));
+    }
+
+    [Fact] public void SafeExtendedDosTerminalPathUsesSamePackageIdentity()
+    {
+        const string root=@"C:\Program Files\WindowsApps";
+        const string actual=@"\\?\C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1.2.3.4_x64__8wekyb3d8bbwe\WindowsTerminal.exe";
+        Assert.True(MatchesTerminalInstallPath(actual,true,false,root));
+    }
 }

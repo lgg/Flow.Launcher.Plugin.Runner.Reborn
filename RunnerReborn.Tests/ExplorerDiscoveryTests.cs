@@ -249,4 +249,26 @@ public class ExplorerDiscoveryTests
         },_=>true,h=>h==new IntPtr(1));
         Assert.Equal(new[]{@"C:\other",@"c:\FOLDER"},result);
     }
+
+    [Theory]
+    [InlineData("file:///C:/bad%00folder")]
+    [InlineData("file:///C:/%00")]
+    [InlineData("file://server/share/bad%00folder")]
+    public void MalformedDecodedForegroundPathCannotHideValidExplorerWindow(string malformed)
+    {
+        var entries=new Windows(new Entry{LocationURL=malformed,HWND=42},
+            new Entry{LocationURL="file:///C:/valid",HWND=43});
+        var result=ExplorerPathsService.DiscoverPaths(()=>new Shell(entries),paths=>
+        {
+            Assert.Equal(new IntPtr(43),Assert.Single(paths).Key);
+            return Values(paths);
+        });
+        Assert.Equal(new[]{@"C:\valid"},result);
+    }
+
+    [Fact] public void LiteralPercentZeroZeroExplorerLocationIsDecodedOnlyOnce()
+    {
+        var entries=new Windows(new Entry{LocationURL="file:///C:/literal%2500folder"});
+        Assert.Equal(new[]{@"C:\literal%00folder"},ExplorerPathsService.DiscoverPaths(()=>new Shell(entries),Values));
+    }
 }

@@ -282,13 +282,30 @@ internal static class WindowPlacementService
             }
             if (string.IsNullOrEmpty(actual)) return false;
             if (!Path.GetFileName(actual).Equals("WindowsTerminal.exe", StringComparison.OrdinalIgnoreCase)) return false;
-            var parent = Path.GetDirectoryName(actual) ?? "";
-            var packages = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps") + "\\";
-            return (stable && parent.StartsWith(packages+"Microsoft.WindowsTerminal_",StringComparison.OrdinalIgnoreCase)) ||
-                   (preview && parent.StartsWith(packages+"Microsoft.WindowsTerminalPreview_",StringComparison.OrdinalIgnoreCase));
+            return MatchesTerminalInstallPath(actual,stable,preview,
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"WindowsApps"));
         }
         return !string.IsNullOrEmpty(actual) && string.Equals(
             ExecutablePathResolver.ExecutableIdentity(actual),ExecutablePathResolver.ExecutableIdentity(expected),StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Without a package-family identity, require the direct executable of a
+    // properly named Microsoft package in the protected default WindowsApps
+    // directory. A mere folder-name prefix could also match a different
+    // publisher, a malformed package directory or a nested unrelated binary.
+    internal static bool MatchesTerminalInstallPath(string actual,bool stable,bool preview,string packages)
+    {
+        actual=ExecutablePathResolver.ExecutableIdentity(actual);
+        if (!Path.GetFileName(actual).Equals("WindowsTerminal.exe",StringComparison.OrdinalIgnoreCase)) return false;
+        var parent=Path.GetDirectoryName(actual);
+        if (string.IsNullOrEmpty(parent) || !string.Equals(Path.GetDirectoryName(parent),
+            Path.TrimEndingDirectorySeparator(packages),StringComparison.OrdinalIgnoreCase)) return false;
+        var parts=Path.GetFileName(parent).Split('_');
+        if (parts.Length!=5 || !parts[4].Equals("8wekyb3d8bbwe",StringComparison.OrdinalIgnoreCase) ||
+            !Version.TryParse(parts[1],out var version) || version.Revision<0 ||
+            string.IsNullOrEmpty(parts[2])) return false;
+        return (stable && parts[0].Equals("Microsoft.WindowsTerminal",StringComparison.OrdinalIgnoreCase)) ||
+               (preview && parts[0].Equals("Microsoft.WindowsTerminalPreview",StringComparison.OrdinalIgnoreCase));
     }
 
     internal static bool ProcessHasExited(Process? process)

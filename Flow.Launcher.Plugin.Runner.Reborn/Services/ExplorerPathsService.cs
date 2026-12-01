@@ -88,11 +88,14 @@ internal static class ExplorerPathsService
                     dynamic window = item;
                     if (!string.Equals(Path.GetFileName((string)window.FullName), "explorer.exe", StringComparison.OrdinalIgnoreCase))
                         continue;
-                    if (Uri.TryCreate((string)window.LocationURL, UriKind.Absolute, out var uri) &&
-                        uri.IsFile && Path.IsPathFullyQualified(uri.LocalPath))
+                    if (Uri.TryCreate((string)window.LocationURL, UriKind.Absolute, out var uri) && uri.IsFile)
                     {
+                        // Reject a decoded NUL before ranking. Otherwise a malformed
+                        // foreground Shell entry masks a usable Explorer window.
+                        string path=uri.LocalPath;
+                        if (path.IndexOf('\0')>=0 || !Path.IsPathFullyQualified(path)) continue;
                         var handle=new IntPtr(Convert.ToInt64(window.HWND));
-                        if (handle!=IntPtr.Zero) paths.TryAdd(handle,uri.LocalPath);
+                        if (handle!=IntPtr.Zero) paths.TryAdd(handle,path);
                     }
                 }
                 catch (COMException) { }
