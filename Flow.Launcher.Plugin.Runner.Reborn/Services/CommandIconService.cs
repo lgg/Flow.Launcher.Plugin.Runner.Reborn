@@ -17,8 +17,27 @@ internal static class CommandIconService
     private const int StoredIconSize=512;
     private static readonly AutomaticIconCache AutomaticCache = new();
     private static string? _storageDirectory;
-    private static readonly ConcurrentDictionary<string, (long Length, long WriteTicks, bool Valid)> Validation =
-        new(StringComparer.OrdinalIgnoreCase);
+    private static readonly IconValidationCache Validation = new();
+
+    internal sealed class IconValidationCache
+    {
+        private readonly ConcurrentDictionary<string,(long Length,long WriteTicks,bool Valid)> _entries =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        internal void Clear()=>_entries.Clear();
+        internal void Invalidate(string path)=>_entries.TryRemove(path,out _);
+
+        internal bool IsValid(string path,long length,long writeTicks,Func<string,bool> load)
+        {
+            if (_entries.TryGetValue(path,out var cached) &&
+                cached.Length==length && cached.WriteTicks==writeTicks)
+                return cached.Valid;
+            bool valid=load(path);
+            if (_entries.Count>=128) _entries.Clear();
+            _entries[path]=(length,writeTicks,valid);
+            return valid;
+        }
+    }
 
     public static void ConfigureStorage(string? directory)
     {
@@ -95,13 +114,7 @@ internal static class CommandIconService
             var file = new FileInfo(path);
             long length = file.Length;
             long writeTicks = file.LastWriteTimeUtc.Ticks;
-            if (Validation.TryGetValue(path,out var cached) &&
-                cached.Length == length && cached.WriteTicks == writeTicks)
-                return cached.Valid ? path : null;
-            bool valid = LoadImage(path) != null;
-            if (Validation.Count >= 128) Validation.Clear();
-            Validation[path] = (length,writeTicks,valid);
-            return valid ? path : null;
+            return Validation.IsValid(path,length,writeTicks,p=>LoadImage(p)!=null) ? path : null;
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
@@ -139,7 +152,7 @@ internal static class CommandIconService
         {
             File.WriteAllBytes(temp,data);
             File.Move(temp,destination,true);
-            Validation.TryRemove(destination,out _);
+            Validation.Invalidate(destination);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
         return Path.Combine("Icons",name);

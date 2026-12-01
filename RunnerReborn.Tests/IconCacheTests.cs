@@ -137,4 +137,60 @@ public class IconCacheTests
             finally {CommandIconService.ConfigureStorage(null);folder.Delete(true);}
         });
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ValidationCacheRetainsPositiveAndNegativeResultsUntilMetadataChanges(bool valid)
+    {
+        var cache=new CommandIconService.IconValidationCache();
+        int reads=0;
+        bool Load(string path){reads++;return reads==1?valid:!valid;}
+        const string path=@"C:\fixture\icon.png";
+        Assert.Equal(valid,cache.IsValid(path,128,100,Load));
+        Assert.Equal(valid,cache.IsValid(path.ToUpperInvariant(),128,100,Load));
+        Assert.Equal(1,reads);
+        Assert.Equal(!valid,cache.IsValid(path,128,101,Load));
+        Assert.Equal(2,reads);
+        Assert.Equal(!valid,cache.IsValid(path,129,101,Load));
+        Assert.Equal(3,reads);
+        Assert.Equal(!valid,cache.IsValid(path,129,101,Load));
+        Assert.Equal(3,reads);
+    }
+
+    [Fact] public void ValidationCacheExplicitInvalidationDoesNotDropUnrelatedEntries()
+    {
+        var cache=new CommandIconService.IconValidationCache();
+        const string a=@"C:\a.png",b=@"C:\b.png";
+        Assert.True(cache.IsValid(a,10,20,_=>true));
+        Assert.False(cache.IsValid(b,10,20,_=>false));
+        cache.Invalidate(a.ToUpperInvariant());
+        Assert.False(cache.IsValid(a,10,20,_=>false));
+        Assert.False(cache.IsValid(b,10,20,_=>throw new InvalidOperationException("Unrelated cached entry")));
+        cache.Clear();
+        Assert.True(cache.IsValid(b,10,20,_=>true));
+    }
+
+    [Fact] public void ValidationCacheBoundsEntriesAndDoesNotEvictOnCacheHit()
+    {
+        var cache=new CommandIconService.IconValidationCache();
+        int reads=0;
+        bool Load(string _){reads++;return true;}
+        for(int i=0;i<128;i++)Assert.True(cache.IsValid(@"C:\icons\"+i+".png",10,20,Load));
+        Assert.Equal(128,reads);
+        Assert.True(cache.IsValid(@"C:\icons\0.png",10,20,Load));
+        Assert.Equal(128,reads);
+        Assert.True(cache.IsValid(@"C:\icons\overflow.png",10,20,Load));
+        Assert.True(cache.IsValid(@"C:\icons\0.png",10,20,Load));
+        Assert.Equal(130,reads);
+    }
+
+    [Fact] public void ThrowingImageLoaderCannotCacheAnUnverifiedResult()
+    {
+        var cache=new CommandIconService.IconValidationCache();
+        const string path=@"C:\fixture.png";
+        Assert.Throws<IOException>(()=>cache.IsValid(path,10,20,_=>throw new IOException("fixture")));
+        Assert.True(cache.IsValid(path,10,20,_=>true));
+        Assert.True(cache.IsValid(path,10,20,_=>throw new InvalidOperationException("Already verified")));
+    }
 }
