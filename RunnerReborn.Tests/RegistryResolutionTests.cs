@@ -158,4 +158,21 @@ public class RegistryResolutionTests
         if(allowRemote)Assert.Empty(drives);
         else Assert.Equal(good,Assert.Single(drives));
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("relative.exe")]
+    [InlineData(@"C:relative.exe")]
+    [InlineData("C:\\bad\0tool.exe")]
+    [InlineData(@"\\server\share\tool.exe")]
+    public void InvalidCanonicalRegistrationCannotMaskNextView(string invalid)
+    {
+        const string first=@"C:\first\tool.exe",good=@"C:\good\tool.exe";
+        int calls=0;
+        var result=ExecutablePathResolver.FindRegisteredAppCore("tool",false,
+            (_,_,_)=>++calls==1?first:good,_=>true,
+            p=>p.StartsWith(@"\\",StringComparison.Ordinal),p=>p==first?invalid:p);
+        Assert.Equal(good,result);
+        Assert.Equal(2,calls);
+    }
 }

@@ -452,4 +452,83 @@ public class ResolverOperationsTests
         }
         finally { Environment.SetEnvironmentVariable(key,old); folder.Delete(true); }
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("relative.exe")]
+    [InlineData(@"C:relative.exe")]
+    [InlineData(@"\relative.exe")]
+    [InlineData("C:\\bad\0path.exe")]
+    [InlineData(@"\\server\share\tool.exe")]
+    public void InvalidOrNewlyRemoteCanonicalExecutableDoesNotMaskLaterSearchResult(string invalid)
+    {
+        const string first=@"C:\first\tool.exe",good=@"C:\good\tool.exe";
+        var checkedFiles=new List<string>();
+        var ops=new ResolutionOperations
+        {
+            Directories=()=>new[]{@"C:\first",@"C:\good"},
+            Exists=p=>{checkedFiles.Add(p);return true;},
+            FullPath=p=>p==first?invalid:p,
+            IsRemote=p=>p.StartsWith(@"\\",StringComparison.Ordinal),
+            RegisteredApp=(_,_)=>throw new InvalidOperationException("No registry lookup after PATH match")
+        };
+        Assert.Equal(good,Resolve("tool.exe",ops));
+        Assert.Equal(new[]{first,good},checkedFiles);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CanonicalRemotePolicyAppliesToChangedIdentity(bool allowRemote)
+    {
+        const string original=@"C:\first\tool.exe",canonical=@"\\server\share\tool.exe";
+        var ops=new ResolutionOperations
+        {
+            Exists=_=>true,FullPath=_=>canonical,IsRemote=p=>p==canonical
+        };
+        Assert.Equal(allowRemote?canonical:null,Resolve(original,ops,remote:allowRemote));
+    }
+
+    [Fact]
+    public void RejectedExactCanonicalNameStillAllowsPathextCandidate()
+    {
+        const string bare=@"C:\fixture\tool",good=bare+".exe";
+        var probes=new List<string>();
+        var ops=new ResolutionOperations
+        {
+            Exists=p=>{probes.Add(p);return true;},
+            FullPath=p=>p==bare?"relative":p,
+            IsRemote=_=>false,PathExtensions=()=>".EXE"
+        };
+        Assert.Equal(good,Resolve(bare,ops),ignoreCase:true);
+        Assert.Equal(2,probes.Count);
+        Assert.Equal(bare,probes[0]);
+        Assert.Equal(good,probes[1],ignoreCase:true);
+    }
+
+    [Theory]
+    [InlineData("bad\0path")]
+    [InlineData("C:\\bad\0path")]
+    [InlineData("Z:\\folder\0suffix")]
+    public void MalformedDriveOrDirectoryIsNeverPassedToNativeCanonicalization(string path)
+    {
+        Assert.True(IsRemotePathCore(path,_=>throw new InvalidOperationException("No drive query")));
+        Assert.Equal(path,WorkingDirectoryFromLiteral(path,@"C:\fixture\tool.exe",
+            (_,_)=>throw new InvalidOperationException("No relative normalization")));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" \t")]
+    public void LiteralCapturedBlankPathDoesNotProbeOrExpand(string? path)
+    {
+        var ops=new ResolutionOperations
+        {
+            Exists=_=>throw new InvalidOperationException("No file"),
+            Directories=()=>throw new InvalidOperationException("No PATH"),
+            RegisteredApp=(_,_)=>throw new InvalidOperationException("No registry")
+        };
+        Assert.Null(ResolveWith(path,null,false,true,ops,pathIsNormalized:true));
+    }
 }

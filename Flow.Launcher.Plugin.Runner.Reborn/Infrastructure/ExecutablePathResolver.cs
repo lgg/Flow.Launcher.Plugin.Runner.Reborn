@@ -95,9 +95,18 @@ internal static class ExecutablePathResolver
         string? Find(string full)
         {
             if (!IsUsableSearchDirectory(full) || (!allowRemote && ops.IsRemote(full))) return null;
-            if (ops.Exists(full)) return ops.FullPath(full);
+            string? Checked(string file)
+            {
+                if (!ops.Exists(file)) return null;
+                return ValidateCanonicalPath(file,ops.FullPath(file),allowRemote,ops.IsRemote);
+            }
+            var exact=Checked(full);
+            if (exact!=null) return exact;
             foreach (var extension in extensions)
-                if (ops.Exists(full + extension)) return ops.FullPath(full + extension);
+            {
+                var resolved=Checked(full+extension);
+                if (resolved!=null) return resolved;
+            }
             return null;
         }
 
@@ -133,6 +142,16 @@ internal static class ExecutablePathResolver
         // ShellExecute also honors Windows App Paths registrations. Resolve the file first
         // so validation, launch and application identity all use the same path.
         return ops.RegisteredApp(candidate,allowRemote);
+    }
+
+    // Even a successful native canonicalization is not permission to accept an
+    // invalid or newly remote name. Do not mask subsequent valid candidates.
+    private static string? ValidateCanonicalPath(string original,string? canonical,bool allowRemote,Func<string,bool> isRemote)
+    {
+        if (!IsUsableSearchDirectory(canonical)) return null;
+        if (!allowRemote && !string.Equals(original,canonical,StringComparison.OrdinalIgnoreCase) && isRemote(canonical!))
+            return null;
+        return canonical;
     }
 
     private static bool IsUsableSearchDirectory(string? path) =>
@@ -186,7 +205,10 @@ internal static class ExecutablePathResolver
                 // Registry values are literal filesystem strings. Do not pass an
                 // embedded NUL to native drive/file APIs, which may truncate it.
                 if (value.IndexOf('\0')<0 && Path.IsPathFullyQualified(value) && (allowRemote || !isRemote(value)) && exists(value))
-                    return fullPath(value);
+                {
+                    var canonical=ValidateCanonicalPath(value,fullPath(value),allowRemote,isRemote);
+                    if (canonical!=null) return canonical;
+                }
             }
             catch (SecurityException) { }
             catch (UnauthorizedAccessException) { }
@@ -237,6 +259,8 @@ internal static class ExecutablePathResolver
 
     internal static bool IsRemotePathCore(string path,Func<string,uint> driveType)
     {
+        // Malformed strings must never be handed to the native drive query.
+        if (path.IndexOf('\0')>=0) return true;
         // Extended DOS paths still name a local or mapped drive, not a UNC share.
         // Leave other device namespaces conservative, including extended UNC.
         if (path.StartsWith(@"\\?\",StringComparison.Ordinal) && path.Length>=7 &&
@@ -321,6 +345,7 @@ internal static class ExecutablePathResolver
     {
         var executableDirectory = IsUrl(executable) ? null : Path.GetDirectoryName(executable);
         if (string.IsNullOrWhiteSpace(path)) return executableDirectory;
+        if (path.IndexOf('\0')>=0) return path; // retain for unavailable-directory diagnostic, never canonicalize
         if (Path.IsPathFullyQualified(path)) return path;
         // A non-file URI is not a relative filesystem directory. Keep it
         // intact for the unavailable-directory diagnostic, not as a fabricated

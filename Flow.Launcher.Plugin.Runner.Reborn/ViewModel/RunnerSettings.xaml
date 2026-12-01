@@ -209,7 +209,7 @@
                             Grid.Column="1"
                             Margin="0,0,0,12"
                             Style="{StaticResource FluentTextBox}"
-                            Text="{Binding SelectedCommand.Description, UpdateSourceTrigger=PropertyChanged}" />
+                            Text="{Binding SelectedCommand.Description, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
                         <!-- Shortcut -->
                         <Label
@@ -221,7 +221,7 @@
                         <StackPanel Grid.Row="1" Grid.Column="1">
                             <TextBox
                                 Margin="0,0,0,4"
-                                Text="{Binding SelectedCommand.Shortcut, UpdateSourceTrigger=PropertyChanged}">
+                                Text="{Binding SelectedCommand.Shortcut, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
                                 <TextBox.Style>
                                     <Style BasedOn="{StaticResource FluentTextBox}" TargetType="TextBox">
                                         <Style.Triggers>
@@ -274,7 +274,7 @@
                                 x:Name="TbPath"
                                 Grid.Column="0"
                                 Margin="0,0,8,0"
-                                Text="{Binding SelectedCommand.Path, UpdateSourceTrigger=PropertyChanged}">
+                                Text="{Binding SelectedCommand.Path, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
                                 <TextBox.Style>
                                     <Style BasedOn="{StaticResource FluentTextBox}" TargetType="TextBox">
                                         <Style.Triggers>
@@ -324,7 +324,7 @@
                                 Grid.Column="0"
                                 Margin="0,0,8,0"
                                 Style="{StaticResource FluentTextBox}"
-                                Text="{Binding SelectedCommand.WorkingDirectory, UpdateSourceTrigger=PropertyChanged}" />
+                                Text="{Binding SelectedCommand.WorkingDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                             <Button
                                 Grid.Column="1"
                                 Click="btnBrowseWorkDir_Click"
@@ -353,21 +353,21 @@
                             Grid.Column="1"
                             Margin="0,12,0,0"
                             Content="Run as Administrator"
-                            IsChecked="{Binding SelectedCommand.RunAsAdministrator, UpdateSourceTrigger=PropertyChanged}"
+                            IsChecked="{Binding SelectedCommand.RunAsAdministrator, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             Style="{StaticResource FluentCheckBox}"
                             ToolTip="Requires User Account Control (UAC) elevation" />
-                        <CheckBox Grid.Row="5" Grid.Column="1" Margin="0,8,0,0" Content="Hide console window (batch files)" ToolTip="Suppress the intermediate .cmd/.bat console, not the target GUI" IsChecked="{Binding SelectedCommand.HideConsoleWindow}" Style="{StaticResource FluentCheckBox}" />
+                        <CheckBox Grid.Row="5" Grid.Column="1" Margin="0,8,0,0" Content="Hide console window (batch files)" ToolTip="Suppress the intermediate .cmd/.bat console, not the target GUI" IsChecked="{Binding SelectedCommand.HideConsoleWindow, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FluentCheckBox}" />
                     </Grid>
                 </GroupBox>
 
                 <GroupBox Header="Window Placement" Style="{StaticResource FluentGroupBox}">
                     <StackPanel>
-                        <ComboBox Style="{StaticResource FluentComboBox}" AutomationProperties.Name="Window placement mode" ItemsSource="{Binding SelectedCommand.PlacementModes}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SelectedCommand.WindowPlacement}" />
+                        <ComboBox Style="{StaticResource FluentComboBox}" AutomationProperties.Name="Window placement mode" ItemsSource="{Binding SelectedCommand.PlacementModes}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SelectedCommand.WindowPlacement, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         <DockPanel Margin="0,8,0,0" IsEnabled="{Binding SelectedCommand.CanPickMonitor}">
                             <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Refresh" Click="RefreshDisplays_Click" Style="{StaticResource FluentSecondaryButton}" />
-                            <ComboBox Style="{StaticResource FluentComboBox}" AutomationProperties.Name="Target monitor" ItemsSource="{Binding Displays}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedCommand.MonitorDevice}" />
+                            <ComboBox Style="{StaticResource FluentComboBox}" AutomationProperties.Name="Target monitor" ItemsSource="{Binding Displays}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedCommand.MonitorDevice, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         </DockPanel>
-                        <CheckBox Margin="0,8,0,0" Content="Move existing window if already running" IsChecked="{Binding SelectedCommand.MoveExistingWindow}"
+                        <CheckBox Margin="0,8,0,0" Content="Move existing window if already running" IsChecked="{Binding SelectedCommand.MoveExistingWindow, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             IsEnabled="{Binding SelectedCommand.CanMoveExisting}" Style="{StaticResource FluentCheckBox}" />
                         <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Color04B}"
                             Text="Choose where to open the application window. If a display is unavailable, the primary display is used. Some brokered or protected windows may refuse movement." />
@@ -376,10 +376,10 @@
                 <GroupBox Header="Command Icon" Style="{StaticResource FluentGroupBox}">
                     <StackPanel>
                         <Image Source="{Binding SelectedCommand.IconPreview}" Width="40" Height="40" HorizontalAlignment="Left" Margin="0,0,0,8" />
-                        <ComboBox Style="{StaticResource FluentComboBox}" AutomationProperties.Name="Command icon mode" ItemsSource="{Binding SelectedCommand.IconModes}" SelectedItem="{Binding SelectedCommand.IconMode}" />
+                        <ComboBox Style="{StaticResource FluentComboBox}" AutomationProperties.Name="Command icon mode" ItemsSource="{Binding SelectedCommand.IconModes}" SelectedItem="{Binding SelectedCommand.IconMode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         <DockPanel Margin="0,8,0,0" IsEnabled="{Binding SelectedCommand.CanPickIcon}">
                             <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Browse" Click="BrowseIcon_Click" Style="{StaticResource FluentSecondaryButton}" />
-                            <TextBox Text="{Binding SelectedCommand.CustomIconPath, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FluentTextBox}" />
+                            <TextBox Text="{Binding SelectedCommand.CustomIconPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FluentTextBox}" />
                         </DockPanel>
                     </StackPanel>
                 </GroupBox>
@@ -407,7 +407,7 @@
                             <TextBox
                                 Margin="0,0,0,8"
                                 Style="{StaticResource FluentTextBox}"
-                                Text="{Binding SelectedCommand.ArgumentsFormat, UpdateSourceTrigger=PropertyChanged}" />
+                                Text="{Binding SelectedCommand.ArgumentsFormat, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
                             <!-- Arguments Help Expander -->
                             <Expander Header="Arguments Syntax Help" Style="{StaticResource FluentExpander}">

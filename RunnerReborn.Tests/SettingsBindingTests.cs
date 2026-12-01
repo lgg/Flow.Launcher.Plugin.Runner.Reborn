@@ -84,11 +84,26 @@ public class SettingsBindingTests
             Assert.NotNull(binding);
             Assert.Equal(BindingStatus.Active,binding!.Status);
             Assert.Same(vm,binding.DataItem);
+            Assert.Equal(BindingMode.TwoWay,binding.ParentBinding.Mode);
+            Assert.Equal(UpdateSourceTrigger.PropertyChanged,binding.ParentBinding.UpdateSourceTrigger);
             binding.UpdateTarget();
-            element.SetCurrentValue(property,changed);
-            binding.UpdateSource();
             visual.Synchronize();
             var reflected=typeof(Command).GetProperty(field)!;
+            Assert.Equal(reflected.GetValue(model.GetCommand()),element.GetValue(property));
+            // Select the real item, as a user would, instead of setting a value
+            // that the Selector might not yet be able to resolve to an item.
+            if(element is ComboBox combo && property==Selector.SelectedValueProperty)
+            {
+                var item=Assert.Single(combo.Items.Cast<object>(),candidate=>
+                    Equals(candidate.GetType().GetProperty(combo.SelectedValuePath)?.GetValue(candidate),changed));
+                combo.SetCurrentValue(Selector.SelectedItemProperty,item);
+            }
+            else element.SetCurrentValue(property,changed);
+            visual.Synchronize();
+            binding.UpdateSource();
+            visual.Synchronize();
+            Assert.Equal(changed,element.GetValue(property));
+            Assert.True(BindingOperations.IsDataBound(element,property));
             Assert.Equal(changed,reflected.GetValue(model.GetCommand()));
             Assert.True(vm.HasUnsavedChanges);
             Assert.True(model.IsDirty);
