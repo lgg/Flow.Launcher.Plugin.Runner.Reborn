@@ -72,3 +72,20 @@ The suite defines **740 cases in 32 test files**, independently recounted from a
 Changes: extract bounded stream reading for deterministic short-read, truncation and growth fixtures; normalize malformed helper JSON exceptions to ArgumentException before probing the target; isolate automatic icon cache time and resolver dependencies for deterministic expiry and eviction tests; prevent local-only custom icon lookup from normalizing network-backed profile bases; catch security errors during local icon lookup; use the same file-URI normalization for imported relative references as the caller. The native argv and CMD fixtures exercise the actual Windows APIs and cmd wrapper when authorized. Placement fixtures cover cancellation during delay, observation and confirmation without timing races. Coverage filters remain unchanged.
 
 All additions remain source-defined and have not been built or executed. The discovery floor is 740. The actual coverage of the expanded suite is unknown until an explicitly authorized Windows run; the last measured 334-case baseline is unchanged. No automatic triggers, merge or release.
+
+## Fourth source-only pass
+
+The suite defines **861 cases in 35 test files**, independently recounted from all files (355 + 506). Added 121 cases since the previous 740-case pass, and 527 since the verified 334-case baseline.
+
+| Area | Added |
+|---|---:|
+| App Paths registry precedence, failure and remote policy | 27 |
+| Monitor capture and final native window identity | 28 |
+| Runner launch fallback, stale requests and diagnostics | 13 |
+| Settings collection, filter, selection and display state | 9 |
+| Exact launch protocol, command and environment limits | 44 |
+| **Total** | **121** |
+
+The registry lookup now uses the same deterministic search logic with injectable read/probe boundaries and continues after unsupported registry-view operations. Capture uses the production selection algorithm with injected observations; final window identity rejects nonpositive PID/creation-time and unavailable class evidence before any native lookup. Coverage filters remain unchanged. Tests cover exact count/length limits and one-unit overflow, not just normal input.
+
+No new build, test execution or coverage measurement. The test count is source-derived, not a discovery result. The discovery floor is 861. The most recent measured coverage still describes the 334-case baseline only. Further validation must wait for explicit owner approval. No merge or release.
