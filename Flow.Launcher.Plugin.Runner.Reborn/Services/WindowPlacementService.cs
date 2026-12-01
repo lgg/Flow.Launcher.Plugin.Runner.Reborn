@@ -306,46 +306,77 @@ internal static class WindowPlacementService
         catch (System.ComponentModel.Win32Exception) { return 0; }
     }
 
-    internal static long ReadCreationTime(int pid)
+    internal delegate (bool Success,int Error) ReadImageName(IntPtr handle,StringBuilder name,ref int length);
+    internal delegate int ReadPackageName(IntPtr handle,ref uint length,StringBuilder? name);
+
+    internal sealed class ProcessOperations
     {
-        if (pid<=0) return 0;
-        var handle=OpenProcess(0x1000,false,(uint)pid);
-        if (handle==IntPtr.Zero) return 0;
-        try { return GetProcessTimes(handle,out long created,out _,out _,out _) ? DateTime.FromFileTimeUtc(created).Ticks : 0; }
-        finally { CloseHandle(handle); }
+        internal Func<uint,IntPtr> Open {get;init;} = pid=>OpenProcess(0x1000,false,pid);
+        internal Action<IntPtr> Close {get;init;} = handle=>CloseHandle(handle);
+        internal Func<IntPtr,(bool Success,long Created)> Times {get;init;} = handle=>
+        {
+            bool success=GetProcessTimes(handle,out long created,out _,out _,out _);
+            return (success,created);
+        };
+        internal ReadImageName ImageName {get;init;} = (IntPtr handle,StringBuilder name,ref int length)=>
+        {
+            bool success=QueryFullProcessImageName(handle,0,name,ref length);
+            return (success,Marshal.GetLastPInvokeError());
+        };
+        internal ReadPackageName PackageName {get;init;} = GetPackageFamilyName;
     }
 
-    internal static (long Started, string? Path, string? PackageFamily) ProcessIdentity(uint pid)
+    internal static long ReadCreationTime(int pid) => ReadCreationTimeCore(pid,new ProcessOperations());
+
+    internal static long ReadCreationTimeCore(int pid,ProcessOperations ops)
     {
-        var handle = OpenProcess(0x1000, false, pid);
-        if (handle == IntPtr.Zero) return default;
+        if (pid<=0) return 0;
+        var handle=ops.Open((uint)pid);
+        if (handle==IntPtr.Zero) return 0;
         try
         {
-            if (!GetProcessTimes(handle, out long created, out _, out _, out _)) return default;
+            var (success,created)=ops.Times(handle);
+            return success ? DateTime.FromFileTimeUtc(created).Ticks : 0;
+        }
+        finally { ops.Close(handle); }
+    }
+
+    internal static (long Started, string? Path, string? PackageFamily) ProcessIdentity(uint pid) =>
+        ProcessIdentityCore(pid,new ProcessOperations());
+
+    internal static (long Started,string? Path,string? PackageFamily) ProcessIdentityCore(uint pid,ProcessOperations ops)
+    {
+        var handle=ops.Open(pid);
+        if (handle==IntPtr.Zero) return default;
+        try
+        {
+            var (success,created)=ops.Times(handle);
+            if (!success) return default;
             // Avoid allocating a 64 KB buffer per process on every observation.
             var text=new StringBuilder(1024);
             int size=text.Capacity;
             string? path=null;
-            if (QueryFullProcessImageName(handle,0,text,ref size)) path=text.ToString();
-            else if (Marshal.GetLastWin32Error()==122)
+            var image=ops.ImageName(handle,text,ref size);
+            if (image.Success) path=text.ToString();
+            else if (image.Error==122)
             {
                 text=new StringBuilder(32768);
                 size=text.Capacity;
-                if (QueryFullProcessImageName(handle,0,text,ref size)) path=text.ToString();
+                if (ops.ImageName(handle,text,ref size).Success) path=text.ToString();
             }
-            string? family = null;
-            if (path == null || Path.GetFileName(path).Equals("WindowsTerminal.exe",StringComparison.OrdinalIgnoreCase))
+            string? family=null;
+            if (path==null || Path.GetFileName(path).Equals("WindowsTerminal.exe",StringComparison.OrdinalIgnoreCase))
             {
-                uint length = 0;
-                if (GetPackageFamilyName(handle,ref length,null) == 122 && length > 0 && length < 1024)
+                uint length=0;
+                if (ops.PackageName(handle,ref length,null)==122 && length>0 && length<1024)
                 {
-                    var value = new StringBuilder((int)length);
-                    if (GetPackageFamilyName(handle,ref length,value) == 0) family = value.ToString();
+                    var value=new StringBuilder((int)length);
+                    if (ops.PackageName(handle,ref length,value)==0) family=value.ToString();
                 }
             }
-            return (DateTime.FromFileTimeUtc(created).Ticks, path, family);
+            return (DateTime.FromFileTimeUtc(created).Ticks,path,family);
         }
-        finally { CloseHandle(handle); }
+        finally { ops.Close(handle); }
     }
 
     // GetWindowLongW returns zero both for a valid empty extended style
@@ -417,23 +448,40 @@ internal static class WindowPlacementService
         return result;
     }
 
-    internal static Dictionary<int,int>? ProcessParents()
+    internal delegate bool ReadFirstProcess(IntPtr handle,ref ProcessEntry entry);
+    internal delegate (bool Success,int Error) ReadNextProcess(IntPtr handle,ref ProcessEntry entry);
+
+    internal static Dictionary<int,int>? ProcessParents() =>
+        ProcessParentsCore(()=>CreateToolhelp32Snapshot(SnapshotProcesses,0),Process32First,
+            (IntPtr handle,ref ProcessEntry entry)=>
+            {
+                bool success=Process32Next(handle,ref entry);
+                return (success,Marshal.GetLastPInvokeError());
+            },handle=>CloseHandle(handle));
+
+    internal static Dictionary<int,int>? ProcessParentsCore(Func<IntPtr> open,ReadFirstProcess first,
+        ReadNextProcess next,Action<IntPtr> close)
     {
         const int noMoreFiles=18;
         var result=new Dictionary<int,int>();
-        var snapshot=CreateToolhelp32Snapshot(SnapshotProcesses,0);
+        var snapshot=open();
         if (snapshot==InvalidHandle) return null;
         try
         {
             var entry=new ProcessEntry {Size=(uint)Marshal.SizeOf<ProcessEntry>(),FileName=""};
-            if (!Process32First(snapshot,ref entry)) return null;
-            do { result[(int)entry.ProcessId]=(int)entry.ParentId; }
-            while (Process32Next(snapshot,ref entry));
+            if (!first(snapshot,ref entry)) return null;
+            (bool Success,int Error) status;
+            do
+            {
+                result[(int)entry.ProcessId]=(int)entry.ParentId;
+                status=next(snapshot,ref entry);
+            }
+            while (status.Success);
             // An error in the middle of enumeration is not evidence that a
             // missing parent exited. Discard partial snapshots entirely.
-            return Marshal.GetLastWin32Error()==noMoreFiles ? result : null;
+            return status.Error==noMoreFiles ? result : null;
         }
-        finally { CloseHandle(snapshot); }
+        finally { close(snapshot); }
     }
 
     internal static bool DescendsFrom(int pid, int root, Dictionary<int, int> parents)
@@ -685,7 +733,7 @@ internal static class WindowPlacementService
     [StructLayout(LayoutKind.Sequential)] internal struct Placement { public int Length, Flags, ShowCmd; public Point Min, Max; public Rect Normal; }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] internal struct MonitorInfo
     { public int Size; public Rect Bounds, Work; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device; }
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct ProcessEntry
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] internal struct ProcessEntry
     {
         public uint Size, Usage, ProcessId; public IntPtr Heap; public uint ModuleId, Threads, ParentId;
         public int Priority; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string FileName;

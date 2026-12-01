@@ -1,0 +1,225 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+using Flow.Launcher.Plugin.Runner.Reborn.Services;
+using Xunit;
+using static Flow.Launcher.Plugin.Runner.Reborn.Services.WindowPlacementService;
+
+namespace RunnerReborn.Tests;
+
+public class NativeProcessOperationsTests
+{
+    private static readonly IntPtr Handle=new(123);
+    private static readonly DateTime Created=new(2025,1,1,0,0,0,DateTimeKind.Utc);
+
+    private sealed class Fixture
+    {
+        public IntPtr Opened=Handle;
+        public bool TimeSuccess=true;
+        public string? Path=@"C:\fixture\app.exe";
+        public string? Family="Microsoft.WindowsTerminal_8wekyb3d8bbwe";
+        public int FirstImageError,SecondImageError,PackageProbeError=122,PackageReadError;
+        public uint PackageLength=64;
+        public bool ThrowImage,ThrowTime;
+        public List<uint> Opens=new();
+        public List<IntPtr> Closes=new();
+        public List<int> ImageSizes=new();
+        public List<uint> PackageSizes=new();
+        public ProcessOperations Ops()=>new()
+        {
+            Open=pid=>{Opens.Add(pid);return Opened;},
+            Close=h=>Closes.Add(h),
+            Times=h=>
+            {
+                Assert.Equal(Handle,h);
+                if(ThrowTime)throw new Win32Exception(5);
+                return (TimeSuccess,Created.ToFileTimeUtc());
+            },
+            ImageName=(IntPtr h,StringBuilder name,ref int length)=>
+            {
+                Assert.Equal(Handle,h);
+                Assert.Equal(name.Capacity,length);
+                ImageSizes.Add(length);
+                if(ThrowImage)throw new Win32Exception(5);
+                int error=ImageSizes.Count==1?FirstImageError:SecondImageError;
+                if(error!=0 || Path==null)return(false,error==0?5:error);
+                name.Append(Path);
+                length=Path.Length;
+                return(true,0);
+            },
+            PackageName=(IntPtr h,ref uint length,StringBuilder? name)=>
+            {
+                Assert.Equal(Handle,h);
+                PackageSizes.Add(length);
+                if(name==null){length=PackageLength;return PackageProbeError;}
+                if(PackageReadError==0 && Family!=null)name.Append(Family);
+                return PackageReadError;
+            }
+        };
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void NonpositivePidNeverOpensProcess(int pid)
+    {
+        var f=new Fixture();
+        Assert.Equal(0,ReadCreationTimeCore(pid,f.Ops()));
+        Assert.Empty(f.Opens);
+        Assert.Empty(f.Closes);
+    }
+
+    [Theory]
+    [InlineData("open")]
+    [InlineData("times")]
+    [InlineData("success")]
+    public void ReadCreationTimeAlwaysClosesSuccessfullyOpenedHandle(string mode)
+    {
+        var f=new Fixture{Opened=mode=="open"?IntPtr.Zero:Handle,TimeSuccess=mode!="times"};
+        Assert.Equal(mode=="success"?Created.Ticks:0,ReadCreationTimeCore(42,f.Ops()));
+        Assert.Equal(42u,Assert.Single(f.Opens));
+        if(mode=="open")Assert.Empty(f.Closes);
+        else Assert.Equal(Handle,Assert.Single(f.Closes));
+        Assert.Empty(f.ImageSizes);
+    }
+
+    [Fact] public void CreationTimeExceptionStillClosesHandle()
+    {
+        var f=new Fixture{ThrowTime=true};
+        Assert.Throws<Win32Exception>(()=>ReadCreationTimeCore(42,f.Ops()));
+        Assert.Equal(Handle,Assert.Single(f.Closes));
+    }
+
+    [Theory]
+    [InlineData("open")]
+    [InlineData("times")]
+    public void InaccessibleProcessCannotSupplyIdentity(string mode)
+    {
+        var f=new Fixture{Opened=mode=="open"?IntPtr.Zero:Handle,TimeSuccess=mode!="times"};
+        var id=ProcessIdentityCore(42,f.Ops());
+        Assert.Equal(0,id.Started);
+        Assert.Null(id.Path);
+        Assert.Null(id.PackageFamily);
+        Assert.Empty(f.ImageSizes);
+        Assert.Empty(f.PackageSizes);
+        Assert.Equal(mode=="open"?0:1,f.Closes.Count);
+    }
+
+    [Fact] public void OrdinaryExecutableDoesNotQueryPackageFamily()
+    {
+        var f=new Fixture();
+        var id=ProcessIdentityCore(42,f.Ops());
+        Assert.Equal(Created.Ticks,id.Started);
+        Assert.Equal(f.Path,id.Path);
+        Assert.Null(id.PackageFamily);
+        Assert.Equal(1024,Assert.Single(f.ImageSizes));
+        Assert.Empty(f.PackageSizes);
+        Assert.Equal(Handle,Assert.Single(f.Closes));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ImageBufferRetryOnlyOccursForInsufficientBuffer(bool secondFails)
+    {
+        var f=new Fixture{FirstImageError=122,SecondImageError=secondFails?5:0};
+        var id=ProcessIdentityCore(42,f.Ops());
+        Assert.Equal(new[]{1024,32768},f.ImageSizes);
+        Assert.Equal(secondFails?null:f.Path,id.Path);
+        Assert.Equal(secondFails?f.Family:null,id.PackageFamily);
+        Assert.Equal(Created.Ticks,id.Started);
+        Assert.Equal(Handle,Assert.Single(f.Closes));
+    }
+
+    [Theory]
+    [InlineData(@"D:\WindowsApps\WindowsTerminal.exe")]
+    [InlineData(@"D:\WindowsApps\WINDOWSTERMINAL.EXE")]
+    [InlineData(null)]
+    public void TerminalOrUnavailableImageUsesPackageIdentity(string? path)
+    {
+        var f=new Fixture{Path=path};
+        var id=ProcessIdentityCore(42,f.Ops());
+        Assert.Equal(path,id.Path);
+        Assert.Equal(f.Family,id.PackageFamily);
+        Assert.Equal(new uint[]{0,64},f.PackageSizes);
+        Assert.Equal(Handle,Assert.Single(f.Closes));
+    }
+
+    [Theory]
+    [InlineData(5,64,0,1)]
+    [InlineData(122,0,0,1)]
+    [InlineData(122,1024,0,1)]
+    [InlineData(122,64,5,2)]
+    public void InvalidPackageProbeOrReadCannotSupplyFamily(int probe,uint length,int read,int calls)
+    {
+        var f=new Fixture{Path=null,PackageProbeError=probe,PackageLength=length,PackageReadError=read};
+        var id=ProcessIdentityCore(42,f.Ops());
+        Assert.Null(id.PackageFamily);
+        Assert.Equal(Created.Ticks,id.Started);
+        Assert.Equal(calls,f.PackageSizes.Count);
+        Assert.Equal(Handle,Assert.Single(f.Closes));
+    }
+
+    [Fact] public void ProcessIdentityClosesHandleEvenWhenNativeAdapterThrows()
+    {
+        var f=new Fixture{ThrowImage=true};
+        Assert.Throws<Win32Exception>(()=>ProcessIdentityCore(42,f.Ops()));
+        Assert.Equal(Handle,Assert.Single(f.Closes));
+    }
+
+    [Theory]
+    [InlineData(18,true)]
+    [InlineData(5,false)]
+    [InlineData(0,false)]
+    public void ProcessSnapshotReturnsOnlyCompleteParentMap(int finalError,bool complete)
+    {
+        int nextCalls=0;
+        var closes=new List<IntPtr>();
+        var map=ProcessParentsCore(()=>Handle,
+            (IntPtr h,ref ProcessEntry entry)=>
+            {
+                Assert.Equal(Handle,h);
+                Assert.Equal((uint)Marshal.SizeOf<ProcessEntry>(),entry.Size);
+                entry.ProcessId=10;entry.ParentId=1;return true;
+            },
+            (IntPtr h,ref ProcessEntry entry)=>
+            {
+                Assert.Equal(Handle,h);
+                if(++nextCalls==1){entry.ProcessId=11;entry.ParentId=10;return(true,0);}
+                return(false,finalError);
+            },closes.Add);
+        if(complete)
+        {
+            Assert.NotNull(map);
+            Assert.Equal(2,map!.Count);
+            Assert.Equal(1,map[10]);
+            Assert.Equal(10,map[11]);
+        }
+        else Assert.Null(map);
+        Assert.Equal(2,nextCalls);
+        Assert.Equal(Handle,Assert.Single(closes));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ProcessSnapshotOpenOrFirstFailureDoesNotReadNext(bool openFails)
+    {
+        var closes=new List<IntPtr>();
+        Assert.Null(ProcessParentsCore(()=>openFails?new IntPtr(-1):Handle,
+            (IntPtr h,ref ProcessEntry entry)=>false,
+            (IntPtr h,ref ProcessEntry entry)=>throw new InvalidOperationException("No next entry"),closes.Add));
+        Assert.Equal(openFails?0:1,closes.Count);
+    }
+
+    [Fact] public void ProcessSnapshotAdapterExceptionStillClosesHandle()
+    {
+        var closes=new List<IntPtr>();
+        Assert.Throws<InvalidOperationException>(()=>ProcessParentsCore(()=>Handle,
+            (IntPtr h,ref ProcessEntry entry)=>true,
+            (IntPtr h,ref ProcessEntry entry)=>throw new InvalidOperationException("fixture"),closes.Add));
+        Assert.Equal(Handle,Assert.Single(closes));
+    }
+}
