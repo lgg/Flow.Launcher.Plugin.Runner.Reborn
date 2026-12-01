@@ -752,4 +752,33 @@ public class RunnerIntegrationTests
         }
         finally {Environment.SetEnvironmentVariable(variable,prior);}
     }
+
+    [Theory]
+    [InlineData("direct")]
+    [InlineData("elevated")]
+    [InlineData("helper")]
+    [InlineData("snapshot-failure")]
+    [InlineData("placement-start-failure")]
+    public async Task DisposalFailureAfterProcessStartDoesNotReportLaunchFailure(string mode)
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget(mode=="helper"?"fixture.cmd":"fixture.exe"));
+        c.RunAsAdministrator=mode=="elevated"||mode=="helper";
+        f.Publish(c);
+        f.Runner.HelperExists=_=>mode=="helper";
+        var process=new TrackingProcess{ThrowOnDispose=true};
+        f.Runner.StartProcess=start=>{f.Starts.Add(start);return process;};
+        if(mode=="snapshot-failure"||mode=="placement-start-failure")
+        {
+            f.Runner.CaptureTarget=_=>Target();
+            f.Runner.CaptureSnapshot=target=>mode=="snapshot-failure"?throw new IOException("fixture snapshot"):Snapshot(target);
+            f.Runner.RelocateWindow=(_,_,_,_,_,_)=>throw new IOException("fixture worker startup");
+        }
+        Assert.True(await Invoke(f));
+        Assert.Single(f.Starts);
+        Assert.Equal(1,process.DisposeCalls);
+        Assert.Contains(f.Host.Warnings,w=>w.Contains("fixture disposal failure"));
+        Assert.Empty(f.Host.Exceptions);
+        Assert.Empty(f.Host.Messages);
+    }
 }

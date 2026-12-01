@@ -41,10 +41,12 @@ internal static class PlacementCoordinator
             if (Current.TryGetValue(key,out var previous))
             {
                 if (previous.Sequence>ticket.Sequence) return null;
-                previous.Lease?.Cancel();
             }
             var lease=new Lease(key,ticket.Sequence);
+            // Publish first: a cancellation callback may synchronously begin
+            // an even newer request. Never overwrite that newer slot afterwards.
             Current[key]=new Slot(ticket.Sequence,lease);
+            previous?.Lease?.Cancel();
             return lease;
         }
     }
@@ -57,9 +59,9 @@ internal static class PlacementCoordinator
             if (Current.TryGetValue(key,out var previous))
             {
                 if (previous.Sequence>ticket.Sequence) return false;
-                previous.Lease?.Cancel();
             }
             Current[key]=new Slot(ticket.Sequence,null);
+            previous?.Lease?.Cancel();
             return true;
         }
     }
@@ -91,7 +93,9 @@ internal static class PlacementCoordinator
 
         internal void Cancel()
         {
-            if (!_disposed) _source.Cancel();
+            if (_disposed) return;
+            try { _source.Cancel(); }
+            catch (AggregateException) { /* Cancellation is committed even if an observer fails. */ }
         }
 
         internal bool TryRun(Func<bool> operation,out bool result)

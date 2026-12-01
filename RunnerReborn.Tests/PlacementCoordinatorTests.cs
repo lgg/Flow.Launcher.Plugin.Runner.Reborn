@@ -118,4 +118,59 @@ public class PlacementCoordinatorTests
         Assert.True(lease.TryRun(()=>true,out bool moved));
         Assert.True(moved);
     }
+
+    [Theory]
+    [InlineData("begin","begin",false)]
+    [InlineData("begin","begin",true)]
+    [InlineData("begin","supersede",false)]
+    [InlineData("begin","supersede",true)]
+    [InlineData("begin","throw",false)]
+    [InlineData("begin","throw",true)]
+    [InlineData("begin","dispose",false)]
+    [InlineData("begin","dispose",true)]
+    [InlineData("supersede","begin",false)]
+    [InlineData("supersede","begin",true)]
+    [InlineData("supersede","supersede",false)]
+    [InlineData("supersede","supersede",true)]
+    [InlineData("supersede","throw",false)]
+    [InlineData("supersede","throw",true)]
+    [InlineData("supersede","dispose",false)]
+    [InlineData("supersede","dispose",true)]
+    public void ReentrantOrThrowingCancellationCannotOverwriteNewerSlot(string replacement,string callback,bool unrelated)
+    {
+        string key=Guid.NewGuid().ToString();
+        using var older=PlacementCoordinator.Register();
+        using var initial=PlacementCoordinator.Begin(key,older)!;
+        using var otherTicket=PlacementCoordinator.Register();
+        using var other=PlacementCoordinator.Begin(key+"-other",otherTicket)!;
+        using var next=PlacementCoordinator.Register();
+        using var latest=PlacementCoordinator.Register();
+        PlacementCoordinator.Lease? nested=null;
+        PlacementCoordinator.Lease? middle=null;
+        int callbacks=0;
+        using var registration=initial.Token.Register(()=>
+        {
+            callbacks++;
+            string target=unrelated?key+"-other":key;
+            if(callback=="begin")nested=PlacementCoordinator.Begin(target,latest);
+            else if(callback=="supersede")PlacementCoordinator.Supersede(target,latest);
+            else if(callback=="dispose")initial.Dispose();
+            else throw new InvalidOperationException("fixture cancellation callback");
+        });
+        try
+        {
+            if(replacement=="begin")middle=PlacementCoordinator.Begin(key,next);
+            else Assert.True(PlacementCoordinator.Supersede(key,next));
+            Assert.Equal(1,callbacks);
+            Assert.True(initial.Token.IsCancellationRequested);
+            Assert.False(initial.TryRun(()=>true,out _));
+            bool nestedWins=!unrelated && (callback=="begin"||callback=="supersede");
+            if(middle!=null)Assert.Equal(!nestedWins,middle.TryRun(()=>true,out _));
+            if(nested!=null)Assert.True(nested.TryRun(()=>true,out _));
+            Assert.Equal(unrelated && (callback=="begin"||callback=="supersede"),other.Token.IsCancellationRequested);
+            Assert.Null(PlacementCoordinator.Begin(key,older));
+            if(nestedWins)Assert.False(PlacementCoordinator.Supersede(key,next));
+        }
+        finally {middle?.Dispose();nested?.Dispose();}
+    }
 }

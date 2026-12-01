@@ -203,7 +203,7 @@ public class Runner : IPlugin, ISettingProvider
                             args.Arguments,directory,false,command.HideConsoleWindow,args.BatchValues);
                         if (!EnsureCurrent(command)) return false;
                     }
-                    StartProcess(helperStart)?.Dispose();
+                    DisposeStartedProcess(StartProcess(helperStart),Context);
                     return true;
                 }
                 if (args.BatchValues is {Count:>0})
@@ -267,11 +267,11 @@ public class Runner : IPlugin, ISettingProvider
                 {
                     // A synchronous throw before returning a task leaves ownership
                     // with this caller; the outer finally releases the lease.
-                    launched?.Dispose();
-                    context.API.LogWarn(nameof(Runner),"Window placement could not start: "+ex.Message);
+                    DisposeStartedProcess(launched,context);
+                    WarnAfterStart(context,"Window placement could not start: "+ex.Message);
                 }
             }
-            else launched?.Dispose();
+            else DisposeStartedProcess(launched,Context);
         }
         catch (Win32Exception w32Ex)
         {
@@ -325,6 +325,18 @@ public class Runner : IPlugin, ISettingProvider
         return true;
     }
 
+    private static void WarnAfterStart(PluginInitContext context,string message)
+    {
+        try { context.API.LogWarn(nameof(Runner),message); }
+        catch (Exception) { /* Logging must not turn a successful launch into a failure. */ }
+    }
+
+    private static void DisposeStartedProcess(Process? process,PluginInitContext context)
+    {
+        try { process?.Dispose(); }
+        catch (Exception ex) { WarnAfterStart(context,"Could not release launched process handle: "+ex.Message); }
+    }
+
     private static async Task ObserveRelocationAsync(Task relocation,PluginInitContext context)
     {
         try { await relocation.ConfigureAwait(false); }
@@ -332,8 +344,7 @@ public class Runner : IPlugin, ISettingProvider
         {
             // The returned worker owns cleanup. Observe unexpected task faults
             // without treating the already-started application as a failed launch.
-            try { context.API.LogWarn(nameof(Runner),"Window placement worker failed: "+ex.Message); }
-            catch (Exception) { /* A host logging failure must not fault the observer. */ }
+            WarnAfterStart(context,"Window placement worker failed: "+ex.Message);
         }
     }
 
