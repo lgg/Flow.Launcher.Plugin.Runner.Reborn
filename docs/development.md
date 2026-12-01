@@ -9,7 +9,7 @@
 - RunnerReborn.PlacementHelper: independent .NET 10 LTS executable using the same placement and launch-options source, invoked only after an explicit administrator launch request.
 - RunnerReborn.Tests: xUnit tests for pure logic, settings and safe non-moving Win32 snapshots.
 
-Flow Launcher 2.1.4 and SDK 5.3.2 use .NET 9 (target net9.0-windows10.0.19041.0). Do not target the in-process plugin at a newer runtime than Flow can load. The standalone helper can use .NET 10 independently. See https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core and the host source https://github.com/Flow-Launcher/Flow.Launcher/blob/v2.1.4/Directory.Build.props.
+Flow Launcher 2.1.4 and SDK 5.3.2 use .NET 9 (target net9.0-windows10.0.19041.0). Do not target the in-process plugin at a newer runtime than Flow can load. The standalone helper uses .NET 10 LTS independently. **Runtime lifecycle (2026-12-01):** Microsoft ended .NET 9 servicing on 2026-11-10; Flow 2.1.4 remains the current stable host and requires .NET 9 compatibility. This is a host-level security maintenance limitation, not a supported-runtime claim. Do not silently change the in-process target or advertise .NET 9 as supported. Re-evaluate the plugin target and minimum host version when Flow ships a stable supported-runtime host; the helper remains on .NET 10 LTS. See https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core and the host source https://github.com/Flow-Launcher/Flow.Launcher/blob/v2.1.4/Directory.Build.props.
 
 ## CI policy
 

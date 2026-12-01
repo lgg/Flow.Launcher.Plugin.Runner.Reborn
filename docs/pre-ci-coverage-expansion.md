@@ -159,3 +159,7 @@ Production changes: validate decoded NULs before drive, filesystem or relative n
 New fixtures verify exact transport through Windows argv decoding, helper protocol limits (including JSON Unicode expansion), field-for-field saved configuration equality and predictable failure handling. The Windows URI decoding contract was statically checked against .NET 9 Uri.GetLocalPath source. No coverage filters were modified.
 
 No builds, tests, coverage measurements or workflow dispatches performed. The source-defined count is not actual test discovery or measured coverage; the floor is now 1114. The independent helper entry adapter, real host, native integration and hardware remain runtime verification boundaries. Further source-only test expansion should address concrete uncovered behavior rather than duplicate cases. No merge or release.
+
+## Follow-up dialog boundary and dedicated runner audit (2026-12-01)
+
+Dialog creation/selection and legacy settings discovery now share the UI error boundary. A modal selection cannot overwrite a command selected after the dialog opened. Added four dialog-failure cases and one modal-reentrancy case; the source-defined minimum is 1119, not a discovered or executed count. CI and publication are explicitly gated to an owner-selected self-hosted Windows runner; no hosted fallback. .NET 9 end-of-support is documented as a host compatibility constraint. No builds, tests, coverage measurement, dispatch or publication in this pass.

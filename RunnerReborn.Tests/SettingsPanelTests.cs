@@ -270,4 +270,61 @@ public class SettingsPanelTests
             Assert.Same(span,RunnerSettings.FindAncestor<Span>(run));
         });
     }
+
+    [Theory]
+    [InlineData("path","Path selection failed")]
+    [InlineData("directory","Working directory selection failed")]
+    [InlineData("icon","Icon import failed")]
+    [InlineData("import","Import failed")]
+    public void DialogFailureIsReportedWithoutChangingConfiguration(string kind,string title)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var panel=Panel(f,out var vm);
+            var entry=Assert.Single(vm.Commands!);
+            vm.SelectedCommand=entry;
+            var notices=new List<(string Message,string Title)>();
+            panel.Notify=(message,heading)=>notices.Add((message,heading));
+            panel.ChooseFile=_=>throw new IOException("fixture dialog failure");
+            panel.ChooseFolder=()=>throw new IOException("fixture dialog failure");
+            var args=new RoutedEventArgs();
+            switch(kind)
+            {
+                case "path":panel.btnBrowsePath_Click(panel,args);break;
+                case "directory":panel.btnBrowseWorkDir_Click(panel,args);break;
+                case "icon":panel.BrowseIcon_Click(panel,args);break;
+                case "import":panel.Import_Click(panel,args);break;
+            }
+            Assert.Equal(("fixture dialog failure",title),Assert.Single(notices));
+            Assert.Same(entry,Assert.Single(vm.Commands!));
+            Assert.Equal("https://example.com",entry.Path);
+            Assert.Equal("",entry.WorkingDirectory);
+            Assert.Equal("",entry.CustomIconPath);
+            Assert.False(vm.HasUnsavedChanges);
+            Assert.Equal(0,f.Host.SaveCalls);
+        });
+    }
+
+    [Fact] public void ModalSelectionDoesNotOverwriteAnotherCommand()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd("a"),Cmd("b"));
+            var panel=Panel(f,out var vm);
+            var first=vm.Commands![0];
+            var second=vm.Commands[1];
+            vm.SelectedCommand=first;
+            panel.ChooseFile=_=>
+            {
+                vm.SelectedCommand=second;
+                return f.FileTarget("new.exe");
+            };
+            panel.btnBrowsePath_Click(panel,new RoutedEventArgs());
+            Assert.Equal("https://example.com",first.Path);
+            Assert.Equal("https://example.com",second.Path);
+            Assert.Same(second,vm.SelectedCommand);
+            Assert.False(vm.HasUnsavedChanges);
+        });
+    }
 }

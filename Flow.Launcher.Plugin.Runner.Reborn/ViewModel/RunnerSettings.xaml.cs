@@ -67,29 +67,30 @@ public partial class RunnerSettings
         else _viewModel.DiscardChanges();
     }
 
-    internal void btnBrowsePath_Click(object sender, RoutedEventArgs e)
+    // Dialog creation, the modal selection itself and path conversion can all
+    // fail. Never write into a different command if modal reentrancy changed
+    // the selection while the dialog was open.
+    private void ApplySelection(Func<string?> choose,Action<CommandViewModel,string> apply,string errorTitle)
     {
-        var dialog = new OpenFileDialog
+        var command=_viewModel.SelectedCommand;
+        if (command==null) return;
+        try
         {
-            DereferenceLinks = false
-        };
-        var selected=ChooseFile(dialog);
-        if (selected!=null && _viewModel.SelectedCommand != null)
-        {
-            try { _viewModel.SelectedCommand.Path=ExecutablePathResolver.FormatSelectedPath(selected); }
-            catch (Exception ex) { Notify(ex.Message,"Path selection failed"); }
+            var selected=choose();
+            if (selected!=null && ReferenceEquals(command,_viewModel.SelectedCommand) &&
+                _viewModel.Commands?.Contains(command)==true)
+                apply(command,selected);
         }
+        catch (Exception ex) { Notify(ex.Message,errorTitle); }
     }
 
-    internal void btnBrowseWorkDir_Click(object sender, RoutedEventArgs e)
-    {
-        var selected=ChooseFolder();
-        if (selected!=null && _viewModel.SelectedCommand != null)
-        {
-            try { _viewModel.SelectedCommand.WorkingDirectory=ExecutablePathResolver.FormatSelectedPath(selected); }
-            catch (Exception ex) { Notify(ex.Message,"Working directory selection failed"); }
-        }
-    }
+    internal void btnBrowsePath_Click(object sender, RoutedEventArgs e) =>
+        ApplySelection(()=>ChooseFile(new OpenFileDialog{DereferenceLinks=false}),
+            (command,selected)=>command.Path=ExecutablePathResolver.FormatSelectedPath(selected),"Path selection failed");
+
+    internal void btnBrowseWorkDir_Click(object sender, RoutedEventArgs e) =>
+        ApplySelection(ChooseFolder,
+            (command,selected)=>command.WorkingDirectory=ExecutablePathResolver.FormatSelectedPath(selected),"Working directory selection failed");
 
     internal void btnSaveChanges_Click(object sender, RoutedEventArgs e)
     {
@@ -98,30 +99,23 @@ public partial class RunnerSettings
 
     internal void RefreshDisplays_Click(object sender, RoutedEventArgs e) => _viewModel.RefreshDisplays();
 
-    internal void BrowseIcon_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new OpenFileDialog { Filter = "Icons and executables|*.png;*.ico;*.exe" };
-        var selected=ChooseFile(dialog);
-        if (selected!=null && _viewModel.SelectedCommand != null)
-        {
-            try { _viewModel.SelectedCommand.CustomIconPath = CommandIconService.StoreIcon(selected); }
-            catch (Exception ex) { Notify(ex.Message, "Icon import failed"); }
-        }
-    }
+    internal void BrowseIcon_Click(object sender, RoutedEventArgs e) =>
+        ApplySelection(()=>ChooseFile(new OpenFileDialog{Filter="Icons and executables|*.png;*.ico;*.exe"}),
+            (command,selected)=>command.CustomIconPath=CommandIconService.StoreIcon(selected),"Icon import failed");
 
     internal void Import_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Filter = "Runner settings|*.json" };
-        var legacy = _viewModel.LegacySettingsFile;
-        if (!string.IsNullOrEmpty(legacy))
-        {
-            dialog.InitialDirectory = System.IO.Path.GetDirectoryName(legacy);
-            dialog.FileName = System.IO.Path.GetFileName(legacy);
-        }
-        var selected=ChooseFile(dialog);
-        if (selected==null) return;
         try
         {
+            var dialog = new OpenFileDialog { Filter = "Runner settings|*.json" };
+            var legacy = _viewModel.LegacySettingsFile;
+            if (!string.IsNullOrEmpty(legacy))
+            {
+                dialog.InitialDirectory = System.IO.Path.GetDirectoryName(legacy);
+                dialog.FileName = System.IO.Path.GetFileName(legacy);
+            }
+            var selected=ChooseFile(dialog);
+            if (selected==null) return;
             var summary = _viewModel.ImportCommands(selected);
             Notify($"Imported {summary.Imported} commands; skipped {summary.Duplicates} identical and {summary.Invalid} invalid entries. {summary.UnavailableIcons} imported custom icons are unavailable locally. Review all imported commands and save to apply.", "Plugin Runner Reborn");
         }
