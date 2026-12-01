@@ -445,4 +445,17 @@ public class ExplorerDiscoveryTests
         Assert.Equal(minimized?new[]{@"C:\second",@"C:\first"}:new[]{@"C:\first",@"C:\second"},ordered);
     }
 
+
+    [Fact]
+    public async Task NativeExplorerDiscoveryReturnsOnlyUsableAbsolutePathOrNoResult()
+    {
+        // Read-only native COM smoke: the hosted desktop may have no Explorer
+        // windows, and the production coordinator deliberately times out.
+        var path=await ExplorerPathsService.GetForemostPathAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        if (path!=null)
+        {
+            Assert.True(Path.IsPathFullyQualified(path));
+            Assert.DoesNotContain('\0',path);
+        }
+    }
 }

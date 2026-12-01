@@ -107,7 +107,8 @@
                     VirtualizingPanel.ScrollUnit="Pixel"
                     ItemContainerStyle="{StaticResource FluentListBoxItem}"
                     ItemsSource="{Binding FilteredCommands}"
-                    SelectedItem="{Binding SelectedCommand}"
+                    IsSynchronizedWithCurrentItem="False"
+                    SelectedItem="{Binding SelectedCommand, Mode=TwoWay}"
                     Style="{StaticResource FluentListBox}">
                     <ListBox.ItemsPanel>
                         <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>

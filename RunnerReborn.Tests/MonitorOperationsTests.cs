@@ -255,4 +255,33 @@ public class MonitorOperationsTests
         }));
     }
 
+
+    [Fact]
+    public async System.Threading.Tasks.Task NativeMoveAndConfirmationRejectInvalidIdentityWithoutWindowSideEffects()
+    {
+        var operations=new PlacementOperations();
+        var invalid=new Window(IntPtr.Zero,0,0,null);
+        Assert.Equal((0,0L),operations.Root(null));
+        Assert.False(operations.Move(invalid,"fixture"));
+        Assert.False(await operations.Confirm(invalid,"fixture",System.Threading.CancellationToken.None));
+    }
+
+    [Fact]
+    public void NativeTerminalHintPreservesExplicitPositionEvenIfDisplayIsMissing()
+    {
+        // Only monitor queries are allowed; no Terminal launch or window move.
+        var start=new System.Diagnostics.ProcessStartInfo(TerminalAlias,"--pos 12,34 new-tab");
+        var snapshot=new LaunchSnapshot(new Target("reborn-missing-display",IntPtr.Zero),new Dictionary<IntPtr,Window>(),IntPtr.Zero);
+        Assert.False(ApplyNativePositionHint(start,snapshot));
+        Assert.Equal("--pos 12,34 new-tab",start.Arguments);
+    }
+
+    [Fact]
+    public void DisplayChoiceRetainsStableIdAndLabel()
+    {
+        var display=new DisplayChoice("stable-id","Fixture display");
+        Assert.Equal("stable-id",display.Id);
+        Assert.Equal("Fixture display",display.Label);
+        Assert.Equal(display,new DisplayChoice("stable-id","Fixture display"));
+    }
 }

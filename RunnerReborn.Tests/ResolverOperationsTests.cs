@@ -19,6 +19,12 @@ public class ResolverOperationsTests
     [InlineData("")]
     [InlineData("  ")]
     [InlineData("bad\0path")]
+    [InlineData("bad\0")]
+    [InlineData("\0bad")]
+    [InlineData("\"bad\0path\"")]
+    [InlineData("https://example.com/a\0b")]
+    [InlineData("file:///C:/bad\0path.exe")]
+    [InlineData("C:\\bad\0path.exe")]
     [InlineData(@"C:tool.exe")]
     [InlineData(@"\tool.exe")]
     public void InvalidOrDriveRelativeInputDoesNotTouchFilesystem(string? path)
@@ -414,5 +420,36 @@ public class ResolverOperationsTests
         Assert.Equal(expected,result);
         Assert.Equal(1,explorerReads);
         Assert.Equal(canonicalize?1:0,canonicalCalls);
+    }
+
+    [Theory]
+    [InlineData("bad\0path")]
+    [InlineData("https://example.com/a\0b")]
+    [InlineData("file:///C:/bad\0path")]
+    [InlineData("C:\\bad\0path")]
+    public void NormalizationPreservesInvalidNulUntilValidation(string path)
+    {
+        Assert.Equal(path,Normalize(path));
+        Assert.False(IsUrl(path));
+        Assert.Contains('\0',NormalizeDirectory(path));
+    }
+
+    [Fact]
+    public void CapturedAbsoluteExecutableKeepsLiteralPercentNames()
+    {
+        var folder=Directory.CreateTempSubdirectory("reborn-captured-");
+        const string key="REBORN_CAPTURED_RESOLVER_FIXTURE";
+        var old=Environment.GetEnvironmentVariable(key);
+        try
+        {
+            Environment.SetEnvironmentVariable(key,"different");
+            var literal=Path.Combine(folder.FullName,"%"+key+"%.exe");
+            var expanded=Path.Combine(folder.FullName,"different.exe");
+            File.WriteAllText(literal,"literal");
+            File.WriteAllText(expanded,"expanded");
+            Assert.Equal(expanded,ExecutablePathResolver.Resolve(literal),ignoreCase:true);
+            Assert.Equal(literal,ResolveCaptured(literal,folder.FullName),ignoreCase:true);
+        }
+        finally { Environment.SetEnvironmentVariable(key,old); folder.Delete(true); }
     }
 }

@@ -169,13 +169,16 @@ public class SettingsPanelTests
         {
             using var f=new FlowHostFixture(Cmd());
             var panel=Panel(f,out var vm);
+            using var visual = new SettingsVisualHost(panel);
             var list=Assert.IsType<ListBox>(panel.FindName("LbxCommands"));
             panel.BntDelete(panel,new RoutedEventArgs());
             Assert.Single(vm.Commands!);
             panel.btnAdd_Click(panel,new RoutedEventArgs());
+            visual.Synchronize();
             Assert.Equal(2,vm.Commands!.Count);
             var selected=vm.SelectedCommand!;
             Assert.Same(selected,list.SelectedItem);
+            Assert.True(System.Windows.Data.BindingOperations.IsDataBound(list,ListBox.SelectedItemProperty));
             panel.BntDelete(panel,new RoutedEventArgs());
             Assert.Single(vm.Commands);
             Assert.Null(vm.SelectedCommand);

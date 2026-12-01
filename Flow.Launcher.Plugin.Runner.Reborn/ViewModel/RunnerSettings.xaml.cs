@@ -45,10 +45,10 @@ public partial class RunnerSettings
 
         this._viewModel = viewModel;
 
-        // Set the DataContext to the viewModel
-        DataContext = this._viewModel;
-
+        // Populate before attaching bindings so selectors never observe an
+        // uninitialized collection and feed a transient selection back.
         if (!this._viewModel.HasUnsavedChanges) this._viewModel.LoadCommands();
+        DataContext = this._viewModel;
 
         // Enable drag-drop
         LbxCommands.AllowDrop = true;
@@ -139,7 +139,9 @@ public partial class RunnerSettings
     internal void btnAdd_Click(object sender, RoutedEventArgs e)
     {
         _viewModel.Add();
-        LbxCommands.SelectedItem = _viewModel.SelectedCommand;
+        // Do not replace the two-way SelectedItem binding with a local value.
+        LbxCommands.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedItemProperty,
+            _viewModel.SelectedCommand);
     }
 
     internal void BntDelete(object sender, RoutedEventArgs e)

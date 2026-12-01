@@ -234,4 +234,14 @@ public class CommandArgumentsTests
         Assert.Throws<FormatException>(()=>CommandArguments.Format("{*}",new[]{value}));
         Assert.Throws<FormatException>(()=>CommandArguments.FormatBatch("{*}",new[]{value}));
     }
+
+    [Theory]
+    [InlineData("\"a\"\"b\"","a\"b")]
+    [InlineData("\"\"\"\"","\"")]
+    [InlineData("\"left\"\"right tail\"","left\"right tail")]
+    public void ConsecutiveQuotesInsideQuotedArgumentDecodeAsLiteral(string raw,string expected)
+    {
+        Assert.Equal(new[]{expected},CommandArguments.Parse(raw));
+        Assert.Equal(new[]{expected},CommandArguments.ParseNative(raw));
+    }
 }

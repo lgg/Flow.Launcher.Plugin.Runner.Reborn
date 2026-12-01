@@ -38,8 +38,8 @@ public class SettingsBindingTests
     }
 
     // Exercise the real XAML bindings rather than only the viewmodel setters.
-    // Updating the binding source explicitly makes the fixture deterministic
-    // without showing the settings window or pumping user input.
+    // Attach to a hidden HWND and drain the dispatcher so WPF actually
+    // activates the inherited DataContext and selector bindings.
     [Theory]
     [InlineData("Shortcut")]
     [InlineData("Description")]
@@ -65,8 +65,10 @@ public class SettingsBindingTests
             var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
             vm.DisplayProvider=()=>new[]{new DisplayChoice("fixture-display","Fixture display")};
             vm.RefreshDisplays();
+            using var visual = new SettingsVisualHost(panel);
             var model=Assert.Single(vm.Commands!);
             vm.SelectedCommand=model;
+            visual.Synchronize();
             object changed=field switch
             {
                 "Shortcut"=>"renamed","Description"=>"Edited 😀",
@@ -80,9 +82,12 @@ public class SettingsBindingTests
             var (element,property)=Editor(panel,field);
             var binding=BindingOperations.GetBindingExpression(element,property);
             Assert.NotNull(binding);
-            binding!.UpdateTarget();
+            Assert.Equal(BindingStatus.Active,binding!.Status);
+            Assert.Same(vm,binding.DataItem);
+            binding.UpdateTarget();
             element.SetCurrentValue(property,changed);
             binding.UpdateSource();
+            visual.Synchronize();
             var reflected=typeof(Command).GetProperty(field)!;
             Assert.Equal(changed,reflected.GetValue(model.GetCommand()));
             Assert.True(vm.HasUnsavedChanges);
@@ -104,11 +109,13 @@ public class SettingsBindingTests
             using var f=new FlowHostFixture(new Command{Shortcut="a",Path="https://example.com",IconMode=CommandIconMode.Default});
             var panel=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
             var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
-            Button ButtonFor(string content)=>Assert.Single(Descendants(panel).OfType<Button>().Where(b=>Equals(b.Content,content)));
+            using var visual = new SettingsVisualHost(panel);
+            Button ButtonFor(string content)=>Assert.Single(Descendants(panel).OfType<Button>(),b=>Equals(b.Content,content));
             void Click(string content)
             {
                 var button=ButtonFor(content);
                 button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent,button));
+                visual.Synchronize();
             }
             Click("Add");
             Assert.Equal(2,vm.Commands!.Count);
@@ -119,7 +126,11 @@ public class SettingsBindingTests
             Assert.Equal(new[]{"a","b"},f.Host.Settings.Commands.Select(c=>c.Shortcut));
             Assert.False(vm.HasUnsavedChanges);
             var list=Assert.IsType<ListBox>(panel.FindName("LbxCommands"));
+            Assert.True(BindingOperations.IsDataBound(list,Selector.SelectedItemProperty));
             list.SetCurrentValue(Selector.SelectedItemProperty,added);
+            visual.Synchronize();
+            Assert.Same(added,list.SelectedItem);
+            Assert.Same(added,vm.SelectedCommand);
             Click("Delete");
             Assert.Equal("a",Assert.Single(vm.Commands).Shortcut);
             Assert.True(vm.HasUnsavedChanges);

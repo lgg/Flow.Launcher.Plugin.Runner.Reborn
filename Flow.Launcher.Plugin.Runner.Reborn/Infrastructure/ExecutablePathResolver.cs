@@ -22,6 +22,9 @@ internal static class ExecutablePathResolver
     public static string Normalize(string? value)
     {
         var text = UnquoteLiteralPath(value);
+        // ExpandEnvironmentVariables crosses a native string boundary on Windows.
+        // Preserve invalid input for callers to reject; never truncate it into a valid path.
+        if (text.IndexOf('\0')>=0) return text;
         // Percent-encoded URL text is not an environment-variable path.
         // Leave an already absolute non-file URI untouched.
         return IsUrl(text) || (text.StartsWith("file:",StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(text,UriKind.Absolute,out _))
@@ -29,7 +32,7 @@ internal static class ExecutablePathResolver
     }
 
     public static bool IsUrl(string path) =>
-        !string.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path) &&
+        !string.IsNullOrWhiteSpace(path) && path.IndexOf('\0')<0 && !Path.IsPathRooted(path) &&
         !(path.Length >= 2 && char.IsAsciiLetter(path[0]) && path[1] == ':') &&
         Uri.TryCreate(path, UriKind.Absolute, out var uri) && !uri.IsFile;
 

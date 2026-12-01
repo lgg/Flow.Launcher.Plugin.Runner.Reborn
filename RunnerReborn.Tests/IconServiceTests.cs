@@ -497,7 +497,11 @@ public class IconServiceTests
                 File.WriteAllBytes(absolute,damaged);
                 using(var locked=new FileStream(absolute,FileMode.Open,FileAccess.Read,FileShare.None))
                 {
-                    Assert.ThrowsAny<IOException>(()=>CommandIconService.StoreIcon(source));
+                    // Windows reports sharing violations as IOException for reads
+                    // and can report ACCESS_DENIED when replacing a locked file.
+                    var error=Record.Exception(()=>CommandIconService.StoreIcon(source));
+                    Assert.True(error is IOException or UnauthorizedAccessException,
+                        $"Expected a filesystem sharing/access failure, got {error}");
                     Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(absolute)!,"*.tmp"));
                 }
                 Assert.Equal(damaged,File.ReadAllBytes(absolute));
