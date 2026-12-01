@@ -321,4 +321,122 @@ public class IconServiceTests
             Assert.Null(CommandIconService.ResolveCustom(""));
         });
     }
+
+    // Conventional ICO/DIB frames generated in the fixture, independent
+    // of installed applications and third-party assets.
+    private static void WriteIco(string path,params int[] sizes)
+    {
+        using var output=File.Create(path);
+        using var writer=new BinaryWriter(output);
+        writer.Write((ushort)0);
+        writer.Write((ushort)1);
+        writer.Write((ushort)sizes.Length);
+        int offset=6+16*sizes.Length;
+        foreach(int size in sizes)
+        {
+            int maskStride=((size+31)/32)*4;
+            int length=40+size*size*4+maskStride*size;
+            writer.Write((byte)size);writer.Write((byte)size);
+            writer.Write((byte)0);writer.Write((byte)0);
+            writer.Write((ushort)1);writer.Write((ushort)32);
+            writer.Write((uint)length);writer.Write((uint)offset);
+            offset+=length;
+        }
+        foreach(int size in sizes)
+        {
+            int pixelBytes=size*size*4;
+            int maskBytes=((size+31)/32)*4*size;
+            writer.Write((uint)40);
+            writer.Write(size);writer.Write(size*2);
+            writer.Write((ushort)1);writer.Write((ushort)32);
+            writer.Write((uint)0);writer.Write((uint)(pixelBytes+maskBytes));
+            writer.Write(0);writer.Write(0);writer.Write((uint)0);writer.Write((uint)0);
+            for(int i=0;i<size*size;i++)writer.Write(0xFF0066CCu);
+            writer.Write(new byte[maskBytes]);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MultiFrameIcoUsesLargestFrameRegardlessOfEntryOrder(bool largestFirst)
+    {
+        Sta(()=>
+        {
+            var folder=Directory.CreateTempSubdirectory("reborn-ico-");
+            try
+            {
+                CommandIconService.ConfigureStorage(folder.FullName);
+                string source=Path.Combine(folder.FullName,"source.ico");
+                WriteIco(source,largestFirst?new[]{32,16}:new[]{16,32});
+                Assert.Equal(source,CommandIconService.ResolveCustom(source),ignoreCase:true);
+                string stored=CommandIconService.StoreIcon(source);
+                Assert.EndsWith(".png",stored);
+                File.Delete(source);
+                var preview=Assert.IsAssignableFrom<BitmapSource>(CommandIconService.Preview(
+                    new Command{IconMode=CommandIconMode.Custom,CustomIconPath=stored}));
+                Assert.Equal(32,preview.PixelWidth);
+                Assert.Equal(32,preview.PixelHeight);
+                Assert.True(preview.IsFrozen);
+            }
+            finally {CommandIconService.ConfigureStorage(null);folder.Delete(true);}
+        });
+    }
+
+    [Fact] public void SingleFrameIcoIsNormalizedWithoutUpscaling()
+    {
+        Sta(()=>
+        {
+            var folder=Directory.CreateTempSubdirectory("reborn-single-ico-");
+            try
+            {
+                CommandIconService.ConfigureStorage(folder.FullName);
+                string source=Path.Combine(folder.FullName,"source.ico");
+                WriteIco(source,16);
+                string stored=CommandIconService.StoreIcon(source);
+                var preview=Assert.IsAssignableFrom<BitmapSource>(CommandIconService.Preview(
+                    new Command{IconMode=CommandIconMode.Custom,CustomIconPath=stored}));
+                Assert.Equal(16,preview.PixelWidth);
+                Assert.Equal(16,preview.PixelHeight);
+                Assert.Equal(PixelFormats.Bgra32,preview.Format);
+            }
+            finally {CommandIconService.ConfigureStorage(null);folder.Delete(true);}
+        });
+    }
+
+    [Theory]
+    [InlineData(".bmp")]
+    [InlineData(".dat")]
+    [InlineData("")]
+    public void UnsupportedExtensionCannotBeImportedEvenWhenContentIsAValidIcon(string extension)
+    {
+        var folder=Directory.CreateTempSubdirectory("reborn-icon-extension-");
+        try
+        {
+            string path=Path.Combine(folder.FullName,"fixture"+extension);
+            WriteIco(path,16);
+            Assert.Null(CommandIconService.ResolveCustom(path));
+            Assert.Throws<InvalidDataException>(()=>CommandIconService.StoreIcon(path));
+        }
+        finally {folder.Delete(true);}
+    }
+
+    [Fact] public void TruncatedIconDirectoryNeverProducesAnImportedAsset()
+    {
+        Sta(()=>
+        {
+            var folder=Directory.CreateTempSubdirectory("reborn-invalid-ico-");
+            try
+            {
+                CommandIconService.ConfigureStorage(folder.FullName);
+                string source=Path.Combine(folder.FullName,"broken.ico");
+                WriteIco(source,16);
+                using(var stream=File.OpenWrite(source))stream.SetLength(10);
+                Assert.Null(CommandIconService.ResolveCustom(source));
+                Assert.Throws<InvalidDataException>(()=>CommandIconService.StoreIcon(source));
+                Assert.False(Directory.Exists(Path.Combine(folder.FullName,"Icons")));
+            }
+            finally {CommandIconService.ConfigureStorage(null);folder.Delete(true);}
+        });
+    }
 }
