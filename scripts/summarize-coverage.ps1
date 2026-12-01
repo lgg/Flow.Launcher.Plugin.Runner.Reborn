@@ -63,6 +63,54 @@ if ($summary.linesValid -le 0 -or $summary.branchesValid -le 0 -or $summary.meth
     throw 'Coverage report has missing, zero-hit or inconsistent production counters.'
 }
 $summary | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ResultsDirectory 'coverage-summary.json')
+
+# Keep the raw class-level lines separate from method-level copies. A source
+# line can belong to more than one emitted class (e.g. generated state
+# machines); do not merge counters or infer aggregate percentages here.
+$classes = @($report.SelectNodes("//*[local-name()='class']"))
+$gapClasses = @(foreach ($class in $classes) {
+    $lines = @($class.SelectNodes("./*[local-name()='lines']/*[local-name()='line']"))
+    $uncovered = @($lines | Where-Object { [int]$_.GetAttribute('hits') -eq 0 } |
+        ForEach-Object { [int]$_.GetAttribute('number') } | Sort-Object -Unique)
+    $branchGaps = @(foreach ($line in $lines) {
+        if ($line.GetAttribute('branch') -ne 'true') { continue }
+        $condition = $line.GetAttribute('condition-coverage')
+        # Preserve the original collector evidence even if it does not
+        # supply a recognized numerator/denominator.
+        if ($condition -match '\((\d+)/(\d+)\)') {
+            $covered = [int]$Matches[1]
+            $valid = [int]$Matches[2]
+            if ($valid -gt 0 -and $covered -eq $valid) { continue }
+        } else {
+            $covered = $null
+            $valid = $null
+        }
+        [ordered]@{
+            line = [int]$line.GetAttribute('number')
+            conditionCoverage = $condition
+            branchesCovered = $covered
+            branchesValid = $valid
+        }
+    })
+    if ($uncovered.Count -gt 0 -or $branchGaps.Count -gt 0 -or $lines.Count -eq 0) {
+        [ordered]@{
+            file = $class.GetAttribute('filename')
+            class = $class.GetAttribute('name')
+            reportedLineCount = $lines.Count
+            uncoveredLines = $uncovered
+            incompleteBranchLines = $branchGaps
+        }
+    }
+})
+$gaps = [ordered]@{
+    commit = $head
+    runId = $env:GITHUB_RUN_ID
+    runAttempt = $env:GITHUB_RUN_ATTEMPT
+    note = 'Class-level collector evidence; source lines can occur in multiple classes. Use coverage-summary.json for aggregate counters.'
+    classesWithGaps = @($gapClasses | Sort-Object { $_.file }, { $_.class })
+}
+$gaps | ConvertTo-Json -Depth 8 | Set-Content -Encoding utf8 (Join-Path $ResultsDirectory 'coverage-gaps.json')
+
 $markdown = @"
 ## Reborn validation
 
@@ -76,6 +124,7 @@ $markdown = @"
 | Methods with at least one hit | $coveredMethods / $($methods.Count) |
 
 Method totals are based on the methods emitted by Cobertura, not a claim of full application coverage.
+The coverage-gaps.json artifact lists uncovered class-level source lines and incomplete branch evidence from this same report.
 "@
 $markdown | Set-Content -Encoding utf8 (Join-Path $ResultsDirectory 'coverage-summary.md')
 if ($env:GITHUB_STEP_SUMMARY) { $markdown | Add-Content -Encoding utf8 $env:GITHUB_STEP_SUMMARY }
