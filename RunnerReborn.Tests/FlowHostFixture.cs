@@ -3,9 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.ExceptionServices;
 using System.Text.Json;
-using System.Threading;
 using Flow.Launcher.Plugin;
 using Flow.Launcher.Plugin.SharedModels;
 using Flow.Launcher.Plugin.Runner.Reborn;
@@ -124,13 +122,5 @@ internal sealed class FlowHostFixture : IDisposable
         Folder.Delete(true);
     }
 
-    internal static void Sta(Action action)
-    {
-        ExceptionDispatchInfo? failure=null;
-        var thread=new Thread(()=>{try{action();}catch(Exception ex){failure=ExceptionDispatchInfo.Capture(ex);}}){IsBackground=true};
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(30)),"STA fixture timed out");
-        failure?.Throw();
-    }
+    internal static void Sta(Action action) => StaFixture.Run(action);
 }

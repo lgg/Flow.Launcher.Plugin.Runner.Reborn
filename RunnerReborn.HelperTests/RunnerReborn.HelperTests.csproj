@@ -5,6 +5,7 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);HELPER_TESTS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../RunnerReborn.PlacementHelper/RunnerReborn.PlacementHelper.csproj" />
@@ -35,5 +36,10 @@
     <Compile Include="../RunnerReborn.Tests/ElevatedLaunchServiceTests.cs" Link="Shared/ElevatedLaunchServiceTests.cs" />
     <Compile Include="../RunnerReborn.Tests/NativeArgumentsTests.cs" Link="Shared/NativeArgumentsTests.cs" />
     <Compile Include="../RunnerReborn.Tests/TestAssembly.cs" Link="Shared/TestAssembly.cs" />
+    <Compile Include="../RunnerReborn.Tests/PathResolutionTests.cs" Link="Shared/PathResolutionTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/WindowPlacementTests.cs" Link="Shared/WindowPlacementTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/NativeEnumerationTests.cs" Link="Shared/NativeEnumerationTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/NativeWindowSnapshotTests.cs" Link="Shared/NativeWindowSnapshotTests.cs" />
+    <Compile Include="../RunnerReborn.Tests/StaFixture.cs" Link="Shared/StaFixture.cs" />
   </ItemGroup>
 </Project>

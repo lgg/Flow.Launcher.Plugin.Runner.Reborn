@@ -22,7 +22,9 @@ public class WindowPlacementTests
     private static readonly int Other = int.MaxValue - 2;
     private static readonly IReadOnlyDictionary<int,long> NoChildren = new Dictionary<int,long>();
 
+#if !HELPER_TESTS
     [Fact] public void SystemDefaultDoesNotInspectDesktop() => Assert.Null(WindowPlacementService.Capture(new Command()));
+#endif
     [Fact] public void FitNegativeMonitor()
     {
         var result = WindowPlacementService.FitToWorkArea(R(100,100,900,700), R(0,0,1920,1040), R(-1280,0,0,1000));

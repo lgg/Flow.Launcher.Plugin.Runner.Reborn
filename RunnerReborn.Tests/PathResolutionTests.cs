@@ -5,8 +5,6 @@ using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 using Flow.Launcher.Plugin.Runner.Reborn.Services;
 using Flow.Launcher.Plugin.Runner.Reborn;
 
-[assembly: CollectionBehavior(DisableTestParallelization = true)]
-
 namespace RunnerReborn.Tests;
 
 public class PathResolutionTests
@@ -60,9 +58,11 @@ public class PathResolutionTests
     [Fact] public void RealSystemExecutable()
         => Assert.Equal(Path.Combine(Environment.SystemDirectory, "cmd.exe"), ExecutablePathResolver.Resolve("cmd.exe"), ignoreCase: true);
 
+#if !HELPER_TESTS
     [Fact] public void MissingCustomIconFallsBack()
         => Assert.Equal(CommandIconService.DefaultIcon,
             CommandIconService.Resolve(new Command { IconMode = CommandIconMode.Custom, CustomIconPath = "nonexistent.png" }));
+#endif
     [Fact] public void RelativePathRequiresExplicitAbsoluteDirectory()
     {
         var folder=Directory.CreateTempSubdirectory("reborn relative ");

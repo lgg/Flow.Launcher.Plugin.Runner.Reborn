@@ -28,7 +28,7 @@ public class NativeWindowSnapshotTests
 
     [Fact] public void VisibleOwnedFixtureCanBeIdentifiedAndDestroyedWindowCannotBeMoved()
     {
-        FlowHostFixture.Sta(()=>
+        StaFixture.Run(()=>
         {
             var handle=CreateWindowEx(0,"STATIC","Runner Reborn visible test fixture",0x80000000u,32,32,160,100,
                 IntPtr.Zero,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero);
@@ -62,7 +62,7 @@ public class NativeWindowSnapshotTests
     [InlineData(0x08000000u)]
     public void VisibleToolAndNoActivateWindowsAreExcludedByNativeStyles(uint extendedStyle)
     {
-        FlowHostFixture.Sta(()=>
+        StaFixture.Run(()=>
         {
             var handle=CreateWindowEx(extendedStyle,"STATIC","Runner Reborn excluded fixture",0x80000000u,32,32,160,100,
                 IntPtr.Zero,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero);
@@ -79,9 +79,10 @@ public class NativeWindowSnapshotTests
         });
     }
 
+#if !HELPER_TESTS
     [Fact] public void MonitorEnumerationAndSpecificCaptureAgreeOnConnectedDisplayIdentifiers()
     {
-        FlowHostFixture.Sta(()=>
+        StaFixture.Run(()=>
         {
             var displays=WindowPlacementService.Displays();
             // The hosted agent may expose no desktop. The deterministic
@@ -102,6 +103,7 @@ public class NativeWindowSnapshotTests
         });
     }
 
+#endif
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr hwnd,int command);
 

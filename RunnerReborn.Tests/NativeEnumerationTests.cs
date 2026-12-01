@@ -18,6 +18,7 @@ public class NativeEnumerationTests
         return true;
     }
 
+#if !HELPER_TESTS
     [Fact] public void DisplayEnumerationSortsLabelsAndIncludesStableIdsResolutionAndPrimaryFlag()
     {
         var dpi=new List<IntPtr>();
@@ -80,6 +81,7 @@ public class NativeEnumerationTests
         Assert.Equal(new[]{H(-4),H(55)},dpi);
     }
 
+#endif
     [Theory]
     [InlineData("zero",false)]
     [InlineData("hidden",false)]
