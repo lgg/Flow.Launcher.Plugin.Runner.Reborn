@@ -42,18 +42,24 @@ internal static class WindowPlacementService
         ReadMonitorInfo read,Func<string,string?> describe,Func<string,string> identify,Func<IntPtr,IntPtr> setDpi)
     {
         var result = new List<DisplayChoice>();
+        var handles=new HashSet<IntPtr>();
         var context = setDpi(new IntPtr(-4));
         try
         {
             bool incompleteInfo=false;
             bool complete=enumerate(monitor =>
             {
-                if (!read(monitor,out var info)) { incompleteInfo=true; return true; }
+                if (monitor==IntPtr.Zero) { incompleteInfo=true; return true; }
+                if (!handles.Add(monitor)) return true;
+                if (!read(monitor,out var info) || !IsMonitorIdentifier(info.Device) ||
+                    info.Bounds.Right<=info.Bounds.Left || info.Bounds.Bottom<=info.Bounds.Top)
+                { incompleteInfo=true; return true; }
                 var display = describe(info.Device);
                 string name = info.Device.StartsWith(@"\\.\",StringComparison.Ordinal) ? info.Device[4..] : info.Device;
                 string description = string.IsNullOrWhiteSpace(display) ? "" : $" — {display}";
-                result.Add(new DisplayChoice(identify(info.Device),
-                    $"{name}{description} · {info.Bounds.Right-info.Bounds.Left} × {info.Bounds.Bottom-info.Bounds.Top}{((info.Flags & 1)!=0 ? " (Primary)" : "")}"));
+                var id=identify(info.Device);
+                result.Add(new DisplayChoice(IsMonitorIdentifier(id)?id:info.Device,
+                    $"{name}{description} · {(long)info.Bounds.Right-info.Bounds.Left} × {(long)info.Bounds.Bottom-info.Bounds.Top}{((info.Flags & 1)!=0 ? " (Primary)" : "")}"));
                 return true;
             });
             if (!complete || incompleteInfo) throw new InvalidOperationException("Windows did not complete monitor enumeration or provide all monitor details.");
@@ -77,7 +83,9 @@ internal static class WindowPlacementService
         {
             var handle=MonitorSelection.Choose(command.WindowPlacement,flow,command.MonitorDevice,
                 fromWindow,cursor,find,primary);
-            return read(handle,out var info) ? new Target(identify(info.Device),flow) : null;
+            if (handle==IntPtr.Zero || !read(handle,out var info) || !IsMonitorIdentifier(info.Device)) return null;
+            var id=identify(info.Device);
+            return new Target(IsMonitorIdentifier(id)?id:info.Device,flow);
         }
         finally { if (previousContext!=IntPtr.Zero) setDpi(previousContext); }
     }
@@ -722,13 +730,16 @@ internal static class WindowPlacementService
         return read(device,0,ref entry,1) ? entry.Description : null;
     }
 
+    private static bool IsMonitorIdentifier(string? value) =>
+        !string.IsNullOrWhiteSpace(value) && value.IndexOf('\0')<0;
+
     private static string DisplayId(string device) => DisplayIdCore(device,EnumDisplayDevices);
 
     internal static string DisplayIdCore(string device,ReadDisplayDevice read)
     {
         // Monitor interface path is less sensitive to DISPLAY1/DISPLAY2 renumbering.
         var entry = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>(), Name = "", Description = "", Id = "", Key = "" };
-        return read(device,0,ref entry,1) && !string.IsNullOrWhiteSpace(entry.Id)
+        return read(device,0,ref entry,1) && IsMonitorIdentifier(entry.Id)
             ? entry.Id : device;
     }
 
@@ -818,12 +829,12 @@ internal static class WindowPlacementService
         ReadMonitorInfo read,Func<string,string> identify)
     {
         IntPtr found=IntPtr.Zero;
-        if (string.IsNullOrWhiteSpace(device)) return found;
+        if (!IsMonitorIdentifier(device)) return found;
         // A false enumeration result also means our callback stopped after
         // a match. Only a directly observed matching handle is returned.
         enumerate(h=>
         {
-            if (!read(h,out var info) ||
+            if (h==IntPtr.Zero || !read(h,out var info) || !IsMonitorIdentifier(info.Device) ||
                 (!string.Equals(info.Device,device,StringComparison.OrdinalIgnoreCase) &&
                  !string.Equals(identify(info.Device),device,StringComparison.OrdinalIgnoreCase))) return true;
             found=h;return false;

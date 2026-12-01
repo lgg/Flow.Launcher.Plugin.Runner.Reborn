@@ -275,3 +275,7 @@ Added 29 plugin UI cases for strict two-axis drag thresholds, stale or foreign d
 ## Native drive classification and working-directory failure paths (source only)
 
 Added 47 shared deterministic scenarios for all native drive classifications with ordinary and extended DOS roots, UNC/device paths, rootless paths, expected canonicalization exceptions, malformed canonical results and literal or Explorer-derived working-directory selection. Real adapters continue to use GetDriveType and Path.GetFullPath; invalid canonical directory output is retained as an unavailable original request instead of being passed to launch. Floors 2196 plugin and 1285 helper. No execution.
+
+## Monitor identity and fallback adapter contracts (source only)
+
+Added 41 plugin cases, including 10 shared helper cases. Primary fallback is queried at most once, absent/invalid handles and device names cannot become targets, malformed interface IDs fall back to the observed native device name, repeated enumeration handles are deduplicated and display size formatting uses wide arithmetic. Incomplete monitor lists remain rejected to preserve the last successful settings choices. Existing capture and enumeration fixtures were reviewed against the new guards. Floors: 2237 plugin, 1295 helper. No execution.

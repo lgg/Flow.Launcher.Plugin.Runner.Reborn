@@ -208,4 +208,51 @@ public class MonitorOperationsTests
             context=>{dpi.Add(context);return dpiAvailable?H(8):IntPtr.Zero;}));
         Assert.Equal(dpiAvailable?new[]{H(-4),H(8)}:new[]{H(-4)},dpi);
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("display\0invalid")]
+    public void MalformedSavedIdentifierDoesNotEnumerateNativeMonitors(string? id)
+        => Assert.Equal(IntPtr.Zero,FindMonitorCore(id,_=>throw new InvalidOperationException("No enumeration"),
+            (IntPtr handle,out MonitorInfo info)=>throw new InvalidOperationException("No info"),_=>throw new InvalidOperationException("No identifier")));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("bad\0device")]
+    public void MonitorLookupSkipsZeroHandleAndMalformedDeviceWithoutCallingIdentifier(string? malformed)
+    {
+        var reads=new List<IntPtr>();
+        var ids=new List<string>();
+        var result=FindMonitorCore("stable",callback=>
+        {
+            foreach(var handle in new[]{IntPtr.Zero,H(1),H(2)})
+                if(!callback(handle))return false;
+            return true;
+        },(IntPtr handle,out MonitorInfo info)=>
+        {
+            reads.Add(handle);
+            info=new MonitorInfo{Device=handle==H(1)?malformed!:"fixture"};
+            return true;
+        },device=>{ids.Add(device);return "stable";});
+        Assert.Equal(H(2),result);
+        Assert.Equal(new[]{H(1),H(2)},reads);
+        Assert.Equal("fixture",Assert.Single(ids));
+    }
+
+    [Theory]
+    [InlineData("stable\0invalid")]
+    [InlineData("\0")]
+    public void InvalidNativeDisplayInterfaceIdUsesLegacyDeviceName(string id)
+    {
+        const string device=@"\\.\DISPLAY1";
+        Assert.Equal(device,DisplayIdCore(device,(string name,uint index,ref DisplayDevice entry,uint flags)=>
+        {
+            entry.Id=id;return true;
+        }));
+    }
+
 }

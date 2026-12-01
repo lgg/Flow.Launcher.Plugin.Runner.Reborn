@@ -49,4 +49,24 @@ public class MonitorSelectionTests
             ()=>throw new InvalidOperationException(),
             (x,y)=>{Assert.Equal(0,x);Assert.Equal(0,y);return Cursor;}));
     }
+
+    [Theory]
+    [InlineData(PlacementMode.PrimaryMonitor,false)]
+    [InlineData(PlacementMode.PrimaryMonitor,true)]
+    [InlineData(PlacementMode.FlowLauncher,false)]
+    [InlineData(PlacementMode.FlowLauncher,true)]
+    [InlineData(PlacementMode.MouseCursor,false)]
+    [InlineData(PlacementMode.MouseCursor,true)]
+    [InlineData(PlacementMode.SpecificMonitor,false)]
+    [InlineData(PlacementMode.SpecificMonitor,true)]
+    public void MissingPrimaryIsNeverQueriedTwice(PlacementMode mode,bool available)
+    {
+        int primaryCalls=0;
+        var chosen=MonitorSelection.Choose(mode,IntPtr.Zero,"missing",
+            _=>throw new InvalidOperationException("No Flow HWND"),()=>IntPtr.Zero,_=>IntPtr.Zero,
+            ()=>{primaryCalls++;return available?Primary:IntPtr.Zero;});
+        Assert.Equal(available?Primary:IntPtr.Zero,chosen);
+        Assert.Equal(1,primaryCalls);
+    }
+
 }

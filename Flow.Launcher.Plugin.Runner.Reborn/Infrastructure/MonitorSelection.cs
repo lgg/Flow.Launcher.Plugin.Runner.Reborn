@@ -16,12 +16,14 @@ internal static class MonitorSelection
         Func<IntPtr,IntPtr> fromWindow,Func<IntPtr> fromCursor,Func<string?,IntPtr> fromDevice,Func<IntPtr> primary)
     {
         if (!Enum.IsDefined(mode) || mode == PlacementMode.SystemDefault) return IntPtr.Zero;
+        if (mode==PlacementMode.PrimaryMonitor || (mode==PlacementMode.FlowLauncher && flowWindow==IntPtr.Zero))
+            return primary();
         var selected = mode switch
         {
             PlacementMode.FlowLauncher when flowWindow != IntPtr.Zero => fromWindow(flowWindow),
             PlacementMode.MouseCursor => fromCursor(),
             PlacementMode.SpecificMonitor => fromDevice(device),
-            _ => primary()
+            _ => IntPtr.Zero
         };
         return selected != IntPtr.Zero ? selected : primary();
     }

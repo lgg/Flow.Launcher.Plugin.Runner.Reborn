@@ -76,7 +76,7 @@ public class NativeEnumerationTests
     {
         var dpi=new List<IntPtr>();
         Assert.Throws<InvalidOperationException>(()=>EnumerateDisplays(c=>Enumerate(c,1),
-            (IntPtr h,out MonitorInfo info)=>{info=new MonitorInfo{Device="fixture"};return true;},
+            (IntPtr h,out MonitorInfo info)=>{info=new MonitorInfo{Device="fixture",Bounds=R(0,0,100,100)};return true;},
             _=>throw new InvalidOperationException("fixture"),x=>x,context=>{dpi.Add(context);return H(55);}));
         Assert.Equal(new[]{H(-4),H(55)},dpi);
     }
@@ -210,4 +210,56 @@ public class NativeEnumerationTests
             _=>throw new InvalidOperationException("No process lookup"),
             _=>throw new InvalidOperationException("No class lookup")));
     }
+
+#if !HELPER_TESTS
+    [Theory]
+    [InlineData("zero")]
+    [InlineData("null-device")]
+    [InlineData("blank-device")]
+    [InlineData("nul-device")]
+    [InlineData("invalid-width")]
+    [InlineData("invalid-height")]
+    public void InvalidDisplayObservationRejectsIncompleteListWithoutFormattingInvalidMetadata(string mode)
+    {
+        var dpi=new List<IntPtr>();
+        int reads=0,descriptions=0,ids=0;
+        Assert.Throws<InvalidOperationException>(()=>EnumerateDisplays(c=>Enumerate(c,1,mode=="zero"?0:2),
+            (IntPtr h,out MonitorInfo info)=>
+            {
+                reads++;
+                info=new MonitorInfo{Device=h==H(1)?"fixture":mode=="null-device"?null!:
+                    mode=="blank-device"?" ":mode=="nul-device"?"bad\0device":"second",
+                    Bounds=h==H(1)?R(0,0,100,100):R(0,0,mode=="invalid-width"?0:100,mode=="invalid-height"?0:100)};
+                return true;
+            },device=>{descriptions++;Assert.Equal("fixture",device);return null;},
+            device=>{ids++;return device;},context=>{dpi.Add(context);return H(55);}));
+        Assert.Equal(mode=="zero"?1:2,reads);
+        Assert.Equal(1,descriptions);Assert.Equal(1,ids);
+        Assert.Equal(new[]{H(-4),H(55)},dpi);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("bad\0id")]
+    [InlineData("stable")]
+    public void DisplayEnumerationDeduplicatesHandlesAndFormatsWideGeometryWithoutOverflow(string? id)
+    {
+        int reads=0;
+        var result=EnumerateDisplays(c=>Enumerate(c,1,1),
+            (IntPtr h,out MonitorInfo info)=>
+            {
+                reads++;
+                info=new MonitorInfo{Device=@"\\.\DISPLAY1",
+                    Bounds=R(int.MinValue,-20,int.MaxValue,20),Flags=1};
+                return true;
+            },_=>null,_=>id!,_=>IntPtr.Zero);
+        var display=Assert.Single(result);
+        Assert.Equal(1,reads);
+        Assert.Equal(id=="stable"?id:@"\\.\DISPLAY1",display.Id);
+        Assert.Contains("4294967295 × 40",display.Label);
+    }
+#endif
+
 }

@@ -129,4 +129,44 @@ public class CaptureIdentityTests
         Assert.Equal(expected,actual);
         Assert.Equal((expectedMovable,expectedPid,expectedTime,expectedClass),(movable,pids,times,classes));
     }
+
+    [Theory]
+    [InlineData("zero-handle",false)]
+    [InlineData("zero-handle",true)]
+    [InlineData("empty-device",false)]
+    [InlineData("empty-device",true)]
+    [InlineData("invalid-device",false)]
+    [InlineData("invalid-device",true)]
+    [InlineData("empty-id",false)]
+    [InlineData("empty-id",true)]
+    [InlineData("invalid-id",false)]
+    [InlineData("invalid-id",true)]
+    [InlineData("valid",false)]
+    [InlineData("valid",true)]
+    public void CaptureRejectsMissingNativeIdentityAndFallsBackToKnownDeviceName(string mode,bool dpiAvailable)
+    {
+        var dpi=new List<IntPtr>();
+        int reads=0,ids=0;
+        var target=CaptureCore(new Command{WindowPlacement=PlacementMode.PrimaryMonitor},
+            ()=>throw new InvalidOperationException("No Flow window"),_=>IntPtr.Zero,()=>IntPtr.Zero,_=>IntPtr.Zero,
+            ()=>mode=="zero-handle"?IntPtr.Zero:H(4),
+            (IntPtr handle,out MonitorInfo info)=>
+            {
+                reads++;
+                info=new MonitorInfo{Device=mode=="empty-device"?" ":mode=="invalid-device"?"display\0invalid":"fixture"};
+                return true;
+            },device=>
+            {
+                ids++;
+                Assert.Equal("fixture",device);
+                return mode=="empty-id"?"":mode=="invalid-id"?"stable\0invalid":"stable";
+            },context=>{dpi.Add(context);return dpiAvailable?H(55):IntPtr.Zero;});
+        bool valid=mode is "empty-id" or "invalid-id" or "valid";
+        Assert.Equal(mode=="zero-handle"?0:1,reads);
+        Assert.Equal(valid?1:0,ids);
+        if(valid)Assert.Equal(new Target(mode=="valid"?"stable":"fixture",IntPtr.Zero),target);
+        else Assert.Null(target);
+        Assert.Equal(dpiAvailable?new[]{H(-4),H(55)}:new[]{H(-4)},dpi);
+    }
+
 }
