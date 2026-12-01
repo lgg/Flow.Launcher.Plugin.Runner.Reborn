@@ -629,17 +629,23 @@ internal static class WindowPlacementService
         return new Rect {Left=(int)x,Top=(int)y,Right=(int)(x+width),Bottom=(int)(y+height)};
     }
 
-    private static string? DisplayDescription(string device)
+    internal delegate bool ReadDisplayDevice(string device,uint index,ref DisplayDevice entry,uint flags);
+
+    private static string? DisplayDescription(string device) => DisplayDescriptionCore(device,EnumDisplayDevices);
+
+    internal static string? DisplayDescriptionCore(string device,ReadDisplayDevice read)
     {
         var entry = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>(), Name = "", Description = "", Id = "", Key = "" };
-        return EnumDisplayDevices(device,0,ref entry,1) ? entry.Description : null;
+        return read(device,0,ref entry,1) ? entry.Description : null;
     }
 
-    private static string DisplayId(string device)
+    private static string DisplayId(string device) => DisplayIdCore(device,EnumDisplayDevices);
+
+    internal static string DisplayIdCore(string device,ReadDisplayDevice read)
     {
         // Monitor interface path is less sensitive to DISPLAY1/DISPLAY2 renumbering.
         var entry = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>(), Name = "", Description = "", Id = "", Key = "" };
-        return EnumDisplayDevices(device, 0, ref entry, 1) && !string.IsNullOrWhiteSpace(entry.Id)
+        return read(device,0,ref entry,1) && !string.IsNullOrWhiteSpace(entry.Id)
             ? entry.Id : device;
     }
 
@@ -650,10 +656,13 @@ internal static class WindowPlacementService
         (x,y)=>MonitorFromPoint(new Point{X=x,Y=y},Nearest));
 #endif
 
-    private static IntPtr ResolveMonitor(string? device)
+    private static IntPtr ResolveMonitor(string? device) =>
+        ResolveMonitorCore(device,FindMonitor,()=>MonitorFromPoint(default,Primary));
+
+    internal static IntPtr ResolveMonitorCore(string? device,Func<string?,IntPtr> find,Func<IntPtr> primary)
     {
-        var monitor = FindMonitor(device);
-        return monitor != IntPtr.Zero ? monitor : MonitorFromPoint(default, Primary);
+        var monitor = find(device);
+        return monitor != IntPtr.Zero ? monitor : primary();
     }
 
     // For explicitly requested new Terminal windows, native placement is preferable to
@@ -681,16 +690,20 @@ internal static class WindowPlacementService
         }
     }
 
-    private static string PrepareArguments(string executable, string arguments, Target? target)
+    private static string PrepareArguments(string executable,string arguments,Target? target) =>
+        PrepareArgumentsCore(executable,arguments,target,ResolveMonitor,TryInfo,SetThreadDpiAwarenessContext);
+
+    internal static string PrepareArgumentsCore(string executable,string arguments,Target? target,
+        Func<string?,IntPtr> resolve,ReadMonitorInfo read,Func<IntPtr,IntPtr> setDpi)
     {
         if (target == null || !IsTerminalAlias(executable)) return arguments;
-        var previousContext = SetThreadDpiAwarenessContext(new IntPtr(-4));
+        var previousContext = setDpi(new IntPtr(-4));
         try
         {
-            if (!TryInfo(ResolveMonitor(target.Device), out var monitor)) return arguments;
+            if (!read(resolve(target.Device),out var monitor)) return arguments;
             return TerminalArguments.WithPosition(arguments, monitor.Work.Left + 16, monitor.Work.Top + 16);
         }
-        finally { if (previousContext != IntPtr.Zero) SetThreadDpiAwarenessContext(previousContext); }
+        finally { if (previousContext != IntPtr.Zero) setDpi(previousContext); }
     }
 
     internal static string PlacementKey(string path) => IsTerminalAlias(path) ? "terminal-package" : ExecutablePathResolver.ExecutableIdentity(path);
@@ -707,24 +720,35 @@ internal static class WindowPlacementService
         if (string.Equals(path,Path.Combine(aliases,"Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe","wt.exe"),StringComparison.OrdinalIgnoreCase)) return "terminal-preview";
         return null;
     }
-    private static IntPtr FindMonitor(string? device)
+    private static IntPtr FindMonitor(string? device) =>
+        FindMonitorCore(device,callback=>EnumDisplayMonitors(IntPtr.Zero,IntPtr.Zero,
+            (h,_,_,_)=>callback(h),IntPtr.Zero),TryInfo,DisplayId);
+
+    internal static IntPtr FindMonitorCore(string? device,Func<Func<IntPtr,bool>,bool> enumerate,
+        ReadMonitorInfo read,Func<string,string> identify)
     {
-        IntPtr found = IntPtr.Zero;
+        IntPtr found=IntPtr.Zero;
         if (string.IsNullOrWhiteSpace(device)) return found;
-        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (h, _, _, _) =>
+        // A false enumeration result also means our callback stopped after
+        // a match. Only a directly observed matching handle is returned.
+        enumerate(h=>
         {
-            if (!TryInfo(h, out var info) ||
-                (!string.Equals(info.Device, device, StringComparison.OrdinalIgnoreCase) &&
-                 !string.Equals(DisplayId(info.Device), device, StringComparison.OrdinalIgnoreCase))) return true;
-            found = h; return false;
-        }, IntPtr.Zero);
+            if (!read(h,out var info) ||
+                (!string.Equals(info.Device,device,StringComparison.OrdinalIgnoreCase) &&
+                 !string.Equals(identify(info.Device),device,StringComparison.OrdinalIgnoreCase))) return true;
+            found=h;return false;
+        });
         return found;
     }
 
-    private static bool TryInfo(IntPtr handle, out MonitorInfo info)
+    internal delegate bool ReadNativeMonitorInfo(IntPtr handle,ref MonitorInfo info);
+
+    private static bool TryInfo(IntPtr handle,out MonitorInfo info) => TryInfoCore(handle,out info,GetMonitorInfo);
+
+    internal static bool TryInfoCore(IntPtr handle,out MonitorInfo info,ReadNativeMonitorInfo read)
     {
         info=new MonitorInfo {Size=Marshal.SizeOf<MonitorInfo>(),Device=""};
-        return handle!=IntPtr.Zero && GetMonitorInfo(handle,ref info) &&
+        return handle!=IntPtr.Zero && read(handle,ref info) &&
             info.Bounds.Right>info.Bounds.Left && info.Bounds.Bottom>info.Bounds.Top &&
             info.Work.Right>info.Work.Left && info.Work.Bottom>info.Work.Top;
     }
@@ -739,7 +763,7 @@ internal static class WindowPlacementService
         public uint Size, Usage, ProcessId; public IntPtr Heap; public uint ModuleId, Threads, ParentId;
         public int Priority; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string FileName;
     }
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct DisplayDevice
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] internal struct DisplayDevice
     {
         public int Size;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name;
