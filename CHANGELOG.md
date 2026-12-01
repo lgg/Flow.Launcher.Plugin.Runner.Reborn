@@ -30,4 +30,4 @@ Final pre-CI regression audit: resolved branch conflicts, corrected adjacent arg
 
 Additional deep audit: argument quoting/limits and native argv fixtures, batch-value separation, repeated-launch cancellation, robust settings verification, icon decode bounds and network-aware query caching, Terminal global option/package detection, graceful fallback for placement failures, exact validated assembly/ZIP and workflow attempt provenance.
 
-This release has not yet been built or tested. Do not distribute it as a verified release until the roadmap validation gates pass.
+Automated Windows verification: [run 46747359248](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46747359248) passed 3,184 plugin tests, 1,762 helper tests and 297 PowerShell contract checks. Both production assemblies achieved 100% measured lines, branches and reported methods (only the generated WPF reflection bridge is excluded). Manual desktop acceptance, dedicated-runner release validation and publication remain pending.

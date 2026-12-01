@@ -1,31 +1,67 @@
-# Plugin Runner Reborn
+<div align="center">
 
-<img src="Flow.Launcher.Plugin.Runner.Reborn/Images/reborn.png" width="64" alt="Plugin Runner Reborn">
+<img src="Flow.Launcher.Plugin.Runner.Reborn/Images/reborn.png" width="88" height="88" alt="Plugin Runner Reborn logo">
 
-Custom command shortcuts, advanced argument handling and per-command multi-monitor window placement for [Flow Launcher](https://github.com/Flow-Launcher/Flow.Launcher).
+<h1>Plugin Runner Reborn</h1>
 
-**Development status:** v3.0.0 is an unreleased source-code version. Build, automated tests, packaging and real Windows verification are pending. Follow [roadmap #1](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/issues/1). The plugin is not yet listed in the Plugin Store.
+**Your shortcuts. Your monitors. Your workflow.**
+
+Launch apps, scripts and custom commands from [Flow Launcher](https://github.com/Flow-Launcher/Flow.Launcher).  
+Choose exactly how they start — and which display they should open on.
+
+Maintained by [@lgg](https://github.com/lgg).
+
+[![Try the test build](https://img.shields.io/badge/TRY%20THE%20TEST%20BUILD-6254d9?style=for-the-badge)](#installation)
+
+[![Version v3.0.0](https://img.shields.io/badge/version-v3.0.0-6254d9)](CHANGELOG.md)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](License.txt)
+![Platform Windows](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078d4)
+![Flow Launcher 2.1.4+](https://img.shields.io/badge/Flow%20Launcher-2.1.4%2B-6254d9)
+[![Coverage 100%](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46747359248)
+[![Tests 5243 passed](https://img.shields.io/badge/tests-5243%20passed-brightgreen)](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46747359248)
+
+[Features](#features) · [Installation](#installation) · [Migration](#migrate-from-plugin-runner) · [Configuration](#configure-commands) · [Window placement](#window-placement) · [Testing](#testing) · [Development](#development-and-release)
+
+</div>
+
+---
+
+> **v3.0.0 — preview for manual testing.** The [Windows diagnostic run](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46747359248) passed all 5,243 checks, with 100% measured line, branch and reported-method coverage in both assemblies. Only the WPF-generated reflection bridge is explicitly excluded. Physical multi-monitor, UAC, actual Flow Launcher installation and Windows 10/11 acceptance are still pending. No public release or Plugin Store listing yet.
 
 ## Features
 
-- Launch desktop apps, executables from PATH, registered URLs and scripts with short aliases.
-- Choose administrator execution per command using standard Windows UAC.
-- Select a monitor for each application; optionally relocate an existing app window.
-- Pass Windows-quoted arguments, zero-based positional placeholders and wildcard arguments.
-- Configure working directory, including the foreground File Explorer folder.
-- Hide intermediate batch consoles without requesting that the target GUI window be hidden.
-- Select automatic, custom or default icons, with a preview and portable stored icon assets.
-- Import the original Runner configuration without modifying the source file.
+| Feature | What it does |
+| --- | --- |
+| **Custom shortcuts** | Launch desktop apps, scripts, PATH executables, URLs and registered protocols. |
+| **Multi-monitor placement** | Choose the launcher monitor, mouse monitor, primary display, specific display or system default per command. |
+| **Existing windows** | Optionally move an already-running single-instance application, using conservative identity checks. |
+| **Administrator mode** | Use standard Windows UAC, including a standalone elevated helper for placement and batch launches. |
+| **Flexible arguments** | Case-insensitive aliases, Windows quoting, positional placeholders, wildcard arguments and duplicate alias ranking. |
+| **Working directory** | Explicit paths, environment variables, executable directory and the foremost File Explorer folder. |
+| **Console visibility** | Hide intermediate .cmd/.bat consoles while retaining the target GUI. |
+| **Custom icons** | Automatic, custom or default icons, preview and portable local icon storage. |
+| **Safe migration** | Import original Runner settings without modifying the source; edit, filter, reorder and save commands. |
 
 ## Compatibility
 
 Target: Flow Launcher **2.1.4 or later**, Windows 10/11 x64. The plugin aligns with Flow's .NET 9 host and SDK 5.3.2; a standalone elevated helper targets .NET 10 LTS and ships its own runtime. The older Flow 1.x host is not targeted by v3.0.0. Windows 10 22H2 compatibility is a validation requirement, not yet a tested claim. .NET 9 reached end of Microsoft support on 2026-11-10; the in-process plugin cannot switch to .NET 10 until the host supports it. The separate helper can be kept on an LTS runtime independently.
 
-## Installation (after validation and release)
+## Installation
 
-- From the official store, once approved: `pm install Plugin Runner Reborn`.
-- Before store approval: `pm install <URL or local path to Flow.Launcher.Plugin.Runner.Reborn.zip>` using an approved [release](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/releases).
-- Do not treat the development branch as a verified binary release.
+### Test build (before public release)
+
+1. Open [GitHub Actions](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions) and locate the latest successful **Hosted test package** run for v3.0.0. Sign in to GitHub to download its `runner-reborn-test-package` artifact.
+2. Extract the **outer artifact ZIP** to a local folder. Keep the inner `Flow.Launcher.Plugin.Runner.Reborn.zip` intact (do not extract it for installation). The artifact also includes SHA-256 metadata.
+3. In Flow Launcher 2.1.4 or later, type `pm install C:\Temp\Flow.Launcher.Plugin.Runner.Reborn.zip` using the actual local path of the inner ZIP. Select the install result. Restart Flow if needed.
+4. Open Settings → Plugins → **Plugin Runner Reborn**. Confirm version **3.0.0**, author **lgg (@lgg)** and action keyword `r`.
+5. Import existing commands if desired, then disable the original Runner only after checking the new plugin's settings. See [migration](#migrate-from-plugin-runner) and [manual testing](#testing).
+
+The test package is for local acceptance, not a public release. The diagnostic runner does not satisfy the dedicated-runner release gate.
+
+### Public installation (after release)
+
+- After Plugin Store approval: `pm install Plugin Runner Reborn`.
+- Before store approval, when a public release exists: `pm install <URL or local path to Flow.Launcher.Plugin.Runner.Reborn.zip>` from [Releases](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/releases).
 
 ## Migrate from Plugin Runner
 
@@ -108,15 +144,27 @@ Choose Automatic, Custom or Default icon. Browse accepts PNG, ICO and EXE. Image
 - Old and new commands both appear: disable the original Runner or give the plugins different action keywords.
 - Command does not launch: check the argument template, working directory and Windows error shown by the launcher.
 
+## Testing
+
+The [automated Windows report](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46747359248) measured the production plugin and helper separately.
+
+| Metric | Plugin | Placement Helper |
+| --- | ---: | ---: |
+| Lines | 2,594 / 2,594 (100%) | 1,241 / 1,241 (100%) |
+| Branches | 2,726 / 2,726 (100%) | 1,568 / 1,568 (100%) |
+| Reported methods | 486 / 486 (100%) | 217 / 217 (100%) |
+| Passing xUnit tests | 3,184 | 1,762 |
+
+Additionally, 297 PowerShell contract checks passed. There were no failed or skipped xUnit tests. Coverage is not proof of correct behavior on every desktop configuration.
+
+For local acceptance, first verify installation and migration, then try Terminal (`t`, `ta`), Task Manager (`d`, `da`), Happ and existing-window relocation across your monitors. Test all five placement modes, UAC cancellation, arguments, console hiding, icons and settings persistence. See the [complete manual checklist](docs/manual-testing.md) and [coverage history](docs/coverage-gap-followup.md).
+
 ## Development and release
 
-See [boundary and regression audit](docs/pre-ci-boundary-audit.md), [final pre-CI regression audit](docs/final-pre-ci-audit.md), [deep code audit](docs/deep-code-audit.md), [pre-CI implementation audit](docs/pre-ci-audit.md), [development and release gates](docs/development.md), [manual verification](docs/manual-testing.md), [changelog](CHANGELOG.md) and [Plugin Store submission draft](docs/plugin-store-manifest.json). GitHub Actions are manually dispatched and restricted to an explicitly authorized dedicated Windows self-hosted runner. No automatic builds or publications from pushes or pull requests; both workflows require the dedicated runner name and label and explicit authorization. There is no GitHub-hosted fallback.
+See [boundary and regression audit](docs/pre-ci-boundary-audit.md), [final pre-CI regression audit](docs/final-pre-ci-audit.md), [deep code audit](docs/deep-code-audit.md), [pre-CI implementation audit](docs/pre-ci-audit.md), [development and release gates](docs/development.md), [manual verification](docs/manual-testing.md), [changelog](CHANGELOG.md) and [Plugin Store submission draft](docs/plugin-store-manifest.json). GitHub Actions are manually dispatched and restricted to an explicitly authorized dedicated Windows self-hosted runner. No automatic builds or publications from pushes or pull requests; both workflows require the dedicated runner name and label and explicit authorization. There is no GitHub-hosted fallback in the release-validation workflow. Separately authorized, isolated hosted diagnostics may measure coverage or produce a test package; they never authorize publication.
 
-## Credits and license
-
-MIT licensed; see [License.txt](License.txt). Independent fork maintained by [@lgg](https://github.com/lgg).
-
-This project is derived from Jesse Barocio's [original Wox Runner](https://github.com/jessebarocio/Wox.Plugin.Runner), Serge Baranov's [fork](https://github.com/CrazyCoder/Wox.Plugin.Runner), and jjw24's [Flow Launcher port](https://github.com/jjw24/Wox.Plugin.Runner). Thanks to @mars888, @slav, @nachmore, @stefnotch, @Nxtmaster10 and other upstream contributors. Upstream PRs [58](https://github.com/jjw24/Wox.Plugin.Runner/pull/58), [60](https://github.com/jjw24/Wox.Plugin.Runner/pull/60), [61](https://github.com/jjw24/Wox.Plugin.Runner/pull/61) and [62](https://github.com/jjw24/Wox.Plugin.Runner/pull/62) were reviewed and their ideas adapted independently in this fork. Original MIT copyright and Git history are retained.
+<details>
+<summary>Additional implementation details and edge cases</summary>
 
 Window placement is best-effort for executable and batch targets. For URL/protocol, shortcut and document launches, relocation is limited to a newly activated window owned by the exact newly started process returned by Windows Shell; existing browser windows and unrelated handlers are not moved. Superseded in-process invocations omit the native Terminal positioning hint where cancellation is detected before launch; already issued launch/Win32 requests cannot be recalled.
 
@@ -133,3 +181,11 @@ The executable and directory browse dialogs preserve selected literal filenames 
 Both ordinary and elevated launches add optional native Terminal coordinates only after their own successful window snapshot. If hint preparation or validation fails, original arguments remain intact. A superseded elevated request detected before helper launch uses no requested monitor.
 
 **Runtime lifecycle (2026-12-01):** Flow Launcher 2.1.4 remains the current stable host and uses .NET 9; Microsoft ended .NET 9 servicing on November 10, 2026. Reborn retains host compatibility rather than forcing an incompatible in-process target. The separate helper uses .NET 10 LTS. See [development and release gates](docs/development.md) and [Microsoft support policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core).
+
+</details>
+
+## Credits and license
+
+MIT licensed; see [License.txt](License.txt). Independent fork maintained by [@lgg](https://github.com/lgg).
+
+This project is derived from Jesse Barocio's [original Wox Runner](https://github.com/jessebarocio/Wox.Plugin.Runner), Serge Baranov's [fork](https://github.com/CrazyCoder/Wox.Plugin.Runner), and jjw24's [Flow Launcher port](https://github.com/jjw24/Wox.Plugin.Runner). Thanks to @mars888, @slav, @nachmore, @stefnotch, @Nxtmaster10 and other upstream contributors. Upstream PRs [58](https://github.com/jjw24/Wox.Plugin.Runner/pull/58), [60](https://github.com/jjw24/Wox.Plugin.Runner/pull/60), [61](https://github.com/jjw24/Wox.Plugin.Runner/pull/61) and [62](https://github.com/jjw24/Wox.Plugin.Runner/pull/62) were reviewed and their ideas adapted independently in this fork. Original MIT copyright and Git history are retained.

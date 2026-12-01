@@ -1,6 +1,6 @@
 # Manual verification checklist (pending)
 
-Run only after a successful automated validation and using its packaged artifact. Test on Windows 10 22H2 x64 and Windows 11 x64 with Flow Launcher 2.1.4 or later. Record OS/Flow/plugin versions, monitor topology and actual results.
+Use the owner-authorized, successfully built test package for local acceptance. This does not substitute for the dedicated-runner release validation. See [installation](../README.md#installation). Test on Windows 10 22H2 x64 and Windows 11 x64 with Flow Launcher 2.1.4 or later. Record OS/Flow/plugin versions, monitor topology and actual results.
 
 ## Migration and settings
 
