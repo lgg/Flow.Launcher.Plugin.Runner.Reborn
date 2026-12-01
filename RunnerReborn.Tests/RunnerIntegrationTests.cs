@@ -170,7 +170,7 @@ public class RunnerIntegrationTests
         c.Path="";
         Assert.False(await result.AsyncAction(null!));
         Assert.Empty(f.Starts);
-        Assert.Contains(f.Host.Messages,m=>m.Title=="Invalid command");
+        Assert.Contains(f.Host.Messages,m=>m.Title=="Command changed");
     }
 
     [Fact] public async Task MalformedTemplateIsReportedBeforeProcessStart()
@@ -605,5 +605,124 @@ public class RunnerIntegrationTests
         Assert.True(await Invoke(f));
         Assert.Equal(1,process.DisposeCalls);
         Assert.Contains(f.Host.Warnings,w=>w.Contains("fixture snapshot"));
+    }
+
+    // Retained Flow actions must use the exact configuration that was shown
+    // to the user, not a mutable reference to a later host edit.
+    [Theory]
+    [InlineData("Shortcut","before-action")]
+    [InlineData("Shortcut","during-explorer")]
+    [InlineData("Shortcut","during-snapshot")]
+    [InlineData("Description","before-action")]
+    [InlineData("Description","during-explorer")]
+    [InlineData("Description","during-snapshot")]
+    [InlineData("Path","before-action")]
+    [InlineData("Path","during-explorer")]
+    [InlineData("Path","during-snapshot")]
+    [InlineData("WorkingDirectory","before-action")]
+    [InlineData("WorkingDirectory","during-explorer")]
+    [InlineData("WorkingDirectory","during-snapshot")]
+    [InlineData("ArgumentsFormat","before-action")]
+    [InlineData("ArgumentsFormat","during-explorer")]
+    [InlineData("ArgumentsFormat","during-snapshot")]
+    [InlineData("RunAsAdministrator","before-action")]
+    [InlineData("RunAsAdministrator","during-explorer")]
+    [InlineData("RunAsAdministrator","during-snapshot")]
+    [InlineData("HideConsoleWindow","before-action")]
+    [InlineData("HideConsoleWindow","during-explorer")]
+    [InlineData("HideConsoleWindow","during-snapshot")]
+    [InlineData("WindowPlacement","before-action")]
+    [InlineData("WindowPlacement","during-explorer")]
+    [InlineData("WindowPlacement","during-snapshot")]
+    [InlineData("MonitorDevice","before-action")]
+    [InlineData("MonitorDevice","during-explorer")]
+    [InlineData("MonitorDevice","during-snapshot")]
+    [InlineData("MoveExistingWindow","before-action")]
+    [InlineData("MoveExistingWindow","during-explorer")]
+    [InlineData("MoveExistingWindow","during-snapshot")]
+    [InlineData("IconMode","before-action")]
+    [InlineData("IconMode","during-explorer")]
+    [InlineData("IconMode","during-snapshot")]
+    [InlineData("CustomIconPath","before-action")]
+    [InlineData("CustomIconPath","during-explorer")]
+    [InlineData("CustomIconPath","during-snapshot")]
+    public async Task InPlaceCommandMutationInvalidatesRetainedActionAtEveryPreparationBoundary(string field,string stage)
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("original.exe"));
+        c.WorkingDirectory="{explorer}";
+        f.Publish(c);
+        var retained=ResultFor(f);
+        void Mutate()
+        {
+            switch(field)
+            {
+                case "Shortcut":c.Shortcut="other";break;
+                case "Description":c.Description="changed";break;
+                case "Path":c.Path=f.FileTarget("changed.exe");break;
+                case "WorkingDirectory":c.WorkingDirectory=f.Folder.FullName;break;
+                case "ArgumentsFormat":c.ArgumentsFormat="{0}";break;
+                case "RunAsAdministrator":c.RunAsAdministrator=true;break;
+                case "HideConsoleWindow":c.HideConsoleWindow=true;break;
+                case "WindowPlacement":c.WindowPlacement=PlacementMode.PrimaryMonitor;break;
+                case "MonitorDevice":c.MonitorDevice="other";break;
+                case "MoveExistingWindow":c.MoveExistingWindow=true;break;
+                case "IconMode":c.IconMode=CommandIconMode.Custom;break;
+                case "CustomIconPath":c.CustomIconPath="changed.png";break;
+                default:throw new ArgumentOutOfRangeException(nameof(field));
+            }
+        }
+        f.Runner.CaptureTarget=_=>Target();
+        f.Runner.ExplorerDirectory=()=>
+        {
+            if(stage=="during-explorer")Mutate();
+            return Task.FromResult<string?>(f.Folder.FullName);
+        };
+        f.Runner.CaptureSnapshot=target=>
+        {
+            if(stage=="during-snapshot")Mutate();
+            return Snapshot(target);
+        };
+        f.Runner.RelocateWindow=(_,_,_,_,_,_)=>throw new InvalidOperationException("Stale command must not relocate");
+        if(stage=="before-action")Mutate();
+        Assert.False(await retained.AsyncAction(null!));
+        Assert.Empty(f.Starts);
+        Assert.Equal("Command changed",Assert.Single(f.Host.Messages).Title);
+        Assert.Empty(f.Host.Exceptions);
+    }
+
+    [Theory]
+    [InlineData("synchronous")]
+    [InlineData("faulted-task")]
+    [InlineData("canceled-task")]
+    public async Task OptionalRelocationFailureDoesNotUndoSuccessfulProcessLaunch(string failure)
+    {
+        using var f=new FlowHostFixture();
+        f.Publish(Cmd(f.FileTarget("fixture.exe")));
+        f.Runner.CaptureTarget=_=>Target();
+        f.Runner.CaptureSnapshot=Snapshot;
+        var process=new TrackingProcess();
+        PlacementCoordinator.Lease? transferred=null;
+        f.Runner.StartProcess=start=>{f.Starts.Add(start);return process;};
+        f.Runner.RelocateWindow=(_,p,_,_,_,lease)=>
+        {
+            transferred=lease;
+            Assert.Same(process,p);
+            if(failure=="synchronous")throw new IOException("fixture synchronous failure");
+            // Once a task is returned the worker is responsible for both handles.
+            p!.Dispose();
+            lease!.Dispose();
+            return failure=="faulted-task"
+                ?Task.FromException(new IOException("fixture asynchronous failure"))
+                :Task.FromCanceled(new System.Threading.CancellationToken(true));
+        };
+        Assert.True(await Invoke(f));
+        Assert.Single(f.Starts);
+        Assert.Equal(1,process.DisposeCalls);
+        Assert.NotNull(transferred);
+        Assert.False(transferred!.TryRun(()=>throw new InvalidOperationException("Disposed lease"),out _));
+        Assert.Contains(f.Host.Warnings,w=>w.Contains(failure=="synchronous"?"could not start":"worker failed"));
+        Assert.Empty(f.Host.Messages);
+        Assert.Empty(f.Host.Exceptions);
     }
 }

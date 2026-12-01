@@ -22,6 +22,10 @@ namespace Flow.Launcher.Plugin.Runner.Reborn
         public CommandIconMode IconMode { get; set; }
         public string CustomIconPath { get; set; } = "";
 
+        // All persisted members are immutable strings or value types. Keep
+        // a result's command independent of later in-place host edits.
+        internal Command Snapshot() => (Command)MemberwiseClone();
+
         [JsonIgnore]
         public bool UnlimitedTerms
         {

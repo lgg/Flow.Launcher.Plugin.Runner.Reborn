@@ -54,7 +54,7 @@ public class Runner : IPlugin, ISettingProvider
             (shortcut, alias) => Context.API.FuzzySearch(shortcut, alias).Score);
         return matches.Select(m =>
         {
-            var command = m.Command;
+            var command = m.Command.Snapshot();
             var description = string.IsNullOrWhiteSpace(command.Description) ? command.Shortcut : command.Description;
             var withArguments = m.Terms.Length > 0;
             return new Result
@@ -246,16 +246,30 @@ public class Runner : IPlugin, ISettingProvider
             var launched = StartProcess(startInfo);
             if (snapshot != null)
             {
-                _ = RelocateWindow(snapshot, launched, args.FileName,
-                    moveExisting, message =>
-                    {
-                        Context.API.LogWarn(nameof(Runner),message);
-                        if (!command.RunAsAdministrator &&
-                            !ExecutablePathResolver.IsUrl(args.FileName) &&
-                            Path.GetFileName(args.FileName).Equals("taskmgr.exe",StringComparison.OrdinalIgnoreCase))
-                            Context.API.ShowMsg("Task Manager placement", "If Task Manager is already running, enable Move existing window. If Windows self-elevated it, use an explicitly configured administrator command.");
-                    },placementLease);
-                placementLease=null; // PlaceAsync owns the lease and process handle.
+                // A successfully started application remains a successful launch
+                // even if the optional relocation worker fails to start.
+                var context=Context;
+                try
+                {
+                    var relocation=RelocateWindow(snapshot, launched, args.FileName,
+                        moveExisting, message =>
+                        {
+                            context.API.LogWarn(nameof(Runner),message);
+                            if (!command.RunAsAdministrator &&
+                                !ExecutablePathResolver.IsUrl(args.FileName) &&
+                                Path.GetFileName(args.FileName).Equals("taskmgr.exe",StringComparison.OrdinalIgnoreCase))
+                                context.API.ShowMsg("Task Manager placement", "If Task Manager is already running, enable Move existing window. If Windows self-elevated it, use an explicitly configured administrator command.");
+                        },placementLease);
+                    placementLease=null; // Returned task owns lease and process handle.
+                    _ = ObserveRelocationAsync(relocation,context);
+                }
+                catch (Exception ex)
+                {
+                    // A synchronous throw before returning a task leaves ownership
+                    // with this caller; the outer finally releases the lease.
+                    launched?.Dispose();
+                    context.API.LogWarn(nameof(Runner),"Window placement could not start: "+ex.Message);
+                }
             }
             else launched?.Dispose();
         }
@@ -309,6 +323,18 @@ public class Runner : IPlugin, ISettingProvider
         finally { placementLease?.Dispose(); }
 
         return true;
+    }
+
+    private static async Task ObserveRelocationAsync(Task relocation,PluginInitContext context)
+    {
+        try { await relocation.ConfigureAwait(false); }
+        catch (Exception ex)
+        {
+            // The returned worker owns cleanup. Observe unexpected task faults
+            // without treating the already-started application as a failed launch.
+            try { context.API.LogWarn(nameof(Runner),"Window placement worker failed: "+ex.Message); }
+            catch (Exception) { /* A host logging failure must not fault the observer. */ }
+        }
     }
 
     private ProcessArguments GetProcessArguments(Command c, IEnumerable<string>? terms, string? explorer)

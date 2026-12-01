@@ -199,3 +199,7 @@ Added 63 cases to each assembly: six registry embedded-NUL cases, 34 extended DO
 ## Packaging ZIP integrity (source only)
 
 Extracted actual ZIP validation into a reusable, non-extracting contract and added 47 owned synthetic ZIP scenarios. Corrected single-backslash normalization, validated the fixed binary/icon manifest paths, and reject directory/file collisions, duplicate Windows path aliases, traversal, reserved device names, incomplete archives, unexpected host SDKs and binary hash/case mismatches. The manual-only workflow will run these fixtures with the existing 76 report/release-gate cases after authorization. No fixtures, build or workflow executed.
+
+## Retained action and relocation ownership regressions (source only)
+
+Added 39 cases: in-place mutation of all twelve persisted fields at three action/preparation boundaries, and optional relocation synchronous/faulted/canceled task failures. Flow results now retain an independent command snapshot instead of an editable object reference; existing current-configuration checks reject stale actions. Optional relocation worker startup failure releases caller-owned resources and does not misreport a successful application launch; returned-task failures are observed without a duplicate disposal. The plugin suite floor is 1667. No build, test, workflow or coverage measurement.
