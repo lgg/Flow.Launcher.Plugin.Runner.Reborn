@@ -215,3 +215,32 @@ Reviewed current executable resolution and native monitor/Terminal recognition b
 Counts verified from GitHub source diffs and linked helper project, not actual test discovery. No additional build, test, workflow execution or release. No coverage exclusions. Actual current coverage, compilation and the 17 historical failures require fresh authorized validation. The historical diagnostic is not a reliable map of current coverage gaps after 793 additional planned executions. Native interactive desktop verification remains distinct.
 
 Commits: [3951b26](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/3951b26df18d5c494ab299225fb238767ec54172), [d75748e](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/d75748e108bf66e1f3e064a352b8e4fb10b57a2f).
+
+## Measured-gap-only follow-up after d737b66
+
+Baseline: successful [run 46698466019](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46698466019), tested commit d737b668ed6b44186f0286336065945b4ee57253. [Exact coverage-gaps.json and Cobertura XML](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46698466019/artifacts/15514921327) are authoritative for the old source line numbers below. Plugin: 2529/2576 lines, 2673/2740 branches, 465/474 methods with hits. Helper: 1219/1231 lines, 1538/1558 branches, 214/216 methods with hits. All 4940 executions passed.
+
+| Original source file | Uncovered lines in d737b66 | Targeted response (source-reviewed, not measured) |
+| --- | --- | --- |
+| Infrastructure/ExecutablePathResolver.cs | 66–70, 160, 344, 349 (8) | Registry and relative canonicalization failures exercise the outer catch families; per-directory drive errors exercise the inner catch and continued search. The picker URI adapter is verified for malformed canonical paths and non-lossless decoding. Also cover incomplete UNC, relative streams, drive-less file URIs and null captured base. |
+| Services/SettingsMigration.cs | 79, 140, 142, 296, 297 (5) | Inject only decoder/parent-path boundaries to exercise deferred exceptions, null decoder results, exact valid settings and fallback after parent lookup errors. Existing real JSON/Unicode cases remain. |
+| Services/ExplorerPathsService.cs | 64 (1) | Invoke actual EnumWindows via native path ordering with a visible owned fixture and invalid HWND sentinel, no foreign window manipulation. |
+| ViewModel/RunnerSettingsViewModel.cs | 102 (1) | Reload/discard while a modified selected command is pinned by the filter; verify fresh draft, detached subscriptions and selection. |
+| ViewModel/RunnerSettings.xaml.cs | 39, 161, 180, 181, 224–228, 277 (10) | Default folder adapter with modal boundary substituted; real routed preview/move/drop handlers and actual generated ListBoxItem; positive/rejected drop, press/release/threshold, actual ContentElement parent. Fix move when source permits only copy/link. Native modal dialog/interactive OLE operation itself is not opened by fixtures. |
+| Services/WindowPlacementService.cs | 99–105, 820 (8) | Real WPF Dispatcher and hidden owned HWND of matching host type, direct and cross-thread lookup; native GetCursorPos after forced physical-read failure. Actual Flow Application.Current non-null wrapper and its Windows collection access remain host integration boundaries; do not create a process-global Application singleton in the test process. |
+| Infrastructure/CommandArguments.cs | 139, 255 (2) | Explicit opaque-marker parser contract (invalid/missing/overflow/out-of-range markers). Remove duplicate caret guard only after establishing placeholder entry already rejects it, including empty wildcard; existing unsafe caret fixtures retained. Remove unused false closing-quote argument (all callers enclose in quotes). |
+| Infrastructure/MonitorSelection.cs | 26 (1) | Single exhaustive switch preserves default/unknown handling and exactly-once primary fallback, eliminating unreachable duplicate dispatch guard. Existing selection tests retained. |
+| obj/Release/GeneratedInternalTypeHelper.g.cs | 25, 26, 33, 40, 41, 47–50, 57, 58 (11) | Generated WPF helper unchanged and not excluded from coverage. Not part of requested 36 own-source lines. |
+
+Additional measured branch targets: resolver 93/136/142, icon roots 155/169/272, editor lifecycle 135/145, placement coordinator 70. All counts below are source case counts, not a coverage prediction.
+
+| Scope | Last passing run | Added | New expected floor |
+| --- | ---: | ---: | ---: |
+| Plugin | 2980 | 76 | 3056 |
+| Helper | 1663 | 40 | 1703 |
+| PowerShell | 297 | 0 | 297 |
+| Total | 4940 | 116 | 5056 |
+
+Remaining integration limitations: actual native modal/OLE operation and actual Flow host application window collection; helper Program.Main is covered by release executable smoke execution in a child process but not instrumented by the current in-process collector, and private DisplayDescription is unused by helper. No report/filter exclusions or threshold relaxation. Some invariant-protected branches (e.g. rootStarted <= started after preceding validation) remain defensive. Exact current uncovered lines and percentages require one separately authorized final measurement. This pass did not build, run tests, dispatch workflows or release.
+
+Commits: [03c448c](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/03c448c16b1266ab92f8fa0a77b38479b4796449), [0b947ea](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/0b947ea8b89c8b95de201cff4ef81ea9c248b80b), [5de17eb](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/5de17ebc6888417512e63ba3414a535cdcfac401), [f79019d](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/f79019d621a4df55dd423182f6e6f982a670cd37).
