@@ -1,0 +1,189 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
+using Xunit;
+
+namespace RunnerReborn.Tests;
+
+public class LaunchBoundaryTests
+{
+    [Theory]
+    [InlineData(@"C:\fixture\app.CMD",true)]
+    [InlineData(@"C:\fixture\app.BAT",true)]
+    [InlineData(@"C:\fixture\app.exe",false)]
+    [InlineData(@"C:\fixture\app.cmd.exe",false)]
+    [InlineData("https://example.com/tool.cmd",false)]
+    [InlineData("shell:Downloads",false)]
+    [InlineData("tool",false)]
+    public void BatchClassificationDistinguishesExtensionsFromProtocols(string path,bool expected)
+        => Assert.Equal(expected,LaunchOptions.IsBatch(path));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void EmptyWorkingDirectoryUsesExecutableDirectoryWithoutUnavailableWarning(string? directory)
+    {
+        var result=LaunchOptions.SelectWorkingDirectory(@"C:\app\tool.exe",directory,
+            path=>{Assert.Equal(@"C:\app",path);return true;},out bool unavailable);
+        Assert.Equal(@"C:\app",result);
+        Assert.False(unavailable);
+    }
+
+    [Theory]
+    [InlineData("relative")]
+    [InlineData(@"C:relative")]
+    [InlineData(@"\relative")]
+    [InlineData("https://example.com")]
+    public void InvalidRequestedDirectoryIsNotProbedAndReportsUnavailable(string directory)
+    {
+        Assert.Equal(@"C:\app",LaunchOptions.SelectWorkingDirectory(@"C:\app\tool.exe",directory,
+            path=>{Assert.Equal(@"C:\app",path);return true;},out bool unavailable));
+        Assert.True(unavailable);
+    }
+
+    [Fact] public void UrlWithValidExplicitWorkingDirectoryRetainsIt()
+    {
+        Assert.Equal(@"C:\work",LaunchOptions.SelectWorkingDirectory("https://example.com",@"C:\work",
+            path=>{Assert.Equal(@"C:\work",path);return true;},out bool unavailable));
+        Assert.False(unavailable);
+    }
+
+    [Theory]
+    [InlineData("executable")]
+    [InlineData("arguments")]
+    [InlineData("directory")]
+    public void EmbeddedNulIsRejectedBeforeBothOrdinaryAndElevatedPreparation(string field)
+    {
+        string exe=field=="executable"?"C:\\bad\0.exe":@"C:\fixture.exe";
+        string args=field=="arguments"?"bad\0argument":"";
+        string dir=field=="directory"?"C:\\bad\0directory":@"C:\work";
+        Assert.Throws<FormatException>(()=>LaunchOptions.Build(exe,args,dir,false,false));
+        Assert.Throws<FormatException>(()=>LaunchOptions.BuildHelper(@"C:\helper.exe",null,exe,args,dir,false,false));
+    }
+
+    [Theory]
+    [InlineData("monitor")]
+    [InlineData("executable")]
+    [InlineData("arguments")]
+    [InlineData("directory")]
+    public void HelperRejectsOversizedIndividualFieldsBeforeTargetProbe(string field)
+    {
+        string monitor=field=="monitor"?new string('x',1025):"monitor";
+        string executable=field=="executable"?@"C:\"+new string('x',32768):@"C:\fixture.exe";
+        string arguments=field=="arguments"?new string('x',32768):"";
+        string directory=field=="directory"?@"C:\"+new string('x',32768):@"C:\work";
+        var request=new HelperLaunchRequest(monitor,executable,arguments,directory,false,false);
+        Assert.Throws<ArgumentException>(()=>request.ToArguments());
+        Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(
+            new[]{monitor,executable,arguments,directory,"0","0"},_=>throw new InvalidOperationException("No target probe")));
+    }
+
+    [Theory]
+    [InlineData("monitor")]
+    [InlineData("executable")]
+    [InlineData("arguments")]
+    [InlineData("directory")]
+    public void HelperRejectsEmbeddedNulInEveryTextFieldBeforeTargetProbe(string field)
+    {
+        string monitor=field=="monitor"?"m\0x":"monitor";
+        string executable=field=="executable"?"C:\\bad\0.exe":@"C:\fixture.exe";
+        string arguments=field=="arguments"?"a\0b":"";
+        string directory=field=="directory"?"C:\\bad\0dir":@"C:\work";
+        var request=new HelperLaunchRequest(monitor,executable,arguments,directory,false,false);
+        Assert.Throws<ArgumentException>(()=>request.ToArguments());
+        Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(
+            new[]{monitor,executable,arguments,directory,"0","0"},_=>throw new InvalidOperationException("No target probe")));
+    }
+
+    [Theory]
+    [InlineData("tool.exe")]
+    [InlineData(@"C:tool.exe")]
+    [InlineData(@"\tool.exe")]
+    [InlineData("https://example.com")]
+    public void ElevatedHelperOnlyAcceptsFullyQualifiedFileTargets(string target)
+        => Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(
+            new[]{"",target,"","","0","0"},_=>throw new InvalidOperationException("No target probe")));
+
+    [Fact] public void EmptyOptionalEnvironmentIsOmittedFromSerializedRequest()
+    {
+        var request=new HelperLaunchRequest("",@"C:\fixture.cmd","","",false,false,new Dictionary<string,string>());
+        Assert.Equal(6,request.ToArguments().Length);
+        var parsed=HelperLaunchRequest.Parse(new[]{"",@"C:\fixture.cmd","","","0","0","{}"},_=>true);
+        Assert.NotNull(parsed.BatchValues);
+        Assert.Empty(parsed.BatchValues!);
+        Assert.Equal(6,parsed.ToArguments().Length);
+    }
+
+    [Fact] public void ExactlyMaximumMonitorLengthIsAllowedInHelperProtocol()
+    {
+        var request=new HelperLaunchRequest(new string('m',1024),@"C:\fixture.exe","","",true,true);
+        Assert.Equal(request,HelperLaunchRequest.Parse(request.ToArguments(),_=>true));
+    }
+
+    [Fact] public void NativeCommandLengthIncludesExecutableQuotesAtExactLimit()
+    {
+        const string executable=@"C:\some folder\fixture.exe";
+        int limit=CommandArguments.MaximumCommandLineLength-CommandArguments.Quote(executable).Length-2;
+        LaunchOptions.Validate(executable,new string('x',limit),null,false,null);
+        Assert.Throws<FormatException>(()=>LaunchOptions.Validate(executable,new string('x',limit+1),null,false,null));
+    }
+
+    [Theory]
+    [InlineData("RUNNER_REBORN_ARG_0",true)]
+    [InlineData("runner_reborn_arg_999",true)]
+    [InlineData("Runner_Reborn_Batch_File",true)]
+    [InlineData("RUNNER_REBORN_BATCH_FILE_EXTRA",false)]
+    [InlineData("PATH",false)]
+    [InlineData("X_RUNNER_REBORN_ARG_0",false)]
+    public void ReservedNamespaceDoesNotRemoveUnrelatedEnvironmentVariables(string key,bool expected)
+        => Assert.Equal(expected,BatchEnvironment.IsReserved(key));
+
+    [Fact] public void ExactBatchEnvironmentSizeLimitAndOneCharacterOverflow()
+    {
+        const string key=BatchEnvironment.ArgumentPrefix+"0";
+        int max=32767-key.Length-2;
+        var values=new Dictionary<string,string>{{key,new string('x',max)}};
+        BatchEnvironment.Validate(values);
+        values[key]+="x";
+        Assert.Throws<FormatException>(()=>BatchEnvironment.Validate(values));
+    }
+
+    [Fact] public void ExactBatchEnvironmentCountAndLastIndexAreAccepted()
+    {
+        var values=Enumerable.Range(0,1025).ToDictionary(i=>BatchEnvironment.ArgumentPrefix+i.ToString(CultureInfo.InvariantCulture),_=>"x");
+        BatchEnvironment.Validate(values);
+        values[BatchEnvironment.ArgumentPrefix+"1025"]="x";
+        Assert.Throws<FormatException>(()=>BatchEnvironment.Validate(values));
+    }
+
+    [Fact] public void UnusedEnvironmentValueDoesNotInflateCommandLength()
+    {
+        var values=new Dictionary<string,string>{{BatchEnvironment.ArgumentPrefix+"0",new string('x',10000)}};
+        BatchEnvironment.Validate(values);
+        BatchEnvironment.ValidateCommandLength(@"C:\fixture.cmd","literal",values);
+    }
+
+    [Fact] public void ExpandedBatchLengthAllowsExactLimitAndRejectsOneExtraCharacter()
+    {
+        const string executable=@"C:\fixture.cmd",key=BatchEnvironment.ArgumentPrefix+"0";
+        var values=new Dictionary<string,string>{{key,new string('x',BatchEnvironment.MaximumCmdLength-executable.Length-32)}};
+        BatchEnvironment.ValidateCommandLength(executable,"%"+key+"%",values);
+        values[key]+="x";
+        Assert.Throws<FormatException>(()=>BatchEnvironment.ValidateCommandLength(executable,"%"+key+"%",values));
+    }
+
+    [Fact] public void ShortSubstitutionReducesConservativeRawReferenceLength()
+    {
+        const string executable=@"C:\fixture.cmd",key=BatchEnvironment.ArgumentPrefix+"0";
+        int literal=BatchEnvironment.MaximumCmdLength-executable.Length-32-1;
+        string arguments=new string('x',literal)+"%"+key+"%";
+        var values=new Dictionary<string,string>{{key,"y"}};
+        BatchEnvironment.ValidateCommandLength(executable,arguments,values);
+        Assert.Throws<FormatException>(()=>BatchEnvironment.ValidateCommandLength(executable,arguments,null));
+    }
+}
