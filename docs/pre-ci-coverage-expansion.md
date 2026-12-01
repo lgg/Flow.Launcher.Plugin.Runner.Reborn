@@ -36,3 +36,21 @@ The new fixtures exercise real orchestration with injectable OS/host boundaries,
 ## Execution lock
 
 The push trigger was removed in 6889f752697249cbd78b198bab5b5c9b407d5feb. Validate Reborn is workflow_dispatch only on windows-2025. The release workflow was left unchanged. No CI runs were started during this pass; prior history contains exactly two runs. Keep PR #2 draft and do not merge or publish.
+
+## Second source-only pass
+
+The suite now defines **624 cases in 30 test files**, independently recounted from all 30 files (246 + 378). Added 108 cases to the previous 516-case suite:
+
+| Area | Added |
+|---|---:|
+| Native display and window enumeration | 24 |
+| Executable resolution and filesystem failure paths | 34 |
+| Native process identity and parent snapshot | 25 |
+| Monitor metadata, lookup and native Terminal positioning | 25 |
+| **Total** | **108** |
+
+Corrections: reject partial monitor enumeration when individual monitor information is unavailable; preserve the last successful list in the settings view model. Reject a remote working-directory base before local-only relative path normalization, since full-path normalization may query short names on network drives. Continue searching subsequent PATH directories after IO, access or security errors in a single entry. Native process and resolver adapters are immutable and reused in hot paths.
+
+New fixtures exercise the production algorithms with controlled native return values, including short-circuit conditions, buffer retries, process-handle cleanup, complete vs partial snapshots, fallback monitor selection, and DPI restoration. No coverage exclusions were added or changed. Shared helper source is still linked into its independent project. The floor is now 624.
+
+No new builds, test executions or coverage measurements. The original successful 334-case run remains the only verified baseline. Review the expanded suite and actual per-file coverage after explicit approval; do not infer 100% from the source-defined test count. The workflow remains manual-only, Windows 2025 hosted runner. No merge or release.
