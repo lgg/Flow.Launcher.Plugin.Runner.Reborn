@@ -239,3 +239,7 @@ Static follow-up to cancellation regression: `Begin` and `Supersede` now report 
 ## Helper entry adapter and notification failure isolation (source only)
 
 Added 18 shared diagnostic-failure cases plus 10 helper-only entry adapter cases. The native MessageBox adapter forwards exact owner/title/type and exit status; notification failures no longer prevent a valid launch or fault its result. The actual OS entry point remains covered by separate release-executable smoke fixtures, not counted as in-process coverage. Plugin floor 1945, helper floor 1188. No execution.
+
+## Native process identity and parent snapshot contracts (source only)
+
+Added 26 shared cases for invalid PID/handle, corrupt or duplicate process snapshot entries, idle and upper-bound PID, malformed executable names after either native image read, and invalid package family values. Reject invalid native identities and ambiguous parent snapshots before use. Notification tests assert captured message flags outside the intentionally exception-isolating callback. Floors: 1971 plugin, 1214 helper. No execution.

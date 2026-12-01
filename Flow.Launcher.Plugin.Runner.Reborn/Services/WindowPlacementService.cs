@@ -370,7 +370,7 @@ internal static class WindowPlacementService
     {
         if (pid<=0) return 0;
         var handle=ops.Open((uint)pid);
-        if (handle==IntPtr.Zero) return 0;
+        if (handle==IntPtr.Zero || handle==InvalidHandle) return 0;
         try
         {
             var (success,created)=ops.Times(handle);
@@ -384,8 +384,9 @@ internal static class WindowPlacementService
 
     internal static (long Started,string? Path,string? PackageFamily) ProcessIdentityCore(uint pid,ProcessOperations ops)
     {
+        if (pid==0 || pid>int.MaxValue) return default;
         var handle=ops.Open(pid);
-        if (handle==IntPtr.Zero) return default;
+        if (handle==IntPtr.Zero || handle==InvalidHandle) return default;
         try
         {
             var (success,created)=ops.Times(handle);
@@ -403,6 +404,8 @@ internal static class WindowPlacementService
                 size=text.Capacity;
                 if (ops.ImageName(handle,text,ref size).Success) path=text.ToString();
             }
+            if (path!=null && (string.IsNullOrWhiteSpace(path) || path.IndexOf('\0')>=0 ||
+                !Path.IsPathFullyQualified(path))) path=null;
             string? family=null;
             if (path==null || Path.GetFileName(path).Equals("WindowsTerminal.exe",StringComparison.OrdinalIgnoreCase))
             {
@@ -410,7 +413,11 @@ internal static class WindowPlacementService
                 if (ops.PackageName(handle,ref length,null)==122 && length>0 && length<1024)
                 {
                     var value=new StringBuilder((int)length);
-                    if (ops.PackageName(handle,ref length,value)==0) family=value.ToString();
+                    if (ops.PackageName(handle,ref length,value)==0)
+                    {
+                        var name=value.ToString();
+                        if (!string.IsNullOrWhiteSpace(name) && name.IndexOf('\0')<0) family=name;
+                    }
                 }
             }
             return (started,path,family);
@@ -508,7 +515,7 @@ internal static class WindowPlacementService
         const int noMoreFiles=18;
         var result=new Dictionary<int,int>();
         var snapshot=open();
-        if (snapshot==InvalidHandle) return null;
+        if (snapshot==InvalidHandle || snapshot==IntPtr.Zero) return null;
         try
         {
             var entry=new ProcessEntry {Size=(uint)Marshal.SizeOf<ProcessEntry>(),FileName=""};
@@ -516,7 +523,11 @@ internal static class WindowPlacementService
             (bool Success,int Error) status;
             do
             {
-                result[(int)entry.ProcessId]=(int)entry.ParentId;
+                // An invalid or duplicate PID invalidates the snapshot.
+                // A partially trusted map could falsely prove that a parent
+                // has exited and permit moving an unrelated window.
+                if (entry.ProcessId>int.MaxValue || entry.ParentId>int.MaxValue ||
+                    !result.TryAdd((int)entry.ProcessId,(int)entry.ParentId)) return null;
                 status=next(snapshot,ref entry);
             }
             while (status.Success);

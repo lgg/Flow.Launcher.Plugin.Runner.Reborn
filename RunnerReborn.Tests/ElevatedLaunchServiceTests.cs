@@ -268,7 +268,8 @@ public class ElevatedLaunchServiceTests
     {
         bool fail=mode is "invalid-request" or "missing-file" or "start-failure";
         bool monitor=mode is "snapshot-failure" or "hint-failure" or "placement-start" or "placement-task";
-        int startCalls=0,notices=0;
+        int startCalls=0;
+        var notices=new List<uint>();
         var process=new TrackingProcess{ThrowOnDispose=mode=="disposal"};
         var ops=new ElevatedLaunchService.Operations
         {
@@ -294,13 +295,12 @@ public class ElevatedLaunchServiceTests
         var args=mode=="invalid-request"?Array.Empty<string>():Request(monitor?"display":"");
         int result=await ElevatedLaunchService.RunAsync(args,(message,title,type)=>
         {
-            notices++;
-            Assert.Equal(fail?0x10u:0x30u,type);
+            notices.Add(type);
             if(throws)throw new IOException("fixture notification failed");
         },ops);
         Assert.Equal(fail?1:0,result);
         Assert.Equal(mode is "invalid-request" or "missing-file"?0:1,startCalls);
         Assert.Equal(fail?0:1,process.DisposeCalls);
-        Assert.Equal(1,notices);
+        Assert.Equal(fail?0x10u:0x30u,Assert.Single(notices));
     }
 }

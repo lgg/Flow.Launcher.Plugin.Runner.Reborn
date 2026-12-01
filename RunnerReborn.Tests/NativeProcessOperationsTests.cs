@@ -277,4 +277,123 @@ public class NativeProcessOperationsTests
         Assert.Equal((expected,@"C:\fixture\app.exe",(string?)null),ProcessIdentityCore(42,ops));
         Assert.Equal(new[]{Handle,Handle},closed);
     }
+
+    [Theory]
+    [InlineData(0u)]
+    [InlineData(2147483648u)]
+    [InlineData(uint.MaxValue)]
+    public void InvalidProcessIdentityPidIsRejectedBeforeOpening(uint pid)
+    {
+        var f=new Fixture();
+        Assert.Equal((0L,(string?)null,(string?)null),ProcessIdentityCore(pid,f.Ops()));
+        Assert.Empty(f.Opens);
+        Assert.Empty(f.Closes);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void InvalidNativeProcessHandleNeverReachesReadOrClose(int value)
+    {
+        var f=new Fixture{Opened=new IntPtr(value)};
+        Assert.Equal(0L,ReadCreationTimeCore(42,f.Ops()));
+        Assert.Equal((0L,(string?)null,(string?)null),ProcessIdentityCore(42,f.Ops()));
+        Assert.Equal(new uint[]{42,42},f.Opens);
+        Assert.Empty(f.Closes);
+        Assert.Empty(f.ImageSizes);
+        Assert.Empty(f.PackageSizes);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void InvalidSnapshotHandleNeverReachesEntryReadersOrClose(int value)
+        => Assert.Null(ProcessParentsCore(()=>new IntPtr(value),
+            (IntPtr h,ref ProcessEntry e)=>throw new InvalidOperationException("No first entry"),
+            (IntPtr h,ref ProcessEntry e)=>throw new InvalidOperationException("No next entry"),
+            _=>throw new InvalidOperationException("No acquired handle")));
+
+    [Theory]
+    [InlineData("pid",false)]
+    [InlineData("pid",true)]
+    [InlineData("parent",false)]
+    [InlineData("parent",true)]
+    [InlineData("duplicate",true)]
+    public void InvalidProcessEntryInvalidatesEntireParentSnapshot(string mode,bool later)
+    {
+        var closes=new List<IntPtr>();
+        int nextCalls=0;
+        void Set(ref ProcessEntry e,bool malformed)
+        {
+            e.ProcessId=malformed?(mode=="pid"?uint.MaxValue:mode=="duplicate"?10u:11u):10u;
+            e.ParentId=malformed&&mode=="parent"?uint.MaxValue:1u;
+        }
+        var result=ProcessParentsCore(()=>Handle,
+            (IntPtr h,ref ProcessEntry e)=>{Set(ref e,!later);return true;},
+            (IntPtr h,ref ProcessEntry e)=>
+            {
+                nextCalls++;
+                if(nextCalls==1 && later){Set(ref e,true);return (true,0);}
+                return(false,18);
+            },closes.Add);
+        Assert.Null(result);
+        Assert.Equal(later?1:0,nextCalls);
+        Assert.Equal(Handle,Assert.Single(closes));
+    }
+
+    [Fact]
+    public void IdleProcessAndMaximumRepresentablePidDoNotInvalidateParentMap()
+    {
+        int calls=0;
+        var closes=new List<IntPtr>();
+        var result=ProcessParentsCore(()=>Handle,
+            (IntPtr h,ref ProcessEntry e)=>{e.ProcessId=0;e.ParentId=0;return true;},
+            (IntPtr h,ref ProcessEntry e)=>
+            {
+                if(++calls==1){e.ProcessId=int.MaxValue;e.ParentId=0;return(true,0);}
+                return(false,18);
+            },closes.Add);
+        Assert.NotNull(result);
+        Assert.Equal(2,result!.Count);
+        Assert.Equal(0,result[0]);
+        Assert.Equal(0,result[int.MaxValue]);
+        Assert.Equal(Handle,Assert.Single(closes));
+    }
+
+    [Theory]
+    [InlineData("",false)]
+    [InlineData("",true)]
+    [InlineData(" ",false)]
+    [InlineData(" ",true)]
+    [InlineData("relative.exe",false)]
+    [InlineData("relative.exe",true)]
+    [InlineData("C:relative.exe",false)]
+    [InlineData("C:relative.exe",true)]
+    [InlineData("C:\\bad\0.exe",false)]
+    [InlineData("C:\\bad\0.exe",true)]
+    public void MalformedImageNameCannotSupplyExecutableIdentityEvenOnRetry(string path,bool retry)
+    {
+        var f=new Fixture{Path=path,FirstImageError=retry?122:0};
+        var id=ProcessIdentityCore(42,f.Ops());
+        Assert.Equal(Created.Ticks,id.Started);
+        Assert.Null(id.Path);
+        Assert.Equal(f.Family,id.PackageFamily);
+        Assert.Equal(retry?new[]{1024,32768}:new[]{1024},f.ImageSizes);
+        Assert.Equal(Handle,Assert.Single(f.Closes));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("Microsoft.WindowsTerminal_8wekyb3d8bbwe\0")]
+    public void MalformedPackageFamilyIsNotReturnedAsPositiveIdentity(string family)
+    {
+        var f=new Fixture{Path=null,Family=family};
+        var id=ProcessIdentityCore(42,f.Ops());
+        Assert.Equal(Created.Ticks,id.Started);
+        Assert.Null(id.Path);
+        Assert.Null(id.PackageFamily);
+        Assert.Equal(new uint[]{0,64},f.PackageSizes);
+        Assert.Equal(Handle,Assert.Single(f.Closes));
+    }
 }
