@@ -55,7 +55,7 @@ jobs:
       - name: Verify that the tested outputs were not replaced
         shell: pwsh
         run: ./scripts/build-provenance.ps1 -Verify
-      - name: Summarize actual coverage and test count
+      - name: Summarize distinct coverage report and test count
         shell: pwsh
         run: ./scripts/summarize-coverage.ps1
       - uses: actions/upload-artifact@v4
