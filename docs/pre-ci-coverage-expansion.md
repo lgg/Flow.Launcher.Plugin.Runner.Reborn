@@ -370,3 +370,7 @@ Continued directly from the actual successful d737b66 Cobertura report. Added 47
 ## Exact measured-gap verification pass (2026-12-01, source-only)
 
 Reopened the successful d737b66 diagnostic and compared all 36 own-source uncovered plugin lines with the already-added targeted fixtures. Added 39 plugin and 16 shared helper executions (55 additional planned executions), concentrating on canonical picker rejection, native handle/monitor fallback, real dispatcher shutdown and collection-view reentrancy. Expected floors: 3142 plugin, 1732 helper, 297 PowerShell = 5171. No test discovery, build, CI or new measured coverage; the last observed result remains 4940/4940. See [exact-gap verification](coverage-gap-followup.md#exact-gap-verification-pass).
+
+## Targeted fixture reachability review (source-only)
+
+Rechecked the existing d737b66 line-gap fixtures for actual event routing and guard reachability. Added 18 plugin and 9 shared helper cases (27 planned executions): strict canonical marker decoding, real WPF mouse routing including right-button rejection, native window lookup with uncreated matching windows, and invalid legacy-parent fallback. Discovery floors: 3160 plugin, 1741 helper, 297 PowerShell = 5198. No build, test or CI execution. [Review details](coverage-gap-followup.md#targeted-fixture-reachability-review).

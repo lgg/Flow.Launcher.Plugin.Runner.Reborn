@@ -297,3 +297,16 @@ The previous targeted tests remain in place for the other old line gaps (resolve
 | Total | 5116 | 55 | 5171 |
 
 Commits: [6c73f08](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/6c73f08f548a861e351d88f222ef17d765d6cd5e), [36fec0d](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/36fec0d2aaf581adde3c864c443beb00a7ef8e83). Counts verified from GitHub source differences and conditional helper compilation. Actual new coverage requires one separately authorized measurement.
+
+## Targeted fixture reachability review
+
+This continuation addresses the original measured lines, not newly inferred coverage. Baseline is [run 46698466019 on d737b66](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46698466019); the new source has not been executed.
+
+| Original target | Review and change |
+| --- | --- |
+| CommandArguments.cs 139 | Numeric TryParse alone accepts some noncanonical representations such as leading zeros and trailing NUL characters. Require exact invariant-decimal marker identity before table indexing. Six invalid-marker cases and three valid multi-digit boundary cases. |
+| RunnerSettings.xaml.cs 180–181 and 224–228 (routed handlers) | Raise the actual tunneling Mouse.PreviewMouseDown event on a generated ListBoxItem and actual bubbling MouseMove on the same container; WPF itself produces the button-specific event. Do not manually inject a Source on a direct event. Add right-button rejection to prove the left-button handler is not called. Existing drop and reorder fixtures retained. |
+| WindowPlacementService.cs 99–105 | Four real STA/Dispatcher cases: owning thread and cross-thread lookup, with or without a created matching HWND, skipping an uncreated matching window and an unrelated created window. No process-global WPF Application is created. |
+| SettingsMigration.cs 296–297 | Four malformed successful parent-directory results (null, empty, relative, embedded NUL) verify no relative probe and fallback to the actual absolute local profile candidate. Existing expected exception-family cases retained. |
+
+Source counts verified from the GitHub compare and linked helper project: 18 plugin additions (all InlineData) and 9 helper additions; 3160 + 1741 + 297 = 5198 planned executions, up 258 from the last successful measured run. Commit [1352a7c](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/1352a7c12b66bab939237f9b55b620326581cda1). No coverage exclusions, workflow changes, compilation or test execution. Remaining uncertainty is actual execution coverage, particularly the real Flow Application.Current non-null adapter and OS modal/interactive OLE boundaries. Additional fixtures for already-addressed lines cannot establish 100% without a new collector report; preserve the generated WPF helper in the denominator.
