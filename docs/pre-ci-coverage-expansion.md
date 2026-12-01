@@ -140,3 +140,22 @@ Test reliability: disable parallel xUnit collections because test classes share 
 The existing summary script now also emits coverage-gaps.json, containing class-level uncovered source line numbers and incomplete branch evidence from the same Cobertura report. It preserves raw condition coverage and does not sum duplicate source lines across classes. The existing aggregate counters and coverage filters remain unchanged.
 
 No builds, tests, workflow dispatches or new coverage measurements were performed. The new report generation, ICO decoding fixtures and expanded suite are not runtime-validated. The helper's independent executable entry adapter, real host, UAC, actual monitor hardware and generated glue remain verification boundaries. The discovery floor is 1048. At this stage further static test-count increases are not evidence of additional coverage; use the next explicitly approved Windows run to identify and prioritize actual gaps. No merge or release.
+
+## Eighth source-only pass
+
+The suite defines **1,114 cases in 37 test files**, independently recounted (484 + 630). Added 66 cases since the preceding pass and 780 since the verified 334-case baseline.
+
+| Area | Added |
+|---|---:|
+| Decoded filesystem paths, literal percent escaping and CMD reference length | 20 |
+| Persistence failure contracts, field equality and truncated Unicode | 27 |
+| Native elevated request serialization | 13 |
+| Exact elevated wire limits and escaped JSON expansion | 3 |
+| Search excludes invalid decoded file fields | 3 |
+| **Total** | **66** |
+
+Production changes: validate decoded NULs before drive, filesystem or relative normalization operations; reject invalid decoded file fields during import and command validation while preserving literal percent-escaped names and non-file URLs. The resolver, icon lookup and working-directory selection enforce the same boundary. Count case-insensitive CMD variable references in expanded command-length validation, including manually supplied helper requests. Persistence verification returns false for security failures and uses a shared deterministic reader seam. Avoid normalizing the target twice in the validity predicate.
+
+New fixtures verify exact transport through Windows argv decoding, helper protocol limits (including JSON Unicode expansion), field-for-field saved configuration equality and predictable failure handling. The Windows URI decoding contract was statically checked against .NET 9 Uri.GetLocalPath source. No coverage filters were modified.
+
+No builds, tests, coverage measurements or workflow dispatches performed. The source-defined count is not actual test discovery or measured coverage; the floor is now 1114. The independent helper entry adapter, real host, native integration and hardware remain runtime verification boundaries. Further source-only test expansion should address concrete uncovered behavior rather than duplicate cases. No merge or release.
