@@ -79,4 +79,43 @@ public class PlacementCoordinatorTests
         // A newer completed request must still win until the older ticket ends.
         Assert.False(PlacementCoordinator.Supersede(key,older));
     }
+
+    [Fact] public void ReplacingLeaseWithSameTicketDoesNotLeaveOldLeaseCurrent()
+    {
+        string key=Guid.NewGuid().ToString();
+        using var ticket=PlacementCoordinator.Register();
+        using var first=PlacementCoordinator.Begin(key,ticket)!;
+        using var second=PlacementCoordinator.Begin(key,ticket)!;
+        Assert.True(first.Token.IsCancellationRequested);
+        Assert.False(first.TryRun(()=>throw new InvalidOperationException("Old lease"),out bool moved));
+        Assert.False(moved);
+        first.Dispose();first.Dispose();
+        Assert.True(second.TryRun(()=>true,out moved));
+        Assert.True(moved);
+    }
+
+    [Fact] public void TicketDisposalDoesNotInvalidateAlreadyTransferredLease()
+    {
+        string key=Guid.NewGuid().ToString();
+        using var ticket=PlacementCoordinator.Register();
+        using var lease=PlacementCoordinator.Begin(key,ticket)!;
+        ticket.Dispose();
+        Assert.Throws<ObjectDisposedException>(()=>PlacementCoordinator.Begin(key,ticket));
+        Assert.Throws<ObjectDisposedException>(()=>PlacementCoordinator.Supersede(key,ticket));
+        Assert.True(lease.TryRun(()=>true,out bool moved));
+        Assert.True(moved);
+        lease.Dispose();
+        Assert.False(lease.TryRun(()=>throw new InvalidOperationException("Disposed lease"),out moved));
+        Assert.False(moved);
+    }
+
+    [Fact] public void ThrowingMoveOperationDoesNotInvalidateCurrentLease()
+    {
+        string key=Guid.NewGuid().ToString();
+        using var ticket=PlacementCoordinator.Register();
+        using var lease=PlacementCoordinator.Begin(key,ticket)!;
+        Assert.Throws<InvalidOperationException>(()=>lease.TryRun(()=>throw new InvalidOperationException("fixture"),out _));
+        Assert.True(lease.TryRun(()=>true,out bool moved));
+        Assert.True(moved);
+    }
 }

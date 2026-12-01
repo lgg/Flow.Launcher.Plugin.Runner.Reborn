@@ -99,4 +99,56 @@ public class PlacementPollingTests
         Assert.Equal(known,result);
         Assert.Empty(sequence);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CancellationDuringDelayOrObservationCannotReturnStableCandidate(bool duringDelay)
+    {
+        using var cts=new CancellationTokenSource();
+        int reads=0,delays=0;
+        var w=W(10);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>
+            PlacementPolling.WaitForStableWindowAsync(()=>
+            {
+                reads++;
+                if(!duringDelay && reads==2)cts.Cancel();
+                return w;
+            },()=>
+            {
+                delays++;
+                if(duringDelay && delays==2)cts.Cancel();
+                return Task.CompletedTask;
+            },()=>false,4,cts.Token));
+        Assert.Equal(2,delays);
+        Assert.Equal(duringDelay?1:2,reads);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task NonpositiveObservationBudgetDoesNotPoll(int maximum)
+    {
+        Assert.Null(await PlacementPolling.WaitForStableWindowAsync(
+            ()=>throw new InvalidOperationException("No observation"),
+            ()=>throw new InvalidOperationException("No delay"),
+            ()=>throw new InvalidOperationException("No clock read"),maximum));
+    }
+
+    [Fact] public async Task SameHandleAndPidWithDifferentCreationTimeRestartsStability()
+    {
+        var old=W(10,42,123);
+        var newer=W(10,42,124);
+        var sequence=new Queue<WindowPlacementService.Window?>(new[]{old,newer,newer});
+        Assert.Equal(newer,await PlacementPolling.WaitForStableWindowAsync(
+            ()=>sequence.Dequeue(),()=>Task.CompletedTask,()=>false,3));
+        Assert.Empty(sequence);
+    }
+
+    [Fact] public async Task ExpiredBudgetBeforeFirstDelayDoesNotPoll()
+    {
+        Assert.Null(await PlacementPolling.WaitForStableWindowAsync(
+            ()=>throw new InvalidOperationException("No observation"),
+            ()=>throw new InvalidOperationException("No delay"),()=>true,4));
+    }
 }

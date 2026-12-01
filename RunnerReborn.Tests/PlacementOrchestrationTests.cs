@@ -222,4 +222,66 @@ public class PlacementOrchestrationTests
         Assert.NotNull(parents);
         Assert.True(parents!.ContainsKey(current.Id));
     }
+
+    [Fact] public async Task SupersedingDuringSecondObservationPreventsMoveAndDiagnostics()
+    {
+        var h=new Harness();
+        string key=Guid.NewGuid().ToString();
+        using var first=PlacementCoordinator.Register();
+        using var lease=PlacementCoordinator.Begin(key,first)!;
+        using var newer=PlacementCoordinator.Register();
+        h.Observe=()=>
+        {
+            if(h.Observations==2)Assert.True(PlacementCoordinator.Supersede(key,newer));
+            return new[]{W(1,RootPid,150)};
+        };
+        await h.Place(Snapshot(),lease:lease);
+        Assert.Equal(2,h.Observations);
+        Assert.Empty(h.Moves);
+        Assert.Empty(h.Reports);
+        Assert.False(lease.TryRun(()=>true,out _));
+    }
+
+    [Fact] public async Task SupersedingDuringConfirmationSuppressesStaleWarning()
+    {
+        string key=Guid.NewGuid().ToString();
+        using var first=PlacementCoordinator.Register();
+        using var lease=PlacementCoordinator.Begin(key,first)!;
+        using var newer=PlacementCoordinator.Register();
+        var reports=new List<string>();
+        int moves=0,confirmations=0;
+        var operations=new PlacementOperations
+        {
+            Root=_=>(RootPid,150),
+            Parents=()=>new(){[RootPid]=0},
+            CreationTime=_=>150,
+            Foreground=()=>new IntPtr(1),
+            HasExited=_=>false,
+            Windows=()=>new[]{W(1,RootPid,150)},
+            Move=(_,_)=>{moves++;return true;},
+            Confirm=(_,_,token)=>
+            {
+                confirmations++;
+                Assert.True(PlacementCoordinator.Supersede(key,newer));
+                Assert.True(token.IsCancellationRequested);
+                return Task.FromResult(false);
+            },
+            Delay=_=>Task.CompletedTask,
+            TimedOut=()=>false
+        };
+        await PlaceCoreAsync(Snapshot(),null,Exe,false,reports.Add,operations,lease);
+        Assert.Equal(1,moves);
+        Assert.Equal(1,confirmations);
+        Assert.Empty(reports);
+        Assert.False(lease.TryRun(()=>true,out _));
+    }
+
+    [Fact] public async Task MissingParentSnapshotCannotAuthorizeUnverifiedChild()
+    {
+        var h=new Harness{Parents=null};
+        h.Windows=new[]{W(1,ChildPid,170)};
+        await h.Place(Snapshot());
+        Assert.Empty(h.Moves);
+        Assert.Contains("No safely identifiable",Assert.Single(h.Reports));
+    }
 }
