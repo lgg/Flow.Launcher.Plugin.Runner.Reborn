@@ -15,7 +15,7 @@ internal static class CommandIconService
     private const int MaxImageBytes = 16 * 1024 * 1024;
     private const int MaximumIconPixels=4096*4096;
     private const int StoredIconSize=512;
-    private static readonly ConcurrentDictionary<(string Path,string Directory),(long Expires,string Icon)> AutomaticCache = new();
+    private static readonly AutomaticIconCache AutomaticCache = new();
     private static string? _storageDirectory;
     private static readonly ConcurrentDictionary<string, (long Length, long WriteTicks, bool Valid)> Validation =
         new(StringComparer.OrdinalIgnoreCase);
@@ -35,16 +35,28 @@ internal static class CommandIconService
         if (command.IconMode == CommandIconMode.Default) return DefaultIcon;
         if (command.IconMode == CommandIconMode.Custom)
             return ResolveCustom(command.CustomIconPath) ?? DefaultIcon;
-        var key=(command.Path ?? "",command.WorkingDirectory ?? "");
-        long now=Environment.TickCount64;
-        if (AutomaticCache.TryGetValue(key,out var cached) && now<cached.Expires) return cached.Icon;
         // Search results must not wait on offline UNC paths or network PATH entries.
         // Actual command execution always resolves again with remote access allowed.
-        var path=ExecutablePathResolver.Resolve(command.Path,command.WorkingDirectory,allowRemote:false);
-        string icon=path==null ? DefaultIcon : ExecutablePathResolver.IsUrl(path) ? "Images/globe.png" : path;
-        if (AutomaticCache.Count>=256) AutomaticCache.Clear();
-        AutomaticCache[key]=(now+15000,icon);
-        return icon;
+        return AutomaticCache.Resolve(command,Environment.TickCount64,
+            (path,directory)=>ExecutablePathResolver.Resolve(path,directory,allowRemote:false));
+    }
+
+    internal sealed class AutomaticIconCache
+    {
+        private readonly ConcurrentDictionary<(string Path,string Directory),(long Expires,string Icon)> _entries=new();
+
+        internal void Clear()=>_entries.Clear();
+
+        internal string Resolve(Command command,long now,Func<string?,string?,string?> resolve)
+        {
+            var key=(command.Path ?? "",command.WorkingDirectory ?? "");
+            if (_entries.TryGetValue(key,out var cached) && now<cached.Expires) return cached.Icon;
+            var path=resolve(command.Path,command.WorkingDirectory);
+            string icon=path==null ? DefaultIcon : ExecutablePathResolver.IsUrl(path) ? "Images/globe.png" : path;
+            if (_entries.Count>=256) _entries.Clear();
+            _entries[key]=(now+15000,icon);
+            return icon;
+        }
     }
 
     private static string? FindCustomPath(string? configured,bool allowRemote,bool literal=false)
@@ -57,6 +69,9 @@ internal static class CommandIconService
             {
                 if (Path.IsPathRooted(path)) return null;
                 var directory = _storageDirectory ?? PluginDirectory;
+                // Normalization itself may expand remote short names. Reject
+                // network-backed profile bases before this local-only lookup.
+                if (!allowRemote && ExecutablePathResolver.IsRemotePath(directory)) return null;
                 var root = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
                 path = Path.GetFullPath(Path.Combine(root,path));
                 if (!path.StartsWith(root,StringComparison.OrdinalIgnoreCase)) return null;
@@ -68,6 +83,7 @@ internal static class CommandIconService
         catch (NotSupportedException) { return null; }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
+        catch (System.Security.SecurityException) { return null; }
     }
 
     public static string? ResolveCustom(string? configured)
@@ -89,6 +105,7 @@ internal static class CommandIconService
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
+        catch (System.Security.SecurityException) { return null; }
     }
 
     public static string StoreIcon(string path)
