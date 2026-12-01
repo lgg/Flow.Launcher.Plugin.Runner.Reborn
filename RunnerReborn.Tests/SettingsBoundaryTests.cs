@@ -358,4 +358,80 @@ public class SettingsBoundaryTests
         Assert.True(SettingsMigration.VerifySavedCore(()=>json,new[]{command}));
         Assert.Null(typeof(Command).GetProperty(field)!.GetValue(command));
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("relative")]
+    [InlineData(@"C:relative")]
+    [InlineData(@"\relative")]
+    [InlineData("C:\\bad\0profile")]
+    [InlineData("https://example.com")]
+    public void InvalidMigrationRootsCannotReadRelativeOrTruncatedFiles(string root)
+    {
+        Assert.Null(SettingsMigration.FindLegacyFile(root,
+            _=>throw new InvalidOperationException("No usable profile root"),root,root));
+    }
+
+    [Theory]
+    [InlineData("argument",0)]
+    [InlineData("unsupported",0)]
+    [InlineData("io",0)]
+    [InlineData("denied",0)]
+    [InlineData("security",0)]
+    [InlineData("argument",1)]
+    [InlineData("unsupported",1)]
+    [InlineData("io",1)]
+    [InlineData("denied",1)]
+    [InlineData("security",1)]
+    [InlineData("argument",2)]
+    [InlineData("unsupported",2)]
+    [InlineData("io",2)]
+    [InlineData("denied",2)]
+    [InlineData("security",2)]
+    [InlineData("argument",3)]
+    [InlineData("unsupported",3)]
+    [InlineData("io",3)]
+    [InlineData("denied",3)]
+    [InlineData("security",3)]
+    public void UnavailableLegacyCandidateDoesNotMaskNextCandidate(string kind,int failAt)
+    {
+        string[] candidates={
+            @"C:\profile\Wox.Plugin.Runner\Settings.json",
+            @"C:\profile\Wox.Plugin.Runner\Settings\commands.json",
+            @"C:\roaming\FlowLauncher\Settings\Plugins\Wox.Plugin.Runner\Settings.json",
+            @"C:\local\Wox.Plugin.Runner\commands.json"
+        };
+        var probes=new List<string>();
+        var found=SettingsMigration.FindLegacyFile(@"C:\profile\Reborn",path=>
+        {
+            int index=probes.Count;probes.Add(path);
+            Assert.Equal(candidates[index],path);
+            if(index==failAt)throw kind switch
+            {
+                "argument"=>new ArgumentException("fixture"),
+                "unsupported"=>new NotSupportedException("fixture"),
+                "io"=>new IOException("fixture"),
+                "denied"=>new UnauthorizedAccessException("fixture"),
+                _=>new System.Security.SecurityException("fixture")
+            };
+            return index==failAt+1;
+        },@"C:\roaming",@"C:\local");
+        Assert.Equal(failAt==3?null:candidates[failAt+1],found);
+        Assert.Equal(Math.Min(failAt+2,4),probes.Count);
+    }
+
+    [Theory]
+    [InlineData(false,true)]
+    [InlineData(true,false)]
+    [InlineData(true,true)]
+    public void OnlyAvailableStandardMigrationRootsAreProbed(bool roaming,bool local)
+    {
+        var probes=new List<string>();
+        Assert.Null(SettingsMigration.FindLegacyFile(null,path=>{probes.Add(path);return false;},
+            roaming?@"C:\roaming":"",local?@"C:\local":""));
+        Assert.Equal((roaming?1:0)+(local?1:0),probes.Count);
+        if(roaming)Assert.StartsWith(@"C:\roaming\",probes[0]);
+        if(local)Assert.StartsWith(@"C:\local\",probes[^1]);
+    }
 }

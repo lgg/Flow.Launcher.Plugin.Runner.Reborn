@@ -270,21 +270,33 @@ internal static class SettingsMigration
     internal static string? FindLegacyFile(string? currentSettingsDirectory,Func<string,bool> exists,
         string applicationData,string localApplicationData)
     {
-        if (!string.IsNullOrWhiteSpace(currentSettingsDirectory))
+        // Host metadata and special-folder APIs may provide empty or malformed
+        // roots. Never look for migration data relative to the process cwd.
+        static bool UsableRoot(string? path) => !string.IsNullOrWhiteSpace(path) &&
+            path.IndexOf('\0')<0 && Path.IsPathFullyQualified(path);
+        string? Probe(string? root,params string[] parts)
         {
-            var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(currentSettingsDirectory));
-            if (!string.IsNullOrWhiteSpace(parent))
+            if (!UsableRoot(root)) return null;
+            try
             {
-                var sibling = Path.Combine(parent, "Wox.Plugin.Runner", "Settings.json");
-                if (exists(sibling)) return sibling;
-                var older = Path.Combine(parent,"Wox.Plugin.Runner","Settings","commands.json");
-                if (exists(older)) return older;
+                var candidate=Path.Combine(new[]{root!}.Concat(parts).ToArray());
+                return exists(candidate)?candidate:null;
             }
+            catch (Exception ex) when (ex is ArgumentException or IOException or
+                UnauthorizedAccessException or NotSupportedException or System.Security.SecurityException)
+            { return null; }
         }
-        var standard = Path.Combine(applicationData,
-            "FlowLauncher", "Settings", "Plugins", "Wox.Plugin.Runner", "Settings.json");
-        if (exists(standard)) return standard;
-        var legacyWox = Path.Combine(localApplicationData,"Wox.Plugin.Runner","commands.json");
-        return exists(legacyWox) ? legacyWox : null;
+
+        string? parent=null;
+        if (UsableRoot(currentSettingsDirectory))
+        {
+            try { parent=Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(currentSettingsDirectory!)); }
+            catch (Exception ex) when (ex is ArgumentException or IOException or
+                UnauthorizedAccessException or NotSupportedException or System.Security.SecurityException) { }
+        }
+        return Probe(parent,"Wox.Plugin.Runner","Settings.json")
+            ?? Probe(parent,"Wox.Plugin.Runner","Settings","commands.json")
+            ?? Probe(applicationData,"FlowLauncher","Settings","Plugins","Wox.Plugin.Runner","Settings.json")
+            ?? Probe(localApplicationData,"Wox.Plugin.Runner","commands.json");
     }
 }

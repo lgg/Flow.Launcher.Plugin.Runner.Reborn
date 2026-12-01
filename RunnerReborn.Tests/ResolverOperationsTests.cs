@@ -549,4 +549,64 @@ public class ResolverOperationsTests
         };
         Assert.Null(Resolve(configured,ops,@"C:\fixture"));
     }
+
+    [Theory]
+    [InlineData("argument",false)]
+    [InlineData("unsupported",false)]
+    [InlineData("io",false)]
+    [InlineData("denied",false)]
+    [InlineData("security",false)]
+    [InlineData("argument",true)]
+    [InlineData("unsupported",true)]
+    [InlineData("io",true)]
+    [InlineData("denied",true)]
+    [InlineData("security",true)]
+    public void BrokenExactOrExtensionCandidateDoesNotMaskLaterPathextFile(string failure,bool canonicalFailure)
+    {
+        const string bare=@"C:\fixture\tool",bad=bare+".COM",good=bare+".EXE";
+        var probes=new List<string>();
+        var normalized=new List<string>();
+        var ops=new ResolutionOperations
+        {
+            IsRemote=_=>false,
+            PathExtensions=()=>".COM;.EXE",
+            Exists=file=>
+            {
+                probes.Add(file);
+                if(file==bad && !canonicalFailure)throw Failure(failure);
+                return file!=bare;
+            },
+            FullPath=file=>
+            {
+                normalized.Add(file);
+                if(file==bad)throw Failure(failure);
+                return file;
+            },
+            Directories=()=>throw new InvalidOperationException("No PATH search for explicit absolute path"),
+            RegisteredApp=(_,_)=>throw new InvalidOperationException("No registry lookup")
+        };
+        Assert.Equal(good,Resolve(bare,ops));
+        Assert.Equal(new[]{bare,bad,good},probes);
+        Assert.Equal(canonicalFailure?new[]{bad,good}:new[]{good},normalized);
+    }
+
+    [Theory]
+    [InlineData("argument")]
+    [InlineData("unsupported")]
+    [InlineData("io")]
+    [InlineData("denied")]
+    [InlineData("security")]
+    public void FailedExtensionlessFileDoesNotPreventExplicitPathextFallback(string failure)
+    {
+        const string bare=@"C:\fixture\tool",good=bare+".EXE";
+        var probes=new List<string>();
+        var ops=new ResolutionOperations
+        {
+            IsRemote=_=>false,PathExtensions=()=>".EXE",
+            Exists=file=>{probes.Add(file);if(file==bare)throw Failure(failure);return file==good;},
+            FullPath=file=>file
+        };
+        Assert.Equal(good,Resolve(bare,ops));
+        Assert.Equal(new[]{bare,good},probes);
+    }
 }

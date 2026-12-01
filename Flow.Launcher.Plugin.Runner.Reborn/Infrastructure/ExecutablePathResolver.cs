@@ -103,8 +103,14 @@ internal static class ExecutablePathResolver
             if (!IsUsableSearchDirectory(full) || (!allowRemote && ops.IsRemote(full))) return null;
             string? Checked(string file)
             {
-                if (!ops.Exists(file)) return null;
-                return ValidateCanonicalPath(file,ops.FullPath(file),allowRemote,ops.IsRemote);
+                // An inaccessible extensionless file or one broken PATHEXT
+                // candidate must not mask another executable in the same folder.
+                try
+                {
+                    if (!ops.Exists(file)) return null;
+                    return ValidateCanonicalPath(file,ops.FullPath(file),allowRemote,ops.IsRemote);
+                }
+                catch (Exception ex) when (IsResolutionFailure(ex)) { return null; }
             }
             var exact=Checked(full);
             if (exact!=null) return exact;
@@ -160,6 +166,9 @@ internal static class ExecutablePathResolver
             return null;
         return canonical;
     }
+
+    private static bool IsResolutionFailure(Exception ex) =>
+        ex is ArgumentException or NotSupportedException or IOException or UnauthorizedAccessException or SecurityException;
 
     private static bool IsUsableSearchDirectory(string? path) =>
         !string.IsNullOrWhiteSpace(path) && path.IndexOf('\0')<0 && Path.IsPathFullyQualified(path);
