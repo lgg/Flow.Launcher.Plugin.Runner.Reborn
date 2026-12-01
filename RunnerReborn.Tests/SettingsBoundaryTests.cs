@@ -148,4 +148,86 @@ public class SettingsBoundaryTests
             """{"RUNNER_REBORN_ARG_0":"\uD83D\uDE00 \uFFFD"}"""},_=>true);
         Assert.Equal("😀 �",request.BatchValues!["RUNNER_REBORN_ARG_0"]);
     }
+
+    [Theory]
+    [InlineData("invalid-data")]
+    [InlineData("io")]
+    [InlineData("denied")]
+    [InlineData("json")]
+    [InlineData("argument")]
+    [InlineData("unsupported")]
+    [InlineData("security")]
+    public void PersistenceVerificationFailsClosedOnExpectedStorageErrors(string failure)
+    {
+        int calls=0;
+        string Read()
+        {
+            calls++;
+            throw failure switch
+            {
+                "invalid-data"=>new InvalidDataException("fixture"),
+                "io"=>new IOException("fixture"),
+                "denied"=>new UnauthorizedAccessException("fixture"),
+                "json"=>new JsonException("fixture"),
+                "argument"=>new ArgumentException("fixture"),
+                "unsupported"=>new NotSupportedException("fixture"),
+                _=>new System.Security.SecurityException("fixture")
+            };
+        }
+        Assert.False(SettingsMigration.VerifySavedCore(Read,new[]{new Command{Shortcut="t",Path="tool.exe"}}));
+        Assert.Equal(1,calls);
+    }
+
+    [Theory]
+    [InlineData(nameof(Command.Shortcut),"T")]
+    [InlineData(nameof(Command.Description),"changed")]
+    [InlineData(nameof(Command.Path),"TOOL.EXE")]
+    [InlineData(nameof(Command.WorkingDirectory),@"C:\work")]
+    [InlineData(nameof(Command.ArgumentsFormat),"{0}")]
+    [InlineData(nameof(Command.RunAsAdministrator),true)]
+    [InlineData(nameof(Command.HideConsoleWindow),true)]
+    [InlineData(nameof(Command.WindowPlacement),PlacementMode.SpecificMonitor)]
+    [InlineData(nameof(Command.MonitorDevice),"monitor")]
+    [InlineData(nameof(Command.MoveExistingWindow),true)]
+    [InlineData(nameof(Command.IconMode),CommandIconMode.Custom)]
+    [InlineData(nameof(Command.CustomIconPath),"fixture.png")]
+    public void HostPersistenceVerificationRejectsAnyChangedFieldWithoutNormalizingIt(string field,object value)
+    {
+        var original=new Command{Shortcut="t",Path="tool.exe"};
+        var changed=new Command{Shortcut="t",Path="tool.exe"};
+        string Json(Command command)=>JsonSerializer.Serialize(new Settings
+        {
+            Commands=new System.Collections.ObjectModel.ObservableCollection<Command>{command}
+        });
+        Assert.True(SettingsMigration.VerifySavedCore(()=>Json(original),new[]{original}));
+        typeof(Command).GetProperty(field)!.SetValue(changed,value);
+        Assert.False(SettingsMigration.VerifySavedCore(()=>Json(changed),new[]{original}));
+    }
+
+    [Fact] public void SavedCommandOrderAndMultiplicityArePartOfVerifiedConfiguration()
+    {
+        var a=new Command{Shortcut="a",Path="a.exe"};
+        var b=new Command{Shortcut="b",Path="b.exe"};
+        string Json(params Command[] commands)=>JsonSerializer.Serialize(new Settings
+        {
+            Commands=new System.Collections.ObjectModel.ObservableCollection<Command>(commands)
+        });
+        Assert.True(SettingsMigration.VerifySavedCore(()=>Json(a,b),new[]{a,b}));
+        Assert.False(SettingsMigration.VerifySavedCore(()=>Json(b,a),new[]{a,b}));
+        Assert.False(SettingsMigration.VerifySavedCore(()=>Json(a,a),new[]{a,b}));
+        Assert.False(SettingsMigration.VerifySavedCore(()=>Json(a),new[]{a,b}));
+        Assert.False(SettingsMigration.VerifySavedCore(()=>Json(a,b,b),new[]{a,b}));
+        Assert.True(SettingsMigration.VerifySavedCore(()=>Json(),Array.Empty<Command>()));
+    }
+
+    [Theory]
+    [InlineData("FF")]
+    [InlineData("FE")]
+    [InlineData("EFBB")]
+    [InlineData("FFFE41")]
+    [InlineData("FEFF00")]
+    [InlineData("FFFE0000410000")]
+    [InlineData("0000FEFF000041")]
+    public void TruncatedUnicodeSequencesNeverProduceReplacementText(string hex)
+        => Assert.Throws<InvalidDataException>(()=>SettingsMigration.DecodeSettings(Convert.FromHexString(hex)));
 }

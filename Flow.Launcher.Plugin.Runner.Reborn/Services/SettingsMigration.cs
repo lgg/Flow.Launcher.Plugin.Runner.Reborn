@@ -139,12 +139,17 @@ internal static class SettingsMigration
     internal static bool IsValidCommand(Command command) =>
         CommandSearch.IsValidShortcut(command.Shortcut) && !string.IsNullOrWhiteSpace(command.Path) &&
         command.Path.IndexOf('\0')<0 &&
-        !string.IsNullOrWhiteSpace(ExecutablePathResolver.NormalizeDirectory(command.Path)) &&
-        !HasDecodedNul(command.Path) &&
+        IsValidTargetPath(command.Path) &&
         (command.WorkingDirectory?.IndexOf('\0')??-1)<0 && !HasDecodedNul(command.WorkingDirectory) &&
         (command.ArgumentsFormat?.IndexOf('\0')??-1)<0 &&
         (command.MonitorDevice?.IndexOf('\0')??-1)<0 &&
         (command.CustomIconPath?.IndexOf('\0')??-1)<0 && !HasDecodedNul(command.CustomIconPath);
+
+    private static bool IsValidTargetPath(string configured)
+    {
+        var normalized=ExecutablePathResolver.NormalizeDirectory(configured);
+        return !string.IsNullOrWhiteSpace(normalized) && normalized.IndexOf('\0')<0;
+    }
 
     private static bool HasDecodedNul(string? configured) =>
         ExecutablePathResolver.NormalizeDirectory(configured).IndexOf('\0')>=0;
@@ -223,13 +228,17 @@ internal static class SettingsMigration
 
     // Flow 2.1.4's synchronous storage API logs and swallows I/O exceptions.
     // Confirm the actual persisted payload before declaring the operation successful.
-    internal static bool VerifySaved(string path, IReadOnlyList<Command> expected)
+    internal static bool VerifySaved(string path, IReadOnlyList<Command> expected) =>
+        VerifySavedCore(()=>ReadText(path),expected);
+
+    // Share persistence verification with deterministic failure fixtures.
+    internal static bool VerifySavedCore(Func<string> read,IReadOnlyList<Command> expected)
     {
         try
         {
             // Do not filter or normalize the persisted payload: otherwise an extra
             // invalid entry or incorrect enum could be mistaken for a successful save.
-            var actual = DeserializeSaved(ReadText(path));
+            var actual = DeserializeSaved(read());
             return actual.Count == expected.Count && actual.Zip(expected, SameCommand).All(equal => equal);
         }
         catch (InvalidDataException) { return false; }
@@ -238,6 +247,7 @@ internal static class SettingsMigration
         catch (JsonException) { return false; }
         catch (ArgumentException) { return false; }
         catch (NotSupportedException) { return false; }
+        catch (System.Security.SecurityException) { return false; }
     }
 
     public static string? FindLegacyFile(string? currentSettingsDirectory) =>
