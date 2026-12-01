@@ -271,4 +271,117 @@ public class IconCacheTests
         if(automatic)Assert.Equal(@"C:\fixture\fresh.exe",targets.Resolve(command,2,(_,_)=>throw new InvalidOperationException("Fresh result retained")));
         else Assert.True(images.IsValid(path,128,100,_=>throw new InvalidOperationException("Fresh result retained")));
     }
+
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(false,true)]
+    [InlineData(true,false)]
+    [InlineData(true,true)]
+    public void EarlierValidationCompletionCannotReplaceNewerObservation(bool oldValid,bool changedMetadata)
+    {
+        var cache=new CommandIconService.IconValidationCache();
+        const string path=@"C:\fixture\icon.png";
+        long newLength=changedMetadata?129:128;
+        long newWrite=changedMetadata?101:100;
+        int reads=0;
+        bool old=cache.IsValid(path,128,100,_=>
+        {
+            reads++;
+            Assert.Equal(!oldValid,cache.IsValid(path.ToUpperInvariant(),newLength,newWrite,_=>{reads++;return !oldValid;}));
+            return oldValid;
+        });
+        Assert.Equal(oldValid,old);
+        Assert.Equal(!oldValid,cache.IsValid(path,newLength,newWrite,_=>throw new InvalidOperationException("Retain newer observation")));
+        Assert.Equal(2,reads);
+    }
+
+    [Theory]
+    [InlineData("null",false)]
+    [InlineData("null",true)]
+    [InlineData("exe",false)]
+    [InlineData("exe",true)]
+    [InlineData("url",false)]
+    [InlineData("url",true)]
+    public void EarlierAutomaticResolutionCannotReplaceNewerResult(string oldKind,bool sameTick)
+    {
+        var cache=new CommandIconService.AutomaticIconCache();
+        var command=new Command{Path="fixture"};
+        const string newer=@"C:\fixture\new.exe";
+        string? oldPath=oldKind switch
+        {
+            "exe"=>@"C:\fixture\old.exe",
+            "url"=>"https://example.com",
+            _=>null
+        };
+        string expected=oldKind switch
+        {
+            "exe"=>oldPath!,
+            "url"=>"Images/globe.png",
+            _=>CommandIconService.DefaultIcon
+        };
+        long newTick=sameTick?100:101;
+        var old=cache.Resolve(command,100,(_,_) =>
+        {
+            Assert.Equal(newer,cache.Resolve(command,newTick,(_,_)=>newer));
+            return oldPath;
+        });
+        Assert.Equal(expected,old);
+        Assert.Equal(newer,cache.Resolve(command,newTick+14999,(_,_)=>throw new InvalidOperationException("Retain newer resolution")));
+    }
+
+    [Fact]
+    public void RefreshingExistingImageAtCapacityPreservesOtherEntries()
+    {
+        var cache=new CommandIconService.IconValidationCache();
+        const string first=@"C:\icons\0.png",last=@"C:\icons\127.png";
+        for(int j=0;j<128;j++)cache.IsValid(@"C:\icons\"+j+".png",10,20,_=>true);
+        Assert.False(cache.IsValid(first,11,21,_=>false));
+        Assert.True(cache.IsValid(last,10,20,_=>throw new InvalidOperationException("Unrelated cached entry")));
+        Assert.False(cache.IsValid(first,11,21,_=>throw new InvalidOperationException("Refreshed entry")));
+    }
+
+    [Fact]
+    public void RefreshingExpiredAutomaticEntryAtCapacityPreservesUnexpiredEntries()
+    {
+        var cache=new CommandIconService.AutomaticIconCache();
+        var first=new Command{Path="first"};
+        cache.Resolve(first,0,(_,_)=>null);
+        for(int j=1;j<256;j++)cache.Resolve(new Command{Path="tool"+j},1,(_,_)=>null);
+        const string changed=@"C:\fixture\changed.exe";
+        Assert.Equal(changed,cache.Resolve(first,15000,(_,_)=>changed));
+        Assert.Equal(CommandIconService.DefaultIcon,cache.Resolve(new Command{Path="tool255"},15000,
+            (_,_)=>throw new InvalidOperationException("Unexpired cached entry")));
+        Assert.Equal(changed,cache.Resolve(first,15001,(_,_)=>throw new InvalidOperationException("Refreshed entry")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CapacityEvictionCannotBeUndoneByOlderInFlightLookup(bool automatic)
+    {
+        const string key=@"C:\fixture\old.png";
+        if(automatic)
+        {
+            var cache=new CommandIconService.AutomaticIconCache();
+            var old=new Command{Path=key};
+            for(int j=0;j<256;j++)cache.Resolve(new Command{Path="tool"+j},0,(_,_)=>null);
+            Assert.Equal(CommandIconService.DefaultIcon,cache.Resolve(old,1,(_,_) =>
+            {
+                cache.Resolve(new Command{Path="overflow"},1,(_,_)=>null);
+                return null;
+            }));
+            Assert.Equal(@"C:\fixture\fresh.exe",cache.Resolve(old,2,(_,_)=>@"C:\fixture\fresh.exe"));
+        }
+        else
+        {
+            var cache=new CommandIconService.IconValidationCache();
+            for(int j=0;j<128;j++)cache.IsValid(@"C:\icons\"+j+".png",10,20,_=>true);
+            Assert.False(cache.IsValid(key,10,20,_=>
+            {
+                cache.IsValid(@"C:\icons\overflow.png",10,20,_=>true);
+                return false;
+            }));
+            Assert.True(cache.IsValid(key,10,20,_=>true));
+        }
+    }
 }

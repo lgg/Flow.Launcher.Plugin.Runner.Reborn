@@ -439,4 +439,74 @@ public class IconServiceTests
             finally {CommandIconService.ConfigureStorage(null);folder.Delete(true);}
         });
     }
+
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(false,true)]
+    [InlineData(true,false)]
+    [InlineData(true,true)]
+    public void FailedStorageImportRetainsLosslessSourceReferenceAndCanBeRetried(bool percentName,bool occupiedProfileRoot)
+    {
+        Sta(()=>
+        {
+            var folder=Directory.CreateTempSubdirectory("reborn-icon-storage-");
+            try
+            {
+                string variable="REBORN_ICON_STORAGE_"+Guid.NewGuid().ToString("N");
+                string source=Path.Combine(folder.FullName,percentName?"%"+variable+"%.ico":"source.ico");
+                WriteIco(source,16);
+                byte[] original=File.ReadAllBytes(source);
+                string profile=Path.Combine(folder.FullName,"profile");
+                string blocker=occupiedProfileRoot?profile:Path.Combine(profile,"Icons");
+                if(!occupiedProfileRoot)Directory.CreateDirectory(profile);
+                File.WriteAllText(blocker,"occupied fixture");
+                CommandIconService.ConfigureStorage(profile);
+                var command=new Command{IconMode=CommandIconMode.Custom,CustomIconPath="relative.ico"};
+                Assert.False(CommandIconService.ImportResolvedIcon(command,source));
+                Assert.Equal(source,CommandIconService.ResolveCustom(command.CustomIconPath),ignoreCase:true);
+                Assert.Equal(original,File.ReadAllBytes(source));
+                Assert.Equal("occupied fixture",File.ReadAllText(blocker));
+                File.Delete(blocker);
+                Assert.True(CommandIconService.ImportResolvedIcon(command,source));
+                Assert.False(Path.IsPathRooted(command.CustomIconPath));
+                Assert.NotNull(CommandIconService.ResolveCustom(command.CustomIconPath));
+                File.Delete(source);
+                Assert.NotNull(CommandIconService.ResolveCustom(command.CustomIconPath));
+            }
+            finally {CommandIconService.ConfigureStorage(null);folder.Delete(true);}
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LockedCorruptDestinationDoesNotLeavePartialFilesAndCanBeRepairedAfterUnlock(bool sameLength)
+    {
+        Sta(()=>
+        {
+            var folder=Directory.CreateTempSubdirectory("reborn-icon-locked-");
+            try
+            {
+                CommandIconService.ConfigureStorage(folder.FullName);
+                string source=Path.Combine(folder.FullName,"source.ico");
+                WriteIco(source,16);
+                string stored=CommandIconService.StoreIcon(source);
+                string absolute=Path.Combine(folder.FullName,stored);
+                byte[] original=File.ReadAllBytes(absolute);
+                byte[] damaged=sameLength?new byte[original.Length]:new byte[]{0};
+                File.WriteAllBytes(absolute,damaged);
+                using(var locked=new FileStream(absolute,FileMode.Open,FileAccess.Read,FileShare.None))
+                {
+                    Assert.ThrowsAny<IOException>(()=>CommandIconService.StoreIcon(source));
+                    Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(absolute)!,"*.tmp"));
+                }
+                Assert.Equal(damaged,File.ReadAllBytes(absolute));
+                Assert.Equal(stored,CommandIconService.StoreIcon(source));
+                Assert.Equal(original,File.ReadAllBytes(absolute));
+                Assert.NotNull(CommandIconService.ResolveCustom(stored));
+                Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(absolute)!,"*.tmp"));
+            }
+            finally {CommandIconService.ConfigureStorage(null);folder.Delete(true);}
+        });
+    }
 }

@@ -22,9 +22,10 @@ internal static class CommandIconService
     internal sealed class IconValidationCache
     {
         private readonly object _gate=new();
-        private readonly Dictionary<string,(long Length,long WriteTicks,bool Valid)> _entries =
+        private readonly Dictionary<string,(long Length,long WriteTicks,bool Valid,long Sequence)> _entries =
             new(StringComparer.OrdinalIgnoreCase);
         private long _generation;
+        private long _sequence;
 
         internal void Clear()
         {
@@ -37,23 +38,28 @@ internal static class CommandIconService
 
         internal bool IsValid(string path,long length,long writeTicks,Func<string,bool> load)
         {
-            long generation;
+            long generation,sequence;
             lock (_gate)
             {
                 if (_entries.TryGetValue(path,out var cached) &&
                     cached.Length==length && cached.WriteTicks==writeTicks)
                     return cached.Valid;
                 generation=_generation;
+                sequence=++_sequence;
             }
             bool valid=load(path); // Never hold the cache lock while decoding.
             lock (_gate)
             {
                 // Invalidation may have repaired or replaced this file while
                 // the decoder ran. Do not republish the obsolete observation.
-                if (generation==_generation)
+                if (generation==_generation &&
+                    (!_entries.TryGetValue(path,out var latest) || latest.Sequence<sequence))
                 {
-                    if (_entries.Count>=128) _entries.Clear();
-                    _entries[path]=(length,writeTicks,valid);
+                    // Updating an existing path does not consume another
+                    // slot. Eviction invalidates older in-flight observations.
+                    if (_entries.Count>=128 && !_entries.ContainsKey(path))
+                    { _generation++; _entries.Clear(); }
+                    _entries[path]=(length,writeTicks,valid,sequence);
                 }
             }
             return valid;
@@ -84,8 +90,9 @@ internal static class CommandIconService
     internal sealed class AutomaticIconCache
     {
         private readonly object _gate=new();
-        private readonly Dictionary<(string Path,string Directory),(long Expires,string Icon)> _entries=new();
+        private readonly Dictionary<(string Path,string Directory),(long Expires,string Icon,long Sequence)> _entries=new();
         private long _generation;
+        private long _sequence;
 
         internal void Clear()
         {
@@ -95,20 +102,23 @@ internal static class CommandIconService
         internal string Resolve(Command command,long now,Func<string?,string?,string?> resolve)
         {
             var key=(command.Path ?? "",command.WorkingDirectory ?? "");
-            long generation;
+            long generation,sequence;
             lock (_gate)
             {
                 if (_entries.TryGetValue(key,out var cached) && now<cached.Expires) return cached.Icon;
                 generation=_generation;
+                sequence=++_sequence;
             }
             var path=resolve(command.Path,command.WorkingDirectory);
             string icon=path==null ? DefaultIcon : ExecutablePathResolver.IsUrl(path) ? "Images/globe.png" : path;
             lock (_gate)
             {
-                if (generation==_generation)
+                if (generation==_generation &&
+                    (!_entries.TryGetValue(key,out var latest) || latest.Sequence<sequence))
                 {
-                    if (_entries.Count>=256) _entries.Clear();
-                    _entries[key]=(now+15000,icon);
+                    if (_entries.Count>=256 && !_entries.ContainsKey(key))
+                    { _generation++; _entries.Clear(); }
+                    _entries[key]=(now+15000,icon,sequence);
                 }
             }
             return icon;
