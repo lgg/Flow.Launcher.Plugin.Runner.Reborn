@@ -159,13 +159,17 @@ public class PlacementCoordinatorTests
         });
         try
         {
-            if(replacement=="begin")middle=PlacementCoordinator.Begin(key,next);
-            else Assert.True(PlacementCoordinator.Supersede(key,next));
+            bool nestedWins=!unrelated && (callback=="begin"||callback=="supersede");
+            if(replacement=="begin")
+            {
+                middle=PlacementCoordinator.Begin(key,next);
+                Assert.Equal(!nestedWins,middle!=null);
+            }
+            else Assert.Equal(!nestedWins,PlacementCoordinator.Supersede(key,next));
             Assert.Equal(1,callbacks);
             Assert.True(initial.Token.IsCancellationRequested);
             Assert.False(initial.TryRun(()=>true,out _));
-            bool nestedWins=!unrelated && (callback=="begin"||callback=="supersede");
-            if(middle!=null)Assert.Equal(!nestedWins,middle.TryRun(()=>true,out _));
+            if(middle!=null)Assert.True(middle.TryRun(()=>true,out _));
             if(nested!=null)Assert.True(nested.TryRun(()=>true,out _));
             Assert.Equal(unrelated && (callback=="begin"||callback=="supersede"),other.Token.IsCancellationRequested);
             Assert.Null(PlacementCoordinator.Begin(key,older));

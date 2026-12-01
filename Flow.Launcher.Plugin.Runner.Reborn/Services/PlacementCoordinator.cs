@@ -45,9 +45,13 @@ internal static class PlacementCoordinator
             var lease=new Lease(key,ticket.Sequence);
             // Publish first: a cancellation callback may synchronously begin
             // an even newer request. Never overwrite that newer slot afterwards.
-            Current[key]=new Slot(ticket.Sequence,lease);
+            var slot=new Slot(ticket.Sequence,lease);
+            Current[key]=slot;
             previous?.Lease?.Cancel();
-            return lease;
+            if (Current.TryGetValue(key,out var latest) && ReferenceEquals(latest,slot)) return lease;
+            // A reentrant observer superseded this request before Begin returned.
+            lease.Dispose();
+            return null;
         }
     }
 
@@ -60,9 +64,10 @@ internal static class PlacementCoordinator
             {
                 if (previous.Sequence>ticket.Sequence) return false;
             }
-            Current[key]=new Slot(ticket.Sequence,null);
+            var slot=new Slot(ticket.Sequence,null);
+            Current[key]=slot;
             previous?.Lease?.Cancel();
-            return true;
+            return Current.TryGetValue(key,out var latest) && ReferenceEquals(latest,slot);
         }
     }
 
