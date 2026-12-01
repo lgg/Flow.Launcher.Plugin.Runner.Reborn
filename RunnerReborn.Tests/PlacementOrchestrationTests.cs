@@ -603,4 +603,135 @@ public class PlacementOrchestrationTests
             await placement.WaitAsync(TimeSpan.FromSeconds(10));
         }
     }
+
+    // Exercise state changes while the polling await is suspended, including
+    // normal task completion after cancellation (rather than a canceled task).
+    // No real process, monitor or wall-clock polling is required.
+    [Theory]
+    [InlineData("timeout",false)]
+    [InlineData("timeout",true)]
+    [InlineData("supersede",true)]
+    [InlineData("dispose",true)]
+    [InlineData("fault",false)]
+    [InlineData("foreign-cancel",false)]
+    [InlineData("success",false)]
+    [InlineData("success",true)]
+    public async Task ResumedPollingRechecksBudgetAndLeaseBeforeMoving(string mode,bool withLease)
+    {
+        var process=new TrackingProcess();
+        string key=Guid.NewGuid().ToString();
+        using var ticket=PlacementCoordinator.Register();
+        using var lease=withLease?PlacementCoordinator.Begin(key,ticket):null;
+        using var newer=PlacementCoordinator.Register();
+        var token=lease?.Token??CancellationToken.None;
+        var gate=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reports=new List<string>();
+        var window=W(1,RootPid,150);
+        bool expired=false;
+        int reads=0,moves=0,confirmations=0,delays=0;
+        var ops=new PlacementOperations
+        {
+            Root=p=>{Assert.Same(process,p);return (RootPid,150L);},
+            Parents=()=>null,Foreground=()=>window.Handle,HasExited=_=>false,
+            Windows=()=>{reads++;return new[]{window};},
+            Move=(w,device)=>{Assert.Equal(window,w);Assert.Equal("fixture-monitor",device);moves++;return true;},
+            Confirm=(w,device,observed)=>{Assert.Equal(window,w);Assert.Equal("fixture-monitor",device);Assert.Equal(token,observed);confirmations++;return Task.FromResult(true);},
+            Delay=observed=>{Assert.Equal(token,observed);delays++;return gate.Task;},
+            TimedOut=()=>expired
+        };
+        var placement=PlaceCoreAsync(Snapshot(),process,Exe,false,reports.Add,ops,lease);
+        try
+        {
+            Assert.False(placement.IsCompleted);
+            Assert.Equal(1,delays);
+            Assert.Equal(0,reads);
+            Assert.Equal(0,process.DisposeCalls);
+            if(mode=="timeout")expired=true;
+            if(mode=="supersede")
+            {
+                Assert.True(PlacementCoordinator.Supersede(key,newer));
+                Assert.True(token.IsCancellationRequested);
+            }
+            if(mode=="dispose")
+            {
+                lease!.Dispose();
+                Assert.False(token.IsCancellationRequested);
+            }
+            if(mode=="fault")gate.SetException(new IOException("fixture resumed polling failure"));
+            else if(mode=="foreign-cancel")gate.SetCanceled(new CancellationToken(true));
+            else gate.SetResult(true);
+            await placement.WaitAsync(TimeSpan.FromSeconds(10));
+            bool observed=mode is "dispose" or "success";
+            Assert.Equal(observed?2:0,reads);
+            Assert.Equal(observed?2:1,delays);
+            Assert.Equal(mode=="success"?1:0,moves);
+            Assert.Equal(moves,confirmations);
+            if(mode=="timeout")Assert.Contains("No safely identifiable",Assert.Single(reports));
+            else if(mode=="fault")Assert.Contains("fixture resumed polling failure",Assert.Single(reports));
+            else if(mode=="foreign-cancel")Assert.StartsWith("Window placement failed:",Assert.Single(reports));
+            else Assert.Empty(reports);
+            Assert.Equal(1,process.DisposeCalls);
+            if(lease!=null)Assert.False(lease.TryRun(()=>true,out _));
+            using var next=PlacementCoordinator.Begin(key,newer)!;
+            Assert.True(next.TryRun(()=>true,out bool active));
+            Assert.True(active);
+        }
+        finally
+        {
+            gate.TrySetResult(true);
+            await placement.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+    }
+
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(false,true)]
+    [InlineData(true,false)]
+    [InlineData(true,true)]
+    public async Task ResumedConfirmationReportsFailureBeforeReleasingProcessAndLease(bool withLease,bool confirmed)
+    {
+        var process=new TrackingProcess{ThrowOnDispose=true};
+        string key=Guid.NewGuid().ToString();
+        using var ticket=PlacementCoordinator.Register();
+        using var lease=withLease?PlacementCoordinator.Begin(key,ticket):null;
+        var token=lease?.Token??CancellationToken.None;
+        var gate=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reports=new List<string>();
+        var window=W(1,RootPid,150);
+        int moves=0,confirmations=0;
+        var ops=new PlacementOperations
+        {
+            Root=p=>{Assert.Same(process,p);return (RootPid,150L);},
+            Parents=()=>null,Foreground=()=>window.Handle,HasExited=_=>false,
+            Windows=()=>new[]{window},
+            Move=(w,device)=>{Assert.Equal(window,w);moves++;return true;},
+            Confirm=(w,device,observed)=>{Assert.Equal(window,w);Assert.Equal(token,observed);confirmations++;return gate.Task;},
+            Delay=_=>Task.CompletedTask,TimedOut=()=>false
+        };
+        var placement=PlaceCoreAsync(Snapshot(),process,Exe,false,reports.Add,ops,lease);
+        try
+        {
+            Assert.False(placement.IsCompleted);
+            Assert.Equal(1,moves);
+            Assert.Equal(1,confirmations);
+            Assert.Equal(0,process.DisposeCalls);
+            Assert.Empty(reports);
+            gate.SetResult(confirmed);
+            await placement.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(1,process.DisposeCalls);
+            if(confirmed)Assert.Contains("fixture disposal failure",Assert.Single(reports));
+            else
+            {
+                Assert.Equal(2,reports.Count);
+                Assert.Contains("did not remain",reports[0]);
+                Assert.Contains("fixture disposal failure",reports[1]);
+            }
+            if(lease!=null)Assert.False(lease.TryRun(()=>true,out _));
+        }
+        finally
+        {
+            gate.TrySetResult(true);
+            await placement.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+    }
 }

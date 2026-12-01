@@ -4,7 +4,8 @@
     <DataCollectors>
       <DataCollector friendlyName="XPlat Code Coverage">
         <Configuration>
-          <Format>cobertura</Format>
+          <!-- Keep the established report and retain raw IL branch offsets for diagnosis. -->
+          <Format>cobertura,json</Format>
           <Include>[RunnerReborn.PlacementHelper]*</Include>
           <IncludeTestAssembly>false</IncludeTestAssembly>
         </Configuration>
