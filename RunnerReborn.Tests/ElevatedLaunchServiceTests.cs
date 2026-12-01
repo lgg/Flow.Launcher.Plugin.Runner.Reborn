@@ -138,4 +138,49 @@ public class ElevatedLaunchServiceTests
         Assert.Empty(f.Starts);
         Assert.Contains("UNC",Assert.Single(f.Notices).Message);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ElevatedLaunchWithoutUsableSnapshotDisposesProcess(bool snapshotFails)
+    {
+        var process=new TrackingProcess();
+        var notices=new List<(string Message,uint Type)>();
+        var ops=new ElevatedLaunchService.Operations
+        {
+            FileExists=_=>true,DirectoryExists=_=>true,
+            Start=_=>process,
+            Snapshot=_=>throw new IOException("fixture snapshot"),
+            PositionHint=(_,snapshot)=>Assert.Null(snapshot),
+            Place=(_,_,_,_,_)=>throw new InvalidOperationException("No relocation")
+        };
+        Assert.Equal(0,await ElevatedLaunchService.RunAsync(Request(snapshotFails?"display":""),(m,_,t)=>notices.Add((m,t)),ops));
+        Assert.Equal(1,process.DisposeCalls);
+        Assert.Equal(snapshotFails?1:0,notices.Count);
+    }
+
+    [Fact] public async Task ElevatedLaunchTransfersProcessToPlacementAfterSuccessfulStart()
+    {
+        var process=new TrackingProcess();
+        bool started=false;
+        Process? transferred=null;
+        var ops=new ElevatedLaunchService.Operations
+        {
+            FileExists=_=>true,DirectoryExists=_=>true,
+            Start=_=>{started=true;return process;},
+            Snapshot=target=>new WindowPlacementService.LaunchSnapshot(target,new Dictionary<IntPtr,WindowPlacementService.Window>(),IntPtr.Zero),
+            PositionHint=(_,snapshot)=>{Assert.False(started);Assert.NotNull(snapshot);},
+            Place=(snapshot,p,exe,move,report)=>
+            {
+                Assert.True(started);
+                transferred=p;
+                Assert.Equal(0,process.DisposeCalls);
+                p?.Dispose();
+                return Task.CompletedTask;
+            }
+        };
+        Assert.Equal(0,await ElevatedLaunchService.RunAsync(Request("display"),(_,_,_)=>throw new InvalidOperationException("Unexpected notification"),ops));
+        Assert.Same(process,transferred);
+        Assert.Equal(1,process.DisposeCalls);
+    }
 }

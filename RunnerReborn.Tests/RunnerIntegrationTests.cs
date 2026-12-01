@@ -539,4 +539,65 @@ public class RunnerIntegrationTests
         Assert.Single(f.Starts);
         Assert.Empty(f.Host.Warnings);
     }
+
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(true,false)]
+    [InlineData(false,true)]
+    public async Task DirectLaunchAndHelperWithoutPlacementDisposeReturnedProcess(bool elevated,bool helper)
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget(helper?"fixture.cmd":"fixture.exe"));
+        c.RunAsAdministrator=elevated||helper;
+        f.Publish(c);
+        f.Runner.HelperExists=_=>helper;
+        var process=new TrackingProcess();
+        f.Runner.StartProcess=start=>{f.Starts.Add(start);return process;};
+        Assert.True(await Invoke(f));
+        Assert.Single(f.Starts);
+        Assert.Equal(1,process.DisposeCalls);
+    }
+
+    [Fact] public async Task PlacementReceivesOwnedProcessAndRunnerDoesNotDisposeItPrematurely()
+    {
+        using var f=new FlowHostFixture();
+        f.Publish(Cmd(f.FileTarget("fixture.exe")));
+        f.Runner.CaptureTarget=_=>Target();
+        f.Runner.CaptureSnapshot=Snapshot;
+        var process=new TrackingProcess();
+        f.Runner.StartProcess=start=>{f.Starts.Add(start);return process;};
+        PlacementCoordinator.Lease? transferred=null;
+        Process? received=null;
+        f.Runner.RelocateWindow=(_,p,_,_,_,lease)=>
+        {
+            received=p;
+            transferred=lease;
+            return Task.CompletedTask;
+        };
+        try
+        {
+            Assert.True(await Invoke(f));
+            Assert.Same(process,received);
+            Assert.NotNull(transferred);
+            Assert.Equal(0,process.DisposeCalls);
+            Assert.True(transferred!.TryRun(()=>true,out bool result));
+            Assert.True(result);
+        }
+        finally {transferred?.Dispose();process.Dispose();}
+        Assert.Equal(1,process.DisposeCalls);
+    }
+
+    [Fact] public async Task SnapshotFailureDisposesLaunchedProcessWithoutTransferringOwnership()
+    {
+        using var f=new FlowHostFixture();
+        f.Publish(Cmd(f.FileTarget("fixture.exe")));
+        f.Runner.CaptureTarget=_=>Target();
+        f.Runner.CaptureSnapshot=_=>throw new IOException("fixture snapshot");
+        var process=new TrackingProcess();
+        f.Runner.StartProcess=start=>{f.Starts.Add(start);return process;};
+        f.Runner.RelocateWindow=(_,_,_,_,_,_)=>throw new InvalidOperationException("No transfer");
+        Assert.True(await Invoke(f));
+        Assert.Equal(1,process.DisposeCalls);
+        Assert.Contains(f.Host.Warnings,w=>w.Contains("fixture snapshot"));
+    }
 }

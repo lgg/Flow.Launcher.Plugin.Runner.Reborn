@@ -284,4 +284,48 @@ public class PlacementOrchestrationTests
         Assert.Empty(h.Moves);
         Assert.Contains("No safely identifiable",Assert.Single(h.Reports));
     }
+
+    [Theory]
+    [InlineData("success",1,0)]
+    [InlineData("move-failed",1,1)]
+    [InlineData("confirm-failed",1,1)]
+    [InlineData("no-window",0,1)]
+    [InlineData("root-failure",0,1)]
+    [InlineData("move-exception",1,1)]
+    [InlineData("confirmation-exception",1,1)]
+    [InlineData("cancelled",0,0)]
+    public async Task PlacementAlwaysReleasesTransferredProcessAndLease(string mode,int expectedMoves,int expectedWarnings)
+    {
+        var process=new TrackingProcess();
+        string key=Guid.NewGuid().ToString();
+        using var ticket=PlacementCoordinator.Register();
+        using var lease=PlacementCoordinator.Begin(key,ticket)!;
+        using var newer=PlacementCoordinator.Register();
+        if(mode=="cancelled") Assert.True(PlacementCoordinator.Supersede(key,newer));
+        var reports=new List<string>();
+        int moves=0;
+        var operations=new PlacementOperations
+        {
+            Root=p=>
+            {
+                Assert.Same(process,p);
+                if(mode=="root-failure")throw new InvalidOperationException("fixture root");
+                return (RootPid,150);
+            },
+            Parents=()=>new(){[RootPid]=0},
+            CreationTime=_=>150,
+            Foreground=()=>new IntPtr(1),
+            HasExited=_=>false,
+            Windows=()=>mode=="no-window"?Array.Empty<Window>():new[]{W(1,RootPid,150)},
+            Move=(_,_)=>{moves++;if(mode=="move-exception")throw new InvalidOperationException("fixture move");return mode!="move-failed";},
+            Confirm=(_,_,_)=>mode=="confirmation-exception"?Task.FromException<bool>(new IOException("fixture confirmation")):Task.FromResult(mode!="confirm-failed"),
+            Delay=_=>Task.CompletedTask,
+            TimedOut=()=>false
+        };
+        await PlaceCoreAsync(Snapshot(),process,Exe,false,reports.Add,operations,lease);
+        Assert.Equal(expectedMoves,moves);
+        Assert.Equal(expectedWarnings,reports.Count);
+        Assert.Equal(1,process.DisposeCalls);
+        Assert.False(lease.TryRun(()=>true,out _));
+    }
 }
