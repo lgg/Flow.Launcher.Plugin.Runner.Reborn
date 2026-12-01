@@ -227,8 +227,8 @@ public class NativeProcessOperationsTests
     {
         var f=new Fixture{TimeSuccess=false};
         var ops=f.Ops();
-        Assert.Equal(default,ProcessIdentityCore(42,ops));
-        Assert.Equal(default,ProcessIdentityCore(43,ops));
+        Assert.Equal((0L,(string?)null,(string?)null),ProcessIdentityCore(42,ops));
+        Assert.Equal((0L,(string?)null,(string?)null),ProcessIdentityCore(43,ops));
         Assert.Equal(new uint[]{42,43},f.Opens);
         Assert.Equal(new[]{Handle,Handle},f.Closes);
         Assert.Empty(f.ImageSizes);

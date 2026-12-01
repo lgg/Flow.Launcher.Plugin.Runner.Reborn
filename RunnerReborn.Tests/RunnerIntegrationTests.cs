@@ -352,15 +352,21 @@ public class RunnerIntegrationTests
         var c=Cmd(f.FileTarget("tool.exe"));
         f.Publish(c);
         f.Runner.CaptureTarget=_=>Target();
+        bool superseded=false;
+        int snapshots=0;
         f.Runner.CaptureSnapshot=target=>
         {
+            snapshots++;
             using var newer=PlacementCoordinator.Register();
-            Assert.True(PlacementCoordinator.Supersede(WindowPlacementService.PlacementKey(c.Path),newer));
+            superseded=PlacementCoordinator.Supersede(WindowPlacementService.PlacementKey(c.Path),newer);
             return Snapshot(target);
         };
         f.Runner.RelocateWindow=(_,_,_,_,_,_)=>throw new InvalidOperationException("Superseded placement must not run");
         Assert.True(await Invoke(f));
+        Assert.True(superseded);
+        Assert.Equal(1,snapshots);
         Assert.Single(f.Starts);
+        Assert.Empty(f.Host.Warnings);
     }
 
     [Fact] public async Task NewerInvocationDuringHelperDiscoverySuppressesOldMonitorRequest()

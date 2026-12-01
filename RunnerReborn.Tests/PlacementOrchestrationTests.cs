@@ -230,12 +230,14 @@ public class PlacementOrchestrationTests
         using var first=PlacementCoordinator.Register();
         using var lease=PlacementCoordinator.Begin(key,first)!;
         using var newer=PlacementCoordinator.Register();
+        bool superseded=false;
         h.Observe=()=>
         {
-            if(h.Observations==2)Assert.True(PlacementCoordinator.Supersede(key,newer));
+            if(h.Observations==2)superseded=PlacementCoordinator.Supersede(key,newer);
             return new[]{W(1,RootPid,150)};
         };
         await h.Place(Snapshot(),lease:lease);
+        Assert.True(superseded);
         Assert.Equal(2,h.Observations);
         Assert.Empty(h.Moves);
         Assert.Empty(h.Reports);
@@ -250,6 +252,7 @@ public class PlacementOrchestrationTests
         using var newer=PlacementCoordinator.Register();
         var reports=new List<string>();
         int moves=0,confirmations=0;
+        bool superseded=false,observedCancellation=false;
         var operations=new PlacementOperations
         {
             Root=_=>(RootPid,150),
@@ -262,8 +265,8 @@ public class PlacementOrchestrationTests
             Confirm=(_,_,token)=>
             {
                 confirmations++;
-                Assert.True(PlacementCoordinator.Supersede(key,newer));
-                Assert.True(token.IsCancellationRequested);
+                superseded=PlacementCoordinator.Supersede(key,newer);
+                observedCancellation=token.IsCancellationRequested;
                 return Task.FromResult(false);
             },
             Delay=_=>Task.CompletedTask,
@@ -272,6 +275,8 @@ public class PlacementOrchestrationTests
         await PlaceCoreAsync(Snapshot(),null,Exe,false,reports.Add,operations,lease);
         Assert.Equal(1,moves);
         Assert.Equal(1,confirmations);
+        Assert.True(superseded);
+        Assert.True(observedCancellation);
         Assert.Empty(reports);
         Assert.False(lease.TryRun(()=>true,out _));
     }
@@ -303,12 +308,14 @@ public class PlacementOrchestrationTests
         using var newer=PlacementCoordinator.Register();
         if(mode=="cancelled") Assert.True(PlacementCoordinator.Supersede(key,newer));
         var reports=new List<string>();
-        int moves=0;
+        int moves=0,rootCalls=0;
+        Process? observedProcess=null;
         var operations=new PlacementOperations
         {
             Root=p=>
             {
-                Assert.Same(process,p);
+                rootCalls++;
+                observedProcess=p;
                 if(mode=="root-failure")throw new InvalidOperationException("fixture root");
                 return (RootPid,150);
             },
@@ -325,6 +332,22 @@ public class PlacementOrchestrationTests
         await PlaceCoreAsync(Snapshot(),process,Exe,false,reports.Add,operations,lease);
         Assert.Equal(expectedMoves,moves);
         Assert.Equal(expectedWarnings,reports.Count);
+        Assert.Equal(mode=="cancelled"?0:1,rootCalls);
+        if(mode!="cancelled")Assert.Same(process,observedProcess);
+        if(expectedWarnings!=0)
+        {
+            string expected=mode switch
+            {
+                "move-failed"=>"Could not move",
+                "confirm-failed"=>"did not remain",
+                "no-window"=>"No safely identifiable",
+                "root-failure"=>"fixture root",
+                "move-exception"=>"fixture move",
+                "confirmation-exception"=>"fixture confirmation",
+                _=>throw new InvalidOperationException("Unexpected warning case")
+            };
+            Assert.Contains(expected,Assert.Single(reports));
+        }
         Assert.Equal(1,process.DisposeCalls);
         Assert.False(lease.TryRun(()=>true,out _));
     }
