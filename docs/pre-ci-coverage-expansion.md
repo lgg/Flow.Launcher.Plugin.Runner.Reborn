@@ -89,3 +89,19 @@ The suite defines **861 cases in 35 test files**, independently recounted from a
 The registry lookup now uses the same deterministic search logic with injectable read/probe boundaries and continues after unsupported registry-view operations. Capture uses the production selection algorithm with injected observations; final window identity rejects nonpositive PID/creation-time and unavailable class evidence before any native lookup. Coverage filters remain unchanged. Tests cover exact count/length limits and one-unit overflow, not just normal input.
 
 No new build, test execution or coverage measurement. The test count is source-derived, not a discovery result. The discovery floor is 861. The most recent measured coverage still describes the 334-case baseline only. Further validation must wait for explicit owner approval. No merge or release.
+
+## Fifth source-only pass
+
+The suite defines **944 cases in 36 test files**, independently recounted from all files (398 + 546). Added 83 cases since the previous 861-case pass, and 610 since the verified 334-case baseline.
+
+| Area | Added |
+|---|---:|
+| Explorer window eligibility, COM lifetime and ranking | 11 |
+| Icon validation cache metadata, eviction and recovery | 5 |
+| Ordinary/elevated launch and placement process ownership | 16 |
+| Window evidence, package matching, ancestry and geometry | 51 |
+| **Total** | **83** |
+
+Corrections: discard zero Explorer HWNDs before native ranking; record STA observations outside the discovery worker's exception-swallowing boundary so an assertion cannot accidentally pass when discovery returns null; use deterministic icon validation cache metadata and explicit invalidation tests; keep public xUnit theory signatures independent of the internal window-evidence enum. The process ownership fixtures use an unstarted Process subclass and assert disposal and lease transfer without launching any application. Coverage filters remain unchanged.
+
+No builds, test executions or new coverage measurements were performed. The count is source-derived, not verified by test discovery. The minimum discovery floor is 944. Further source-only additions should address concrete uncovered behaviors rather than duplicate cases: new measured per-file coverage and compilation results are necessary to identify the remaining coverage gaps reliably. Obtain explicit owner authorization before any CI run. Actual UAC, multi-monitor hardware, WPF host integration and native API errors remain verification boundaries. No merge or release.
