@@ -35,6 +35,9 @@ public class PlacementOrchestrationTests
         public bool ConfirmResult=true;
         public bool Expired;
         public List<Window> Moves=new();
+        public List<string> MoveDevices=new();
+        public List<Window> ConfirmedWindows=new();
+        public List<string> ConfirmDevices=new();
         public List<string> Reports=new();
         public int ConfirmCalls;
         public int Observations;
@@ -46,13 +49,18 @@ public class PlacementOrchestrationTests
             Foreground=()=>Foreground,
             HasExited=_=>Exited,
             Windows=()=>{Observations++;return Observe?.Invoke() ?? Windows;},
-            Move=(w,device)=>{Assert.Equal("fixture-monitor",device);Moves.Add(w);return MoveResult;},
-            Confirm=(w,device,token)=>{ConfirmCalls++;Assert.Equal(Assert.Single(Moves),w);return Task.FromResult(ConfirmResult);},
+            Move=(w,device)=>{MoveDevices.Add(device);Moves.Add(w);return MoveResult;},
+            Confirm=(w,device,token)=>{ConfirmCalls++;ConfirmedWindows.Add(w);ConfirmDevices.Add(device);return Task.FromResult(ConfirmResult);},
             Delay=_=>Task.CompletedTask,
             TimedOut=()=>Expired
         };
-        public Task Place(LaunchSnapshot snapshot,string exe=Exe,bool existing=false,PlacementCoordinator.Lease? lease=null,Action<string>? report=null)=>
-            PlaceCoreAsync(snapshot,null,exe,existing,report ?? Reports.Add,Ops(),lease);
+        public async Task Place(LaunchSnapshot snapshot,string exe=Exe,bool existing=false,PlacementCoordinator.Lease? lease=null,Action<string>? report=null)
+        {
+            await PlaceCoreAsync(snapshot,null,exe,existing,report ?? Reports.Add,Ops(),lease);
+            Assert.All(MoveDevices,device=>Assert.Equal(snapshot.Target.Device,device));
+            Assert.All(ConfirmDevices,device=>Assert.Equal(snapshot.Target.Device,device));
+            Assert.All(ConfirmedWindows,window=>Assert.Equal(Assert.Single(Moves),window));
+        }
     }
 
     [Fact] public async Task VerifiedNewRootWinsOverUnrelatedForeground()

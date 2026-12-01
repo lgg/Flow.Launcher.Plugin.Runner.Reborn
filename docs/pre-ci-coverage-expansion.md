@@ -307,3 +307,7 @@ Added 14 plugin-only integration cases for failure in file/folder/icon/import di
 ## Strict report counters and stale validation evidence (source only)
 
 Added 170 PowerShell fixtures across both production scopes: malformed JSON summary counter types, missing/negative/fractional/overflow/non-numeric XML counters, and a late output failure. Strengthened all existing negative report fixtures by pre-seeding stale summaries/gap reports. Remove old derived reports before processing, parse actual XML counters as invariant nonnegative Int32 values, reject PowerShell coercion in the package gate, and publish the successful summary only after all other output is written using a same-directory temporary file. Report/release fixtures: 250; ZIP fixtures: 47; total 297. No workflow, build or test execution.
+
+## Test-oracle integrity (source only)
+
+Strengthened existing elevated launch and placement fixtures to record callback observations and assert them after production exception handling, instead of asserting inside optional diagnostic/placement callbacks that may catch those exceptions. Flow host proxy records unsupported calls and callback assertion exceptions and verifies them after fixture cleanup. No new case count or production runtime behavior change; this is to reduce false positives in the accumulated suite. No execution.

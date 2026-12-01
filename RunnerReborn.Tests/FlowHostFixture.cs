@@ -33,10 +33,14 @@ public class FakeFlowApi : DispatchProxy
     internal int SaveCalls {get;private set;}
     internal int RequeryCalls {get;private set;}
     internal int FuzzyCalls {get;private set;}
+    internal List<Exception> CallbackAssertionFailures {get;} = new();
+    internal List<string> UnexpectedCalls {get;} = new();
 
     protected override object? Invoke(MethodInfo? method,object?[]? args)
     {
         if (method==null) throw new ArgumentNullException(nameof(method));
+        try
+        {
         switch (method.Name)
         {
             case "LoadSettingJsonStorage": return Settings;
@@ -69,8 +73,24 @@ public class FakeFlowApi : DispatchProxy
             case "FuzzySearch":
                 FuzzyCalls++;
                 return new MatchResult(true,SearchPrecisionScore.None){RawScore=Fuzzy((string)args![0]!,(string)args[1]!)};
-            default: throw new NotSupportedException("Unexpected host call: "+method.Name);
+            default:
+                UnexpectedCalls.Add(method.Name);
+                throw new NotSupportedException("Unexpected host call: "+method.Name);
         }
+        }
+        catch (Xunit.Sdk.XunitException ex)
+        {
+            // Production deliberately contains host API exceptions. Preserve
+            // test assertion failures for verification after the call returns.
+            CallbackAssertionFailures.Add(ex);
+            throw;
+        }
+    }
+
+    internal void VerifyCallbacks()
+    {
+        Assert.Empty(UnexpectedCalls);
+        Assert.Empty(CallbackAssertionFailures);
     }
 }
 
@@ -132,6 +152,7 @@ internal sealed class FlowHostFixture : IDisposable
         Flow.Launcher.Plugin.Runner.Reborn.Runner.PublishCommands(_previousSettings?.Commands?.Where(c=>c!=null) ?? Enumerable.Empty<Command>());
         CommandIconService.ConfigureStorage(_previousContext?.CurrentPluginMetadata?.PluginSettingsDirectoryPath);
         Folder.Delete(true);
+        Host.VerifyCallbacks();
     }
 
     internal static void Sta(Action action) => StaFixture.Run(action);

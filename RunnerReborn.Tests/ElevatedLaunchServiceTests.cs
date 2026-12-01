@@ -19,6 +19,8 @@ public class ElevatedLaunchServiceTests
         internal List<(string Message,string Title,uint Type)> Notices=new();
         internal int SnapshotCalls,HintCalls,PlacementCalls;
         internal bool? MoveExisting;
+        internal string? PlacementDevice;
+        internal int? StartsAtPlacement;
         internal ElevatedLaunchService.Operations Ops()=>new()
         {
             FileExists=_=>FileAvailable,
@@ -39,7 +41,8 @@ public class ElevatedLaunchServiceTests
             {
                 PlacementCalls++;
                 MoveExisting=move;
-                Assert.Equal("display",snapshot.Target.Device);
+                PlacementDevice=snapshot.Target.Device;
+                StartsAtPlacement=Starts.Count;
                 if(WarnPlacement)report("fixture move refused");
                 process?.Dispose();
                 return Task.CompletedTask;
@@ -101,6 +104,8 @@ public class ElevatedLaunchServiceTests
         Assert.Equal(1,f.HintCalls);
         Assert.Equal(1,f.PlacementCalls);
         Assert.Equal(move,f.MoveExisting!.Value);
+        Assert.Equal("display",f.PlacementDevice);
+        Assert.Equal(1,f.StartsAtPlacement);
         if(warn)Assert.Contains("application may already be running",Assert.Single(f.Notices).Message);
         else Assert.Empty(f.Notices);
     }
@@ -146,42 +151,57 @@ public class ElevatedLaunchServiceTests
     {
         var process=new TrackingProcess();
         var notices=new List<(string Message,uint Type)>();
+        var hints=new List<WindowPlacementService.LaunchSnapshot?>();
+        int snapshotCalls=0,placeCalls=0;
         var ops=new ElevatedLaunchService.Operations
         {
             FileExists=_=>true,DirectoryExists=_=>true,
             Start=_=>process,
-            Snapshot=_=>throw new IOException("fixture snapshot"),
-            PositionHint=(_,snapshot)=>Assert.Null(snapshot),
-            Place=(_,_,_,_,_)=>throw new InvalidOperationException("No relocation")
+            Snapshot=_=>{snapshotCalls++;throw new IOException("fixture snapshot");},
+            PositionHint=(_,snapshot)=>hints.Add(snapshot),
+            Place=(_,_,_,_,_)=>{placeCalls++;throw new InvalidOperationException("No relocation");}
         };
         Assert.Equal(0,await ElevatedLaunchService.RunAsync(Request(snapshotFails?"display":""),(m,_,t)=>notices.Add((m,t)),ops));
         Assert.Equal(1,process.DisposeCalls);
         Assert.Equal(snapshotFails?1:0,notices.Count);
+        Assert.Equal(snapshotFails?1:0,snapshotCalls);
+        Assert.Equal(snapshotFails?1:0,hints.Count);
+        Assert.All(hints,hint=>Assert.Null(hint));
+        Assert.Equal(0,placeCalls);
     }
 
     [Fact] public async Task ElevatedLaunchTransfersProcessToPlacementAfterSuccessfulStart()
     {
         var process=new TrackingProcess();
         bool started=false;
+        bool? startedAtHint=null,startedAtPlacement=null;
+        int? disposalsAtPlacement=null;
+        var hints=new List<WindowPlacementService.LaunchSnapshot?>();
+        var notices=new List<string>();
         Process? transferred=null;
         var ops=new ElevatedLaunchService.Operations
         {
             FileExists=_=>true,DirectoryExists=_=>true,
             Start=_=>{started=true;return process;},
             Snapshot=target=>new WindowPlacementService.LaunchSnapshot(target,new Dictionary<IntPtr,WindowPlacementService.Window>(),IntPtr.Zero),
-            PositionHint=(_,snapshot)=>{Assert.False(started);Assert.NotNull(snapshot);},
+            PositionHint=(_,snapshot)=>{startedAtHint=started;hints.Add(snapshot);},
             Place=(snapshot,p,exe,move,report)=>
             {
-                Assert.True(started);
+                startedAtPlacement=started;
                 transferred=p;
-                Assert.Equal(0,process.DisposeCalls);
+                disposalsAtPlacement=process.DisposeCalls;
                 p?.Dispose();
                 return Task.CompletedTask;
             }
         };
-        Assert.Equal(0,await ElevatedLaunchService.RunAsync(Request("display"),(_,_,_)=>throw new InvalidOperationException("Unexpected notification"),ops));
+        Assert.Equal(0,await ElevatedLaunchService.RunAsync(Request("display"),(message,_,_)=>notices.Add(message),ops));
         Assert.Same(process,transferred);
         Assert.Equal(1,process.DisposeCalls);
+        Assert.Equal(false,startedAtHint);
+        Assert.Equal(true,startedAtPlacement);
+        Assert.Equal(0,disposalsAtPlacement);
+        Assert.NotNull(Assert.Single(hints));
+        Assert.Empty(notices);
     }
 
     [Theory]
@@ -198,6 +218,7 @@ public class ElevatedLaunchServiceTests
         bool noSnapshot=mode=="disposal-no-snapshot";
         var process=new TrackingProcess{ThrowOnDispose=noMonitor||noSnapshot};
         int starts=0,placements=0;
+        Process? handedOff=null;
         var ops=new ElevatedLaunchService.Operations
         {
             FileExists=_=>true,DirectoryExists=_=>true,
@@ -217,7 +238,7 @@ public class ElevatedLaunchServiceTests
             },
             Place=(snapshot,p,exe,move,report)=>
             {
-                placements++;Assert.Same(process,p);
+                placements++;handedOff=p;
                 if(mode=="synchronous-place")throw new IOException("fixture placement startup");
                 p!.Dispose();
                 return mode switch
@@ -232,6 +253,7 @@ public class ElevatedLaunchServiceTests
         Assert.Equal(1,starts);
         Assert.Equal(1,process.DisposeCalls);
         Assert.Equal(noMonitor||noSnapshot?0:1,placements);
+        Assert.Same(noMonitor||noSnapshot?null:process,handedOff);
         Assert.Equal(noSnapshot?2:1,notices.Count);
         Assert.All(notices,n=>Assert.Equal(0x30u,n.Type));
         string fragment=mode switch
