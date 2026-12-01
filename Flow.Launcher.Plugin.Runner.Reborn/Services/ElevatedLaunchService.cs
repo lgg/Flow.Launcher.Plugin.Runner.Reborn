@@ -25,6 +25,12 @@ internal static class ElevatedLaunchService
     internal static async Task<int> RunAsync(string[] args,Action<string,string,uint> notify,Operations? operations=null)
     {
         var ops=operations ?? new Operations();
+        void Warn(string message)=>notify(message,"Plugin Runner Reborn",0x30);
+        void DisposeAfterLaunch(Process? process)
+        {
+            try { process?.Dispose(); }
+            catch (Exception ex) { Warn("The application was started, but its process handle could not be released: "+ex.Message); }
+        }
         try
         {
             var request=HelperLaunchRequest.Parse(args,ops.FileExists);
@@ -38,25 +44,46 @@ internal static class ElevatedLaunchService
                 elevate:false,hideConsole:request.HideConsole,batchEnvironment:request.BatchValues);
             if (string.IsNullOrEmpty(request.Monitor))
             {
-                ops.Start(start)?.Dispose();
+                DisposeAfterLaunch(ops.Start(start));
                 return 0;
             }
             var target=new WindowPlacementService.Target(request.Monitor,IntPtr.Zero);
             WindowPlacementService.LaunchSnapshot? snapshot=null;
             try {snapshot=ops.Snapshot(target);}
             catch (Exception) { /* Launch is more important than a best-effort placement snapshot. */ }
-            ops.PositionHint(start,snapshot);
+            string? hintFailure=null;
+            // Keep the original arguments if optional native preparation fails.
+            string originalArguments=start.Arguments;
+            try {ops.PositionHint(start,snapshot);}
+            catch (Exception ex)
+            {
+                start.Arguments=originalArguments;
+                hintFailure="Native placement hint unavailable: "+ex.Message;
+            }
             var process=ops.Start(start);
             if (snapshot==null)
             {
-                process?.Dispose();
-                notify("Window discovery was unavailable. The application was launched without relocation.","Plugin Runner Reborn",0x30);
+                DisposeAfterLaunch(process);
+                Warn("Window discovery was unavailable. The application was launched without relocation.");
                 return 0;
             }
-            string? warning=null;
-            await ops.Place(snapshot,process,request.Executable,request.MoveExisting,message=>warning=message);
+            string? warning=hintFailure;
+            Task placement;
+            try
+            {
+                placement=ops.Place(snapshot,process,request.Executable,request.MoveExisting,message=>warning=message);
+            }
+            catch (Exception ex)
+            {
+                // A worker that throws synchronously has not accepted ownership.
+                DisposeAfterLaunch(process);
+                Warn("Window placement could not start: "+ex.Message+"\nThe application may already be running.");
+                return 0;
+            }
+            try { await placement.ConfigureAwait(false); }
+            catch (Exception ex) { warning="Window placement worker failed: "+ex.Message; }
             if (warning!=null)
-                notify(warning+"\nThe application may already be running.","Plugin Runner Reborn",0x30);
+                Warn(warning+"\nThe application may already be running.");
             return 0;
         }
         catch (Exception ex)

@@ -648,8 +648,10 @@ internal static class WindowPlacementService
             {
                 old = placement.Normal;
                 // WINDOWPLACEMENT uses workspace coordinates for ordinary top-level windows.
-                int dx = a.Work.Left - a.Bounds.Left, dy = a.Work.Top - a.Bounds.Top;
-                old.Left += dx; old.Right += dx; old.Top += dy; old.Bottom += dy;
+                long dx=(long)a.Work.Left-a.Bounds.Left,dy=(long)a.Work.Top-a.Bounds.Top;
+                var physical=TranslateRect(old,dx,dy);
+                if (physical==null) return false;
+                old=physical.Value;
             }
             var bounds = FitToWorkArea(old, a.Work, b.Work);
             if (bounds == null) return false;
@@ -659,12 +661,25 @@ internal static class WindowPlacementService
             // Windows recycles its handle. Revalidate immediately before writing.
             if (!ops.StillSame(candidate)) return false;
             if (normal) return ops.SetPosition(candidate.Handle, IntPtr.Zero, x, y, width, height, NoActivate | NoZOrder | AsyncWindowPos);
-            int tx = b.Work.Left - b.Bounds.Left, ty = b.Work.Top - b.Bounds.Top;
-            placement.Normal = new Rect { Left = x - tx, Top = y - ty, Right = x + width - tx, Bottom = y + height - ty };
+            long tx=(long)b.Work.Left-b.Bounds.Left,ty=(long)b.Work.Top-b.Bounds.Top;
+            var workspace=TranslateRect(fit,-tx,-ty);
+            if (workspace==null) return false;
+            placement.Normal=workspace.Value;
             placement.Flags |= 4; // WPF_ASYNCWINDOWPLACEMENT: avoid hanging on a foreign UI thread
             return ops.SetPlacement(candidate.Handle, ref placement);
         }
         finally { if (previousContext != IntPtr.Zero) ops.SetDpi(previousContext); }
+    }
+
+    // WINDOWPLACEMENT conversions must not wrap on malformed native
+    // coordinates or extreme work-area offsets.
+    internal static Rect? TranslateRect(Rect rect,long dx,long dy)
+    {
+        long left=(long)rect.Left+dx, right=(long)rect.Right+dx;
+        long top=(long)rect.Top+dy, bottom=(long)rect.Bottom+dy;
+        if (left<int.MinValue || left>int.MaxValue || right<int.MinValue || right>int.MaxValue ||
+            top<int.MinValue || top>int.MaxValue || bottom<int.MinValue || bottom>int.MaxValue) return null;
+        return new Rect{Left=(int)left,Top=(int)top,Right=(int)right,Bottom=(int)bottom};
     }
 
     internal static Rect? FitToWorkArea(Rect old,Rect source,Rect target)

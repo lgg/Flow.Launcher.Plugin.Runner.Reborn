@@ -183,4 +183,65 @@ public class ElevatedLaunchServiceTests
         Assert.Same(process,transferred);
         Assert.Equal(1,process.DisposeCalls);
     }
+
+    [Theory]
+    [InlineData("hint")]
+    [InlineData("synchronous-place")]
+    [InlineData("faulted-place")]
+    [InlineData("canceled-place")]
+    [InlineData("disposal-no-monitor")]
+    [InlineData("disposal-no-snapshot")]
+    public async Task PostPreparationOrOptionalPlacementFailureDoesNotMisreportSuccessfulChildLaunch(string mode)
+    {
+        var notices=new List<(string Message,string Title,uint Type)>();
+        bool noMonitor=mode=="disposal-no-monitor";
+        bool noSnapshot=mode=="disposal-no-snapshot";
+        var process=new TrackingProcess{ThrowOnDispose=noMonitor||noSnapshot};
+        int starts=0,placements=0;
+        var ops=new ElevatedLaunchService.Operations
+        {
+            FileExists=_=>true,DirectoryExists=_=>true,
+            Snapshot=target=>noSnapshot?throw new IOException("fixture snapshot"):new WindowPlacementService.LaunchSnapshot(target,new Dictionary<IntPtr,WindowPlacementService.Window>(),IntPtr.Zero),
+            PositionHint=(start,_) =>
+            {
+                if(mode=="hint")
+                {
+                    start.Arguments="partially modified";
+                    throw new IOException("fixture hint");
+                }
+            },
+            Start=start=>
+            {
+                starts++;Assert.Equal("argument",start.Arguments);
+                Assert.Equal("",start.Verb);return process;
+            },
+            Place=(snapshot,p,exe,move,report)=>
+            {
+                placements++;Assert.Same(process,p);
+                if(mode=="synchronous-place")throw new IOException("fixture placement startup");
+                p!.Dispose();
+                return mode switch
+                {
+                    "faulted-place"=>Task.FromException(new IOException("fixture worker fault")),
+                    "canceled-place"=>Task.FromCanceled(new System.Threading.CancellationToken(true)),
+                    _=>Task.CompletedTask
+                };
+            }
+        };
+        Assert.Equal(0,await ElevatedLaunchService.RunAsync(Request(noMonitor?"":"display"),(m,t,k)=>notices.Add((m,t,k)),ops));
+        Assert.Equal(1,starts);
+        Assert.Equal(1,process.DisposeCalls);
+        Assert.Equal(noMonitor||noSnapshot?0:1,placements);
+        Assert.Equal(noSnapshot?2:1,notices.Count);
+        Assert.All(notices,n=>Assert.Equal(0x30u,n.Type));
+        string fragment=mode switch
+        {
+            "hint"=>"fixture hint",
+            "synchronous-place"=>"fixture placement startup",
+            "faulted-place"=>"fixture worker fault",
+            "canceled-place"=>"worker failed",
+            _=>"fixture disposal failure"
+        };
+        Assert.Contains(notices,n=>n.Message.Contains(fragment));
+    }
 }

@@ -725,4 +725,31 @@ public class RunnerIntegrationTests
         Assert.Empty(f.Host.Messages);
         Assert.Empty(f.Host.Exceptions);
     }
+
+    [Theory]
+    [InlineData("before-action","Invalid command")]
+    [InlineData("during-capture","Error: Command Path Missing")]
+    public async Task EnvironmentExpansionBecomingBlankCannotLaunchAnEmptyTarget(string stage,string expectedTitle)
+    {
+        string variable="REBORN_LAUNCH_FIXTURE_"+Guid.NewGuid().ToString("N");
+        string? prior=Environment.GetEnvironmentVariable(variable);
+        try
+        {
+            using var f=new FlowHostFixture();
+            Environment.SetEnvironmentVariable(variable,f.FileTarget("fixture.exe"));
+            f.Publish(Cmd("%"+variable+"%"));
+            var result=ResultFor(f);
+            if(stage=="before-action")Environment.SetEnvironmentVariable(variable," ");
+            else f.Runner.CaptureTarget=_=>
+            {
+                // Empty expansion is handled separately from a missing file.
+                Environment.SetEnvironmentVariable(variable,"");
+                return null;
+            };
+            Assert.False(await result.AsyncAction(null!));
+            Assert.Empty(f.Starts);
+            Assert.Equal(expectedTitle,Assert.Single(f.Host.Messages).Title);
+        }
+        finally {Environment.SetEnvironmentVariable(variable,prior);}
+    }
 }

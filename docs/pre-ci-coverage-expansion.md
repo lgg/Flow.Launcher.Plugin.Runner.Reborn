@@ -211,3 +211,7 @@ Added 56 cases: malformed escaped Unicode for all seven text fields, escaped cas
 ## Fail-closed placement identity, cleanup and helper parity (source only)
 
 Added 26 shared cases for malformed HWND/PID/creation/class evidence, invalid descendant identities, invalid strong candidate masking a verified descendant, and process-disposal/diagnostic failures. Reject incomplete candidate identity before ranking; release the placement lease even if process handle disposal throws. Linked 58 previously plugin-only shared cases (launch options, decoded paths, general boundaries and malformed helper JSON) to the independently compiled helper suite; keep settings/icon-only assertions in the plugin. Plugin floor 1749, helper floor 1020. No coverage exclusions, compilation, tests or workflow execution.
+
+## Elevated launch parity and checked workspace conversion (source only)
+
+Added 21 shared cases for best-effort elevated preparation/worker/cleanup failures and exact native rectangle translation boundaries, plus two plugin environment-expansion invalidation cases. Elevated launch keeps original arguments on optional hint failure and distinguishes an already-started child from failed relocation; handles synchronous handoff errors without leaking the caller-owned process. Use long intermediates and reject workspace conversion outside Int32 instead of wrapping native window coordinates. Plugin floor 1772, helper floor 1041. No execution or coverage measurement.

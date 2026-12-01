@@ -315,4 +315,63 @@ public class WindowMoveTests
         Assert.Equal("fixture "+failure,Assert.Throws<InvalidOperationException>(()=>TryMoveCore(Candidate,"target",ops)).Message);
         Assert.Equal(new[]{new IntPtr(-4),PriorDpi},dpi);
     }
+
+    [Theory]
+    [InlineData(0L,0L,true)]
+    [InlineData(2147483547L,0L,true)]
+    [InlineData(2147483548L,0L,false)]
+    [InlineData(-2147483648L,0L,true)]
+    [InlineData(-2147483649L,0L,false)]
+    [InlineData(0L,2147483547L,true)]
+    [InlineData(0L,2147483548L,false)]
+    [InlineData(0L,-2147483648L,true)]
+    [InlineData(0L,-2147483649L,false)]
+    [InlineData(4294967295L,0L,false)]
+    [InlineData(0L,-4294967295L,false)]
+    public void WorkspaceTranslationRejectsCoordinatesOutsideInt32WithoutWrapping(long dx,long dy,bool valid)
+    {
+        var translated=TranslateRect(R(0,0,100,100),dx,dy);
+        Assert.Equal(valid,translated.HasValue);
+        if(valid)Assert.Equal(R((int)dx,(int)dy,(int)(dx+100),(int)(dy+100)),translated!.Value);
+    }
+
+    [Theory]
+    [InlineData(false,2)]
+    [InlineData(false,3)]
+    [InlineData(true,2)]
+    [InlineData(true,3)]
+    public void OverflowInEitherWorkspaceConversionNeverIssuesNativeWrite(bool destination,int show)
+    {
+        var dpi=new List<IntPtr>();
+        int writes=0;
+        var sourceInfo=new MonitorInfo
+        {
+            Bounds=destination?R(0,0,200,200):R(0,0,100,100),
+            Work=destination?R(0,0,200,200):R(100,0,200,100)
+        };
+        var targetInfo=new MonitorInfo
+        {
+            Bounds=destination?R(int.MaxValue-10,0,int.MaxValue,200):R(0,0,200,200),
+            Work=R(0,0,200,200)
+        };
+        var ops=new MoveOperations
+        {
+            SetDpi=value=>{dpi.Add(value);return PriorDpi;},
+            StillSame=_=>true,Resolve=_=>TargetMonitor,MonitorForWindow=(_,_)=>Source,
+            MonitorInfo=(IntPtr handle,out MonitorInfo info)=>{info=handle==Source?sourceInfo:targetInfo;return true;},
+            GetPlacement=(IntPtr handle,ref WindowPlacementService.Placement placement)=>
+            {
+                placement.ShowCmd=show;
+                placement.Normal=destination?R(20,0,40,20):R(int.MaxValue-60,0,int.MaxValue-20,20);
+                return true;
+            },
+            Minimized=_=>show==2,Maximized=_=>show==3,
+            GetRect=(IntPtr handle,out Rect rect)=>throw new InvalidOperationException("Restore rectangle expected"),
+            SetPosition=(_,_,_,_,_,_,_)=>{writes++;return true;},
+            SetPlacement=(IntPtr handle,ref WindowPlacementService.Placement placement)=>{writes++;return true;}
+        };
+        Assert.False(TryMoveCore(Candidate,"target",ops));
+        Assert.Equal(0,writes);
+        Assert.Equal(new[]{new IntPtr(-4),PriorDpi},dpi);
+    }
 }
