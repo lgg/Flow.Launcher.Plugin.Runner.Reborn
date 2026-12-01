@@ -630,4 +630,63 @@ public class IconCacheTests
         Assert.False(CommandIconService.ImportResolvedIcon(command,source));
         Assert.Equal("",command.CustomIconPath);
     }
+
+    [Theory]
+    [InlineData("argument",0)]
+    [InlineData("unsupported",0)]
+    [InlineData("io",0)]
+    [InlineData("access",0)]
+    [InlineData("security",0)]
+    [InlineData("argument",1)]
+    [InlineData("unsupported",1)]
+    [InlineData("argument",2)]
+    [InlineData("unsupported",2)]
+    public void ExpectedIconResolutionErrorsRemainRecoverableAtEveryBoundary(string kind,int stage)
+    {
+        const string path=@"C:\fixture\icon.png";
+        var cache=new CommandIconService.IconValidationCache(()=>0);
+        int reads=0,loads=0;
+        Assert.Null(CommandIconService.ResolveCustomCore(path,_=>stage==0?throw PathFailure(kind):path,
+            _=>{reads++;return stage==1?throw PathFailure(kind):(12L,34L);},
+            cache,_=>{loads++;if(stage==2)throw PathFailure(kind);return true;}));
+        Assert.Equal(stage==0?0:1,reads);
+        Assert.Equal(stage==2?1:0,loads);
+        Assert.Equal(path,CommandIconService.ResolveCustomCore(path,_=>path,_=>(12L,34L),
+            cache,_=>{loads++;return true;}));
+        Assert.Equal(stage==2?2:1,loads);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("relative.png")]
+    [InlineData(@"C:relative.png")]
+    [InlineData(@"\relative.png")]
+    [InlineData("https://example.com/icon.png")]
+    [InlineData("C:\\bad\0icon.png")]
+    public void InvalidResolvedIconNeverReachesMetadataOrDecoder(string? path)
+    {
+        var cache=new CommandIconService.IconValidationCache(()=>0);
+        Assert.Null(CommandIconService.ResolveCustomCore("fixture",_=>path,
+            _=>throw new InvalidOperationException("No metadata"),cache,
+            _=>throw new InvalidOperationException("No decode")));
+    }
+
+    [Theory]
+    [InlineData(-1L,0L)]
+    [InlineData(0L,0L)]
+    [InlineData(12L,-1L)]
+    [InlineData(12L,long.MaxValue)]
+    public void InvalidIconMetadataNeverCachesDecoderResult(long length,long ticks)
+    {
+        const string path=@"C:\fixture\icon.png";
+        var cache=new CommandIconService.IconValidationCache(()=>0);
+        Assert.Null(CommandIconService.ResolveCustomCore(path,_=>path,_=>(length,ticks),cache,
+            _=>throw new InvalidOperationException("No decode for invalid metadata")));
+        int loads=0;
+        Assert.Equal(path,CommandIconService.ResolveCustomCore(path,_=>path,_=>(12L,34L),
+            cache,_=>{loads++;return true;}));
+        Assert.Equal(1,loads);
+    }
 }

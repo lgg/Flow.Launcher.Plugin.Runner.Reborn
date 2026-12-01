@@ -191,16 +191,16 @@ internal static class CommandIconService
     internal static string? ResolveCustomCore(string? configured,Func<string?,string?> find,
         Func<string,(long Length,long WriteTicks)> metadata,IconValidationCache cache,Func<string,bool> load)
     {
-        var path=find(configured);
-        if (path==null) return null;
         try
         {
+            var path=find(configured);
+            if (string.IsNullOrWhiteSpace(path) || path.IndexOf('\0')>=0 ||
+                !Path.IsPathFullyQualified(path)) return null;
             var (length,ticks)=metadata(path);
+            if (length<=0 || ticks<0 || ticks>DateTime.MaxValue.Ticks) return null;
             return cache.IsValid(path,length,ticks,load) ? path : null;
         }
-        catch (IOException) { return null; }
-        catch (UnauthorizedAccessException) { return null; }
-        catch (System.Security.SecurityException) { return null; }
+        catch (Exception ex) when (IsIconImportFailure(ex)) { return null; }
     }
 
     public static string StoreIcon(string path)
