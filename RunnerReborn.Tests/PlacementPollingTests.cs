@@ -9,7 +9,7 @@ namespace RunnerReborn.Tests;
 
 public class PlacementPollingTests
 {
-    private static WindowPlacementService.Window W(int handle,int pid=42,long start=123) => new(new IntPtr(handle),pid,start,@"C:\fixture.exe");
+    private static WindowPlacementService.Window W(int handle,int pid=42,long start=123) => new(new IntPtr(handle),pid,start,@"C:\fixture.exe","FixtureWindow");
 
     [Fact] public async Task WaitsForTwoConsecutiveObservations()
     {
@@ -75,6 +75,28 @@ public class PlacementPollingTests
         var sequence=new Queue<WindowPlacementService.Window?>(new[]{old,replacement,replacement});
         var result=await PlacementPolling.WaitForStableWindowAsync(()=>sequence.Dequeue(),()=>Task.CompletedTask,()=>false,3);
         Assert.Equal(replacement,result);
+        Assert.Empty(sequence);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task UnknownWindowClassCannotEstablishStability(string? className)
+    {
+        var unknown=W(10) with {ClassName=className};
+        var result=await PlacementPolling.WaitForStableWindowAsync(()=>unknown,
+            ()=>Task.CompletedTask,()=>false,3);
+        Assert.Null(result);
+    }
+
+    [Fact] public async Task FailedClassReadBreaksConsecutiveObservations()
+    {
+        var known=W(10);
+        var unknown=known with {ClassName=null};
+        var sequence=new Queue<WindowPlacementService.Window?>(new[]{known,unknown,known,known});
+        var result=await PlacementPolling.WaitForStableWindowAsync(()=>sequence.Dequeue(),
+            ()=>Task.CompletedTask,()=>false,4);
+        Assert.Equal(known,result);
         Assert.Empty(sequence);
     }
 }

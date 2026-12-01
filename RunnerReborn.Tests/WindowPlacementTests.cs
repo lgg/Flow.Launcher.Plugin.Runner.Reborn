@@ -259,4 +259,14 @@ public class WindowPlacementTests
     [InlineData(0x08000080,0,false)]
     public void UnknownOrExcludedExtendedStylesDoNotAuthorizeMovement(int style,int error,bool allowed)
         => Assert.Equal(allowed,WindowPlacementService.AllowsExtendedWindowStyle(style,error));
+
+    [Theory]
+    [InlineData(null,null,false)]
+    [InlineData("","",false)]
+    [InlineData("MainWindow",null,false)]
+    [InlineData(null,"MainWindow",false)]
+    [InlineData("MainWindow","MainWindow",true)]
+    [InlineData("MainWindow","ConsoleWindowClass",false)]
+    public void FinalClassIdentityRequiresTwoKnownEqualNames(string? expected,string? observed,bool same)
+        => Assert.Equal(same,WindowPlacementService.HasSameWindowClass(expected,observed));
 }

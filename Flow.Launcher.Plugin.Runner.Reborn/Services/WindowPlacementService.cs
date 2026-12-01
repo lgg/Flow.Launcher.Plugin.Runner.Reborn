@@ -354,6 +354,9 @@ internal static class WindowPlacementService
                 {
                     var name=new StringBuilder(256);
                     string? className=GetClassName(hwnd,name,name.Capacity)>0 ? name.ToString() : null;
+                    // Retain every known baseline handle, but a failed class
+                    // lookup must not authorize movement (or hide a console).
+                    if (!includeHidden && string.IsNullOrEmpty(className)) return true;
                     result.Add(new Window(hwnd,(int)pid,identity.Started,identity.Path,className,identity.PackageFamily));
                 }
             }
@@ -440,15 +443,20 @@ internal static class WindowPlacementService
         return false;
     }
 
+    // Unknown class names are not evidence of identity, even when both
+    // observations failed in the same way.
+    internal static bool HasSameWindowClass(string? expected,string? observed) =>
+        !string.IsNullOrEmpty(expected) && string.Equals(expected,observed,StringComparison.Ordinal);
+
     private static bool StillSameWindow(Window candidate)
     {
         if (!IsMovableWindow(candidate.Handle)) return false;
         if (GetWindowThreadProcessId(candidate.Handle,out var pid)==0 ||
             pid!=candidate.Pid || ReadCreationTime((int)pid)!=candidate.Started) return false;
-        if (candidate.ClassName==null) return true;
+        if (string.IsNullOrEmpty(candidate.ClassName)) return false;
         var name=new StringBuilder(256);
         return GetClassName(candidate.Handle,name,name.Capacity)>0 &&
-            string.Equals(name.ToString(),candidate.ClassName,StringComparison.Ordinal);
+            HasSameWindowClass(candidate.ClassName,name.ToString());
     }
 
     private static bool TryMove(Window candidate, string device)

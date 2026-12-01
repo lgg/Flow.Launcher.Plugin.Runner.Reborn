@@ -24,7 +24,7 @@ internal static class PlacementPolling
             if (timedOut()) break;
             if (current != null && prior != null &&
                 current.Handle == prior.Handle && current.Pid == prior.Pid && current.Started == prior.Started &&
-                string.Equals(current.ClassName,prior.ClassName,StringComparison.Ordinal))
+                WindowPlacementService.HasSameWindowClass(prior.ClassName,current.ClassName))
                 return current;
             prior = current;
         }
