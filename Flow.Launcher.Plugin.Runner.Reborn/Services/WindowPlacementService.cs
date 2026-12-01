@@ -626,7 +626,9 @@ internal static class WindowPlacementService
         {
             long live=currentStart(parent);
             if (parent==root)
-                return rootStarted<=started && (live==rootStarted || (live==0 && !parents.ContainsKey(parent)));
+                // The initial check and every parent traversal enforce
+                // started >= rootStarted, so this is already established.
+                return live==rootStarted || (live==0 && !parents.ContainsKey(parent));
             if (known.TryGetValue(parent,out long correlated) &&
                 correlated>=rootStarted && correlated<=started &&
                 (live==correlated || (live==0 && !parents.ContainsKey(parent))))
@@ -799,7 +801,11 @@ internal static class WindowPlacementService
 
     internal delegate bool ReadDisplayDevice(string device,uint index,ref DisplayDevice entry,uint flags);
 
+#if !PLACEMENT_HELPER
+    // Friendly monitor descriptions are needed by the settings UI, not
+    // by the elevated helper, which only resolves monitor identifiers.
     private static string? DisplayDescription(string device) => DisplayDescriptionCore(device,EnumDisplayDevices);
+#endif
 
     internal static string? DisplayDescriptionCore(string device,ReadDisplayDevice read)
     {

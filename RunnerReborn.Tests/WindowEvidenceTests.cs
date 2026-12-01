@@ -327,4 +327,23 @@ public class WindowEvidenceTests
         Assert.Equal(MatchEvidence.None,Evidence(candidate,snapshot,Root,150,new Dictionary<int,long>(),
             null,foreground?H(1):H(2),optIn,false,shellAssociation:true));
     }
+
+    // Exercise the chronological invariant at the exact root-start boundary.
+    [Theory]
+    [InlineData(99L,false)]
+    [InlineData(100L,true)]
+    [InlineData(101L,true)]
+    public void DescendantCanReachRootOnlyAtOrAfterRootCreation(long middleStarted,bool expected)
+    {
+        const int child=43,middle=42,root=41;
+        var parents=new Dictionary<int,int>{{child,middle},{middle,root}};
+        var reads=new List<int>();
+        Assert.Equal(expected,IsVerifiedDescendant(child,200,root,100,parents,
+            new Dictionary<int,long>(),pid=>
+            {
+                reads.Add(pid);
+                return pid==middle?middleStarted:100;
+            }));
+        Assert.Equal(expected?new[]{middle,root}:new[]{middle},reads);
+    }
 }

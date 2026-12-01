@@ -75,7 +75,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         return displays;
     }
 
-    public RunnerSettingsViewModel(PluginInitContext context)
+    public RunnerSettingsViewModel(PluginInitContext? context)
     {
         _context = context;
         SaveCommand = new RelayCommand(ExecuteSave, CanExecuteSave);
@@ -128,8 +128,11 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         get => _searchText;
         set
         {
+            // Null from a cleared binding is the same search as an empty
+            // string. Do not refresh/reset the edit pin unnecessarily.
+            value ??= "";
             if (_searchText == value) return;
-            _searchText = value ?? "";
+            _searchText = value;
             _editedFilteredCommand=null;
             OnPropertyChanged();
             _filtered?.Refresh();

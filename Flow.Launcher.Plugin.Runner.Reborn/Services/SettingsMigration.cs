@@ -74,7 +74,7 @@ internal static class SettingsMigration
         int skipped=0;
         foreach (var element in entries.EnumerateArray())
         {
-            if (element.ValueKind!=JsonValueKind.Object || HasInvalidOrDuplicateProperties(element))
+            if (IsInvalidSettingsObject(element))
             { skipped++;continue; }
             Command? command;
             try { command=deserialize(element); }
@@ -108,9 +108,9 @@ internal static class SettingsMigration
         throw new InvalidDataException("This file must contain one Runner command array.");
     }
 
-    private static bool HasInvalidOrDuplicateProperties(JsonElement element)
+    private static bool IsInvalidSettingsObject(JsonElement element)
     {
-        if (element.ValueKind!=JsonValueKind.Object) return false;
+        if (element.ValueKind!=JsonValueKind.Object) return true;
         var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try { return element.EnumerateObject().Any(p=>!seen.Add(p.Name)); }
         catch (InvalidOperationException)
@@ -128,11 +128,11 @@ internal static class SettingsMigration
         // An array or a lower-case "commands" key is not a valid host payload.
         using var document=JsonDocument.Parse(json);
         var root=document.RootElement;
-        if (root.ValueKind!=JsonValueKind.Object || HasInvalidOrDuplicateProperties(root) ||
+        if (IsInvalidSettingsObject(root) ||
             !root.TryGetProperty("Commands",out var entries) || entries.ValueKind!=JsonValueKind.Array)
             throw new InvalidDataException("Invalid host settings object.");
         foreach (var entry in entries.EnumerateArray())
-            if (entry.ValueKind!=JsonValueKind.Object || HasInvalidOrDuplicateProperties(entry))
+            if (IsInvalidSettingsObject(entry))
                 throw new InvalidDataException("Invalid or ambiguous saved command.");
         Settings loaded;
         try

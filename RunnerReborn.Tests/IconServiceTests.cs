@@ -647,7 +647,8 @@ public class IconServiceTests
                     // A very wide one-row image is inexpensive to create but
                     // exceeds the dimensional guard before pixel copying.
                     int width=mode=="oversized"?4097:64;
-                    return BitmapSource.Create(width,1,96,96,PixelFormats.Bgra32,null,new byte[width*4],width*4);
+                    int height=mode=="oversized"?1:32;
+                    return BitmapSource.Create(width,height,96,96,PixelFormats.Bgra32,null,new byte[width*height*4],width*4);
                 });
                 Assert.Equal(mode=="missing"?0:1,calls);
                 if(mode=="valid")

@@ -1125,4 +1125,110 @@ public class SettingsUiIntegrationTests
             Assert.Equal(0,f.Host.SaveCalls);
         });
     }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("object")]
+    [InlineData("placeholder")]
+    public void ActualFilterRejectsNonCommandBindingItems(string mode)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            var view=vm.FilteredCommands!;
+            object? item=mode switch
+            {
+                "null"=>null,
+                "placeholder"=>System.Windows.Data.CollectionView.NewItemPlaceholder,
+                _=>new object()
+            };
+            Assert.NotNull(view.Filter);
+            Assert.False(view.Filter!(item!));
+            Assert.True(view.Filter(Assert.Single(vm.Commands!)));
+            Assert.False(vm.HasUnsavedChanges);
+        });
+    }
+
+    [Fact]
+    public void EquivalentNullAndEmptySearchDoNotNotifyOrRebuildTheFilter()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            int searchNotifications=0,refreshes=0;
+            vm.PropertyChanged+=(_,e)=>{if(e.PropertyName==nameof(vm.SearchText))searchNotifications++;};
+            ((System.Collections.Specialized.INotifyCollectionChanged)vm.FilteredCommands!).CollectionChanged+=(_,_)=>refreshes++;
+            vm.SearchText=null!;
+            vm.SearchText="";
+            Assert.Equal(0,searchNotifications);
+            Assert.Equal(0,refreshes);
+            vm.SearchText="missing";
+            Assert.Empty(vm.FilteredCommands!.Cast<CommandViewModel>());
+            vm.SearchText=null!;
+            Assert.Single(vm.FilteredCommands.Cast<CommandViewModel>());
+            Assert.Equal(2,searchNotifications);
+            Assert.Equal(2,refreshes);
+        });
+    }
+
+    [Theory]
+    [InlineData("visible")]
+    [InlineData("hidden")]
+    [InlineData("pinned")]
+    [InlineData("none")]
+    public void ImportRetainsOnlyASelectedDraftThatBelongsToTheNewFilteredView(string mode)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            var a=Cmd("a");a.Description="original match";
+            using var f=new FlowHostFixture(a);
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            var selected=Assert.Single(vm.Commands!);
+            vm.SearchText=mode=="hidden"?"absent":"match";
+            vm.SelectedCommand=mode=="none"?null:selected;
+            if(mode=="pinned")selected.Description="renamed";
+            string path=Path.Combine(f.Folder.FullName,"import.json");
+            File.WriteAllText(path,"""[{"Shortcut":"b","Description":"match imported","Path":"https://example.org","IconMode":2}]""");
+            Assert.Equal(new RunnerSettingsViewModel.ImportSummary(1,0,0,0),vm.ImportCommands(path));
+            Assert.Equal(2,vm.Commands!.Count);
+            Assert.Same(selected,vm.Commands[0]);
+            Assert.Same(mode is "visible" or "pinned"?selected:null,vm.SelectedCommand);
+            if(mode=="hidden")Assert.Empty(vm.FilteredCommands!.Cast<CommandViewModel>());
+            else Assert.Equal(2,vm.FilteredCommands!.Cast<CommandViewModel>().Count());
+            Assert.True(vm.HasUnsavedChanges);
+            Assert.Equal(0,f.Host.SaveCalls);
+        });
+    }
+
+    [Fact]
+    public void ContextlessEditorRetainsDraftAndNeverPublishesAnUnconfirmedSave()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var vm=new RunnerSettingsViewModel(null);
+            vm.DisplayProvider=()=>throw new InvalidOperationException("display service unavailable");
+            vm.LoadCommands();
+            Assert.Single(vm.Displays);
+            var model=Assert.Single(vm.Commands!);
+            model.Description="pending";
+            vm.SaveChanges();
+            Assert.True(vm.HasUnsavedChanges);
+            Assert.True(model.IsDirty);
+            Assert.Equal("",Assert.Single(f.Host.Settings.Commands).Description);
+            Assert.Equal("t",Assert.Single(f.Runner.Query(FlowHostFixture.QueryFor("t"))).Title);
+            Assert.Equal(0,f.Host.SaveCalls);
+            Assert.Equal(0,f.Host.RequeryCalls);
+            Assert.Empty(f.Host.Messages);
+            Assert.Empty(f.Host.Warnings);
+            vm.DiscardChanges();
+            Assert.False(vm.HasUnsavedChanges);
+            Assert.Equal("",Assert.Single(vm.Commands!).Description);
+        });
+    }
 }
