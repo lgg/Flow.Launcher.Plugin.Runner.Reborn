@@ -33,25 +33,31 @@ internal static class WindowPlacementService
     internal sealed record LaunchSnapshot(Target Target, Dictionary<IntPtr, Window> Before, IntPtr Foreground, long CapturedAt = 0);
 
     #if !PLACEMENT_HELPER
-    public static IReadOnlyList<DisplayChoice> Displays()
+    public static IReadOnlyList<DisplayChoice> Displays() =>
+        EnumerateDisplays(callback=>EnumDisplayMonitors(IntPtr.Zero,IntPtr.Zero,(monitor,_,_,_)=>callback(monitor),IntPtr.Zero),
+            TryInfo,DisplayDescription,DisplayId,SetThreadDpiAwarenessContext);
+
+    internal static IReadOnlyList<DisplayChoice> EnumerateDisplays(Func<Func<IntPtr,bool>,bool> enumerate,
+        ReadMonitorInfo read,Func<string,string?> describe,Func<string,string> identify,Func<IntPtr,IntPtr> setDpi)
     {
         var result = new List<DisplayChoice>();
-        var context = SetThreadDpiAwarenessContext(new IntPtr(-4));
+        var context = setDpi(new IntPtr(-4));
         try
         {
-            bool complete=EnumDisplayMonitors(IntPtr.Zero,IntPtr.Zero,(monitor,_,_,_) =>
+            bool incompleteInfo=false;
+            bool complete=enumerate(monitor =>
             {
-                if (!TryInfo(monitor,out var info)) return true;
-                var display = DisplayDescription(info.Device);
+                if (!read(monitor,out var info)) { incompleteInfo=true; return true; }
+                var display = describe(info.Device);
                 string name = info.Device.StartsWith(@"\\.\",StringComparison.Ordinal) ? info.Device[4..] : info.Device;
                 string description = string.IsNullOrWhiteSpace(display) ? "" : $" — {display}";
-                result.Add(new DisplayChoice(DisplayId(info.Device),
+                result.Add(new DisplayChoice(identify(info.Device),
                     $"{name}{description} · {info.Bounds.Right-info.Bounds.Left} × {info.Bounds.Bottom-info.Bounds.Top}{((info.Flags & 1)!=0 ? " (Primary)" : "")}"));
                 return true;
-            },IntPtr.Zero);
-            if (!complete) throw new InvalidOperationException("Windows did not complete monitor enumeration.");
+            });
+            if (!complete || incompleteInfo) throw new InvalidOperationException("Windows did not complete monitor enumeration or provide all monitor details.");
         }
-        finally { if (context != IntPtr.Zero) SetThreadDpiAwarenessContext(context); }
+        finally { if (context != IntPtr.Zero) setDpi(context); }
         return result.OrderBy(d=>d.Label,StringComparer.OrdinalIgnoreCase).ToList();
     }
 
@@ -348,32 +354,51 @@ internal static class WindowPlacementService
     internal static bool AllowsExtendedWindowStyle(int style,int error) =>
         (style!=0 || error==0) && (style&0x08000080)==0; // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
 
-    internal static bool IsMovableWindow(IntPtr hwnd)
+    internal static bool IsMovableWindow(IntPtr hwnd) =>
+        IsMovableCore(hwnd,IsWindowVisible,h=>GetWindow(h,GwOwner),
+            h=>{int style=GetWindowLong(h,-20);return (style,Marshal.GetLastPInvokeError());},
+            GetWindowRect,h=>{int status=DwmGetWindowAttribute(h,14,out int cloaked,sizeof(int));return (status,cloaked);});
+
+    internal static bool IsMovableCore(IntPtr hwnd,Func<IntPtr,bool> visible,Func<IntPtr,IntPtr> owner,
+        Func<IntPtr,(int Style,int Error)> readStyle,ReadWindowRect readRect,Func<IntPtr,(int Status,int Cloaked)> readCloak)
     {
-        if (hwnd==IntPtr.Zero || !IsWindowVisible(hwnd) || GetWindow(hwnd,GwOwner)!=IntPtr.Zero) return false;
-        int style=GetWindowLong(hwnd,-20); // GWL_EXSTYLE
-        int error=Marshal.GetLastPInvokeError();
-        if (!AllowsExtendedWindowStyle(style,error) || !GetWindowRect(hwnd,out var rect) ||
+        if (hwnd==IntPtr.Zero || !visible(hwnd) || owner(hwnd)!=IntPtr.Zero) return false;
+        var (style,error)=readStyle(hwnd);
+        if (!AllowsExtendedWindowStyle(style,error) || !readRect(hwnd,out var rect) ||
             rect.Right<=rect.Left || rect.Bottom<=rect.Top) return false;
-        return DwmGetWindowAttribute(hwnd,14,out int cloaked,sizeof(int))!=0 || cloaked==0;
+        var (status,cloaked)=readCloak(hwnd);
+        return status!=0 || cloaked==0;
     }
 
-    private static IEnumerable<Window> SnapshotWindows(bool includeHidden=false)
+    private static IEnumerable<Window> SnapshotWindows(bool includeHidden=false) =>
+        SnapshotCore(includeHidden,callback=>EnumWindows((hwnd,_)=>callback(hwnd),IntPtr.Zero),
+            IsMovableWindow,GetWindowThreadProcessId,ProcessIdentity,ReadClassName);
+
+    internal delegate uint ReadWindowPid(IntPtr hwnd,out uint pid);
+
+    private static string? ReadClassName(IntPtr hwnd)
+    {
+        var name=new StringBuilder(256);
+        return GetClassName(hwnd,name,name.Capacity)>0 ? name.ToString() : null;
+    }
+
+    internal static IReadOnlyList<Window> SnapshotCore(bool includeHidden,
+        Func<Func<IntPtr,bool>,bool> enumerate,Func<IntPtr,bool> movable,ReadWindowPid readPid,
+        Func<uint,(long Started,string? Path,string? PackageFamily)> readIdentity,Func<IntPtr,string?> readClass)
     {
         var result=new List<Window>();
         var identities=new Dictionary<uint,(long Started,string? Path,string? PackageFamily)>();
-        bool complete=EnumWindows((hwnd,_) =>
+        bool complete=enumerate(hwnd =>
         {
-            if (!includeHidden && !IsMovableWindow(hwnd)) return true;
-            if (GetWindowThreadProcessId(hwnd,out uint pid)==0 || pid==0) return true;
+            if (!includeHidden && !movable(hwnd)) return true;
+            if (readPid(hwnd,out uint pid)==0 || pid==0) return true;
             try
             {
                 if (!identities.TryGetValue(pid,out var identity))
-                    identities[pid]=identity=ProcessIdentity(pid);
+                    identities[pid]=identity=readIdentity(pid);
                 if (identity.Started!=0 || includeHidden)
                 {
-                    var name=new StringBuilder(256);
-                    string? className=GetClassName(hwnd,name,name.Capacity)>0 ? name.ToString() : null;
+                    string? className=readClass(hwnd);
                     // Retain every known baseline handle, but a failed class
                     // lookup must not authorize movement (or hide a console).
                     if (!includeHidden && string.IsNullOrEmpty(className)) return true;
@@ -387,7 +412,7 @@ internal static class WindowPlacementService
                 if (includeHidden) result.Add(new Window(hwnd,(int)pid,0,null));
             }
             return true;
-        },IntPtr.Zero);
+        });
         if (!complete) throw new InvalidOperationException("Windows did not complete top-level window enumeration.");
         return result;
     }
@@ -499,9 +524,7 @@ internal static class WindowPlacementService
         if (GetWindowThreadProcessId(candidate.Handle,out var pid)==0 ||
             pid!=candidate.Pid || ReadCreationTime((int)pid)!=candidate.Started) return false;
         if (string.IsNullOrEmpty(candidate.ClassName)) return false;
-        var name=new StringBuilder(256);
-        return GetClassName(candidate.Handle,name,name.Capacity)>0 &&
-            HasSameWindowClass(candidate.ClassName,name.ToString());
+        return HasSameWindowClass(candidate.ClassName,ReadClassName(candidate.Handle));
     }
 
     private static bool TryMove(Window candidate,string device) =>
