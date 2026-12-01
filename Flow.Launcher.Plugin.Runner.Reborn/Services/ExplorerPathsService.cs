@@ -91,16 +91,25 @@ internal static class ExplorerPathsService
                     item = windows.Item(i);
                     if (item == null) continue;
                     dynamic window = item;
-                    if (!string.Equals(Path.GetFileName((string)window.FullName), "explorer.exe", StringComparison.OrdinalIgnoreCase))
+                    string? fullName=(string?)window.FullName;
+                    if (string.IsNullOrWhiteSpace(fullName) || fullName.IndexOf('\0')>=0 ||
+                        !string.Equals(Path.GetFileName(fullName),"explorer.exe",StringComparison.OrdinalIgnoreCase))
                         continue;
-                    if (Uri.TryCreate((string)window.LocationURL, UriKind.Absolute, out var uri) && uri.IsFile)
+                    string? location=(string?)window.LocationURL;
+                    if (string.IsNullOrWhiteSpace(location) || location.IndexOf('\0')>=0) continue;
+                    if (Uri.TryCreate(location,UriKind.Absolute,out var uri) && uri.IsFile)
                     {
                         // Reject a decoded NUL before ranking. Otherwise a malformed
                         // foreground Shell entry masks a usable Explorer window.
                         string path=uri.LocalPath;
                         if (path.IndexOf('\0')>=0 || !Path.IsPathFullyQualified(path)) continue;
-                        var handle=new IntPtr(Convert.ToInt64(window.HWND));
-                        if (handle!=IntPtr.Zero) paths.TryAdd(handle,path);
+                        // Automation HWND is an integral SHANDLE_PTR. A
+                        // coercion from bool, float, or arbitrary text could
+                        // turn malformed input into another window's handle.
+                        object? rawHandle=window.HWND;
+                        if (rawHandle is not (int or uint or long or ulong or short or ushort)) continue;
+                        var handle=new IntPtr(Convert.ToInt64(rawHandle));
+                        if (handle!=IntPtr.Zero && handle!=new IntPtr(-1)) paths.TryAdd(handle,path);
                     }
                 }
                 catch (COMException) { }

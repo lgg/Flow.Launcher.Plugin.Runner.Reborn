@@ -508,4 +508,78 @@ public class ExplorerDiscoveryTests
         Assert.Equal(mode=="null"?0:1,checks);
         Assert.Equal(mode is "null" or "managed"?0:1,releases);
     }
+
+    [Theory]
+    [InlineData("boolean")]
+    [InlineData("floating")]
+    [InlineData("decimal")]
+    [InlineData("numeric-text")]
+    [InlineData("invalid-sentinel")]
+    [InlineData("overflow")]
+    [InlineData("object")]
+    public void MalformedAutomationHandleCannotAliasAnActualWindow(string kind)
+    {
+        object raw=kind switch
+        {
+            "boolean"=>true,
+            "floating"=>42.1d,
+            "decimal"=>42m,
+            "numeric-text"=>"42",
+            "invalid-sentinel"=>-1L,
+            "overflow"=>ulong.MaxValue,
+            _=>new object()
+        };
+        var malformed=new Entry{LocationURL="file:///C:/bad",HWND=raw};
+        var valid=new Entry{LocationURL="file:///C:/good",HWND=42};
+        var result=ExplorerPathsService.DiscoverPaths(()=>new Shell(new Windows(malformed,valid)),paths=>
+        {
+            Assert.Equal(new IntPtr(42),Assert.Single(paths).Key);
+            return Values(paths);
+        });
+        Assert.Equal(new[]{@"C:\good"},result);
+    }
+
+    [Theory]
+    [InlineData("int")]
+    [InlineData("uint")]
+    [InlineData("long")]
+    [InlineData("ulong")]
+    [InlineData("short")]
+    [InlineData("ushort")]
+    public void IntegralAutomationHandlesPreserveExactIdentity(string kind)
+    {
+        object raw=kind switch
+        {
+            "int"=>(object)42,
+            "uint"=>42u,
+            "long"=>42L,
+            "ulong"=>42UL,
+            "short"=>(short)42,
+            _=>(ushort)42
+        };
+        var result=ExplorerPathsService.DiscoverPaths(
+            ()=>new Shell(new Windows(new Entry{HWND=raw})),paths=>
+            {
+                Assert.Equal(new IntPtr(42),Assert.Single(paths).Key);
+                return Values(paths);
+            });
+        Assert.Equal(new[]{@"C:\fixture"},result);
+    }
+
+    [Theory]
+    [InlineData("fullname",null)]
+    [InlineData("fullname","")]
+    [InlineData("fullname"," ")]
+    [InlineData("fullname","C:\\bad\0\\explorer.exe")]
+    [InlineData("location",null)]
+    [InlineData("location","")]
+    [InlineData("location"," ")]
+    [InlineData("location","file:///C:/bad\0folder")]
+    public void MalformedAutomationTextCannotSuppressValidWindowWithSameHandle(string field,string? value)
+    {
+        var malformed=field=="fullname"?new Entry{FullName=value}:new Entry{LocationURL=value};
+        var valid=new Entry{LocationURL="file:///C:/valid",HWND=42L};
+        var result=ExplorerPathsService.DiscoverPaths(()=>new Shell(new Windows(malformed,valid)),Values);
+        Assert.Equal(new[]{@"C:\valid"},result);
+    }
 }
