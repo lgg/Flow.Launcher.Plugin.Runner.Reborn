@@ -398,4 +398,37 @@ public class PlacementOrchestrationTests
         Assert.Equal(ChildPid,Assert.Single(h.Moves).Pid);
         Assert.Empty(h.Reports);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(7)]
+    public async Task OriginalOwnedProcessHandlePreservesCreationIdentityAfterExit(int code)
+    {
+        // Only start a finite, fixture-owned command; no UAC or GUI movement.
+        var info=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe"))
+        {
+            UseShellExecute=false,CreateNoWindow=true
+        };
+        info.ArgumentList.Add("/d");info.ArgumentList.Add("/c");
+        info.ArgumentList.Add("exit");info.ArgumentList.Add(code.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        using var child=Process.Start(info) ?? throw new InvalidOperationException("Owned process did not start.");
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        try
+        {
+            long created=Started(child);
+            Assert.True(created>0);
+            await child.WaitForExitAsync(timeout.Token);
+            Assert.Equal(code,child.ExitCode);
+            Assert.True(ProcessHasExited(child));
+            Assert.Equal(created,Started(child));
+        }
+        finally
+        {
+            if(!child.HasExited)
+            {
+                child.Kill(entireProcessTree:true);
+                child.WaitForExit(5000);
+            }
+        }
+    }
 }

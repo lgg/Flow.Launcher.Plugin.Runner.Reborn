@@ -267,3 +267,7 @@ Added 33 plugin integration cases: reload/discard during confirmed, corrupt, and
 ## Native Terminal position boundary contracts (source only)
 
 Added 22 shared cases for negative and extreme native coordinates, tiny and invalid monitor work areas, unavailable monitor handles, and available/unavailable previous DPI context. Terminal's optional 16-pixel position inset is clamped within the observed work area using long intermediates; invalid geometry or absent handles leave the original arguments unchanged. Plugin floor 2118; helper floor 1236. No execution.
+
+## Settings drag/drop and owned process lifetime (source only)
+
+Added 29 plugin UI cases for strict two-axis drag thresholds, stale or foreign draft sources, typed WPF DataObject payloads and target-container resolution, and unsaved draft preservation on failed close-time saves. The actual Drop event uses the tested typed-data handler; stale sources cannot start or reorder a drag. Added two shared native smoke cases for creation-time identity retained on the original process handle after an owned cmd process exits. No foreign window movement or UAC. Floors: 2149 plugin, 1238 helper. No execution.

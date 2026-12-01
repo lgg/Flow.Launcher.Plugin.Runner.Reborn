@@ -143,6 +143,8 @@ public partial class RunnerSettings
     {
         var item = FindAncestor<ListBoxItem>(source);
         _dragCommand = item?.DataContext as CommandViewModel;
+        if (_dragCommand!=null && _viewModel.Commands?.Contains(_dragCommand)!=true)
+            _dragCommand=null;
         _dragStartPoint = _dragCommand == null ? null : position();
     }
 
@@ -159,6 +161,13 @@ public partial class RunnerSettings
             return;
         }
         if (!_dragStartPoint.HasValue || _dragCommand == null) return;
+        // A refresh, removal or import may have replaced the item since mouse down.
+        if (_viewModel.Commands?.Contains(_dragCommand)!=true)
+        {
+            _dragStartPoint=null;
+            _dragCommand=null;
+            return;
+        }
         var diff = _dragStartPoint.Value - position();
         if (Math.Abs(diff.X) <= SystemParameters.MinimumHorizontalDragDistance &&
             Math.Abs(diff.Y) <= SystemParameters.MinimumVerticalDragDistance) return;
@@ -170,15 +179,19 @@ public partial class RunnerSettings
 
     private void LbxCommands_Drop(object sender, DragEventArgs e)
     {
-        if (!e.Data.GetDataPresent(typeof(CommandViewModel))) return;
-        var droppedData = e.Data.GetData(typeof(CommandViewModel)) as CommandViewModel;
-        var target = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
-
-        if (droppedData == null || target == null || _viewModel.Commands == null) return;
-        var targetData = LbxCommands.ItemContainerGenerator.ItemFromContainer(target) as CommandViewModel;
-        if (!TryReorderCommand(droppedData,targetData)) return;
+        if (!TryDrop(e.Data,e.OriginalSource as DependencyObject,
+            target=>LbxCommands.ItemContainerGenerator.ItemFromContainer(target) as CommandViewModel)) return;
         e.Handled=true;
         e.Effects=DragDropEffects.Move;
+    }
+
+    internal bool TryDrop(System.Windows.IDataObject data,DependencyObject? source,Func<ListBoxItem,CommandViewModel?> resolveTarget)
+    {
+        if (!data.GetDataPresent(typeof(CommandViewModel))) return false;
+        var dropped=data.GetData(typeof(CommandViewModel)) as CommandViewModel;
+        if (dropped==null || _viewModel.Commands?.Contains(dropped)!=true) return false;
+        var target=FindAncestor<ListBoxItem>(source);
+        return target!=null && TryReorderCommand(dropped,resolveTarget(target));
     }
 
     internal bool TryReorderCommand(CommandViewModel? droppedData,CommandViewModel? targetData)

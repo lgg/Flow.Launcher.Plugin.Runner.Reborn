@@ -390,4 +390,136 @@ public class SettingsPanelTests
             Assert.Equal(0,f.Host.SaveCalls);
         });
     }
+
+    [Theory]
+    [InlineData("horizontal",-1,0)]
+    [InlineData("horizontal",-1,1)]
+    [InlineData("horizontal",1,0)]
+    [InlineData("horizontal",1,1)]
+    [InlineData("vertical",-1,0)]
+    [InlineData("vertical",-1,1)]
+    [InlineData("vertical",1,0)]
+    [InlineData("vertical",1,1)]
+    [InlineData("diagonal",-1,0)]
+    [InlineData("diagonal",-1,1)]
+    [InlineData("diagonal",1,0)]
+    [InlineData("diagonal",1,1)]
+    public void DragThresholdUsesBothAxesAndIsStrictlyGreaterThanSystemMinimum(string axis,int sign,int over)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var panel=Panel(f,out var vm);
+            var entry=Assert.Single(vm.Commands!);
+            var container=new ListBoxItem{DataContext=entry};
+            var dragged=new List<CommandViewModel>();
+            panel.BeginDrag(container,()=>new Point(0,0));
+            double x=axis=="vertical"?0:sign*(SystemParameters.MinimumHorizontalDragDistance+over);
+            double y=axis=="horizontal"?0:sign*(SystemParameters.MinimumVerticalDragDistance+over);
+            panel.MoveDrag(true,()=>new Point(x,y),dragged.Add);
+            if(over==0)
+            {
+                Assert.Empty(dragged);
+                panel.MoveDrag(true,()=>new Point(SystemParameters.MinimumHorizontalDragDistance+1,0),dragged.Add);
+            }
+            Assert.Same(entry,Assert.Single(dragged));
+            panel.MoveDrag(true,()=>throw new InvalidOperationException("Consumed drag"),dragged.Add);
+        });
+    }
+
+    [Theory]
+    [InlineData("foreign")]
+    [InlineData("removed")]
+    [InlineData("replaced")]
+    [InlineData("reloaded")]
+    public void DragSourceMustStillBelongToCurrentDraftCollection(string mode)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var panel=Panel(f,out var vm);
+            var entry=Assert.Single(vm.Commands!);
+            var source=mode=="foreign"?new CommandViewModel(Cmd("foreign")):entry;
+            var container=new ListBoxItem{DataContext=source};
+            int reads=0;
+            panel.BeginDrag(container,()=>{reads++;return new Point(0,0);});
+            if(mode=="removed")vm.Delete(entry);
+            if(mode=="replaced")vm.Commands![0]=new CommandViewModel(Cmd("replacement"));
+            if(mode=="reloaded")vm.LoadCommands();
+            panel.MoveDrag(true,()=>throw new InvalidOperationException("Stale source must not read coordinates"),
+                _=>throw new InvalidOperationException("Stale source must not start a drag"));
+            Assert.Equal(mode=="foreign"?0:1,reads);
+        });
+    }
+
+    [Theory]
+    [InlineData("wrong-format")]
+    [InlineData("null-data")]
+    [InlineData("foreign-data")]
+    [InlineData("removed-data")]
+    [InlineData("no-target")]
+    [InlineData("same-target")]
+    [InlineData("foreign-target")]
+    [InlineData("removed-target")]
+    [InlineData("valid-target")]
+    public void DropValidatesTypedPayloadBeforeResolvingContainerOrMutatingOrder(string mode)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd("a"),Cmd("b"),Cmd("c"));
+            var panel=Panel(f,out var vm);
+            var a=vm.Commands![0];var b=vm.Commands[1];var c=vm.Commands[2];
+            vm.SelectedCommand=b;
+            var foreign=new CommandViewModel(Cmd("foreign"));
+            var data=new System.Windows.DataObject();
+            if(mode=="wrong-format")data.SetData(typeof(string),"unrelated");
+            else data.SetData(typeof(CommandViewModel),mode=="null-data"?(object)"wrong-type":
+                mode=="foreign-data"?foreign:a);
+            if(mode=="removed-data")vm.Commands.Remove(a);
+            if(mode=="removed-target")vm.Commands.Remove(c);
+            var before=vm.Commands.ToArray();
+            var container=new ListBoxItem{DataContext=c};
+            int resolves=0;
+            bool accepted=panel.TryDrop(data,mode=="no-target"?null:container,item=>
+            {
+                resolves++;
+                Assert.Same(container,item);
+                return mode=="same-target"?a:mode=="foreign-target"?foreign:c;
+            });
+            bool valid=mode=="valid-target";
+            Assert.Equal(valid,accepted);
+            Assert.Equal(mode is "wrong-format" or "null-data" or "foreign-data" or "removed-data" or "no-target"?0:1,resolves);
+            Assert.Equal(valid?new[]{b,c,a}:before,vm.Commands);
+            Assert.Same(valid?a:b,vm.SelectedCommand);
+        });
+    }
+
+    [Theory]
+    [InlineData("invalid")]
+    [InlineData("malformed-template")]
+    [InlineData("write-failure")]
+    [InlineData("unconfirmed")]
+    public void ClosingSettingsAfterFailedSavePreservesDraftAndPriorConfiguration(string mode)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var panel=Panel(f,out var vm);
+            var entry=Assert.Single(vm.Commands!);
+            entry.Description="Unsaved";
+            if(mode=="invalid")entry.Shortcut="";
+            if(mode=="malformed-template")entry.ArgumentsFormat="{0";
+            f.Host.FailSave=mode=="write-failure";
+            if(mode=="unconfirmed")f.Host.TransformSavedPayload=_=>"{}";
+            panel.ConfirmUnsavedSave=()=>true;
+            panel.RunnerSettings_Unloaded(panel,new RoutedEventArgs());
+            Assert.True(vm.HasUnsavedChanges);
+            Assert.True(entry.IsDirty);
+            Assert.Same(entry,Assert.Single(vm.Commands));
+            Assert.Equal("Unsaved",entry.Description);
+            Assert.Equal("",Assert.Single(f.Host.Settings.Commands).Description);
+            Assert.Equal("t",Assert.Single(f.Runner.Query(FlowHostFixture.QueryFor("t"))).Title);
+            Assert.Equal(mode is "invalid" or "malformed-template"?0:1,f.Host.SaveCalls);
+        });
+    }
 }
