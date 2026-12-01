@@ -1,8 +1,8 @@
-param([string]$ResultsDirectory = 'TestResults')
+param([string]$ResultsDirectory = 'TestResults', [ValidateSet('Plugin','Helper')][string]$Scope = 'Plugin')
 $ErrorActionPreference = 'Stop'
 $rootDirectory = Split-Path -Parent $PSScriptRoot
 $policy = Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'validation-policy.psd1')
-$MinimumExpectedTests = [int]$policy.MinimumExpectedTests
+$MinimumExpectedTests = if ($Scope -eq 'Helper') { [int]$policy.MinimumExpectedHelperTests } else { [int]$policy.MinimumExpectedTests }
 if ($MinimumExpectedTests -le 0) { throw 'Invalid minimum test count in validation policy' }
 $head = git -C $rootDirectory rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($head)) { throw 'Cannot determine test source revision' }
@@ -41,6 +41,7 @@ $root = $report.DocumentElement
 $methods = @($report.SelectNodes("//*[local-name()='method']"))
 $coveredMethods = @($methods | Where-Object { @($_.SelectNodes(".//*[local-name()='line']") | Where-Object { [int]$_.hits -gt 0 }).Count -gt 0 }).Count
 $summary = [ordered]@{
+    scope = $Scope
     commit = $head
     runId = $env:GITHUB_RUN_ID
     runAttempt = $env:GITHUB_RUN_ATTEMPT
@@ -103,6 +104,7 @@ $gapClasses = @(foreach ($class in $classes) {
     }
 })
 $gaps = [ordered]@{
+    scope = $Scope
     commit = $head
     runId = $env:GITHUB_RUN_ID
     runAttempt = $env:GITHUB_RUN_ATTEMPT
@@ -112,7 +114,7 @@ $gaps = [ordered]@{
 $gaps | ConvertTo-Json -Depth 8 | Set-Content -Encoding utf8 (Join-Path $ResultsDirectory 'coverage-gaps.json')
 
 $markdown = @"
-## Reborn validation
+## Reborn validation — $Scope
 
 | Metric | Result |
 | --- | ---: |

@@ -31,7 +31,10 @@ jobs:
           persist-credentials: false
       - name: Clear previous validation output
         shell: pwsh
-        run: if (Test-Path TestResults) { Remove-Item TestResults -Recurse -Force }
+        run: |
+          foreach ($dir in @('TestResults','HelperTestResults')) {
+            if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
+          }
       - name: Verify preinstalled SDKs and Windows Desktop runtime
         shell: pwsh
         run: |
@@ -41,6 +44,7 @@ jobs:
           $runtimes = @(dotnet --list-runtimes)
           if ($LASTEXITCODE -ne 0) { throw 'dotnet runtime command failed' }
           if (!($runtimes -match '^Microsoft.WindowsDesktop.App 9\.')) { throw '.NET 9 Windows Desktop runtime is required' }
+          if (!($runtimes -match '^Microsoft.NETCore.App 10\.')) { throw '.NET 10 runtime is required for helper tests' }
           dotnet --info
           if ($LASTEXITCODE -ne 0) { throw 'dotnet environment check failed' }
       - name: Restore
@@ -58,17 +62,25 @@ jobs:
         run: ./scripts/build-provenance.ps1
       - name: Test and coverage
         run: dotnet test RunnerReborn.Tests/RunnerReborn.Tests.csproj --no-build -c Release --collect "XPlat Code Coverage" --settings RunnerReborn.Tests/coverage.runsettings --logger trx --results-directory TestResults
+      - name: Test actual helper assembly and release entry point
+        env:
+          REBORN_HELPER_EXE: ${{ github.workspace }}/RunnerReborn.PlacementHelper/bin/Release/net10.0-windows/win-x64/RunnerReborn.PlacementHelper.exe
+        run: dotnet test RunnerReborn.HelperTests/RunnerReborn.HelperTests.csproj --no-build -c Release --collect "XPlat Code Coverage" --settings RunnerReborn.HelperTests/coverage.runsettings --logger trx --results-directory HelperTestResults
       - name: Verify that the tested outputs were not replaced
         shell: pwsh
         run: ./scripts/build-provenance.ps1 -Verify
       - name: Summarize distinct coverage report and test count
         shell: pwsh
-        run: ./scripts/summarize-coverage.ps1
+        run: |
+          ./scripts/summarize-coverage.ps1
+          ./scripts/summarize-coverage.ps1 -Scope Helper -ResultsDirectory HelperTestResults
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: runner-reborn-test-results-attempt-${{ github.run_attempt }}
-          path: TestResults/
+          path: |
+            TestResults/
+            HelperTestResults/
           if-no-files-found: warn
       - name: Package only after successful tests
         shell: pwsh

@@ -213,3 +213,5 @@ package/
 
 artifact-metadata.json
 validated/
+
+HelperTestResults/
