@@ -243,4 +243,76 @@ public class WindowMoveTests
             ConfirmMonitorCoreAsync(Candidate,"target",CancellationToken.None,ops));
         Assert.Equal(new[]{new IntPtr(-4),PriorDpi},dpi);
     }
+
+    [Fact] public void UnavailableTargetMonitorDetailsStopAfterSuccessfulSourceRead()
+    {
+        var reads=new List<IntPtr>();
+        var dpi=new List<IntPtr>();
+        var ops=new MoveOperations
+        {
+            SetDpi=value=>{dpi.Add(value);return PriorDpi;},
+            StillSame=_=>true,
+            Resolve=_=>TargetMonitor,
+            MonitorForWindow=(_,_)=>Source,
+            MonitorInfo=(IntPtr handle,out MonitorInfo info)=>
+            {
+                reads.Add(handle);
+                info=new MonitorInfo{Bounds=R(0,0,100,100),Work=R(0,0,100,100)};
+                return handle==Source;
+            },
+            GetPlacement=(IntPtr h,ref WindowPlacementService.Placement placement)=>
+                throw new InvalidOperationException("No placement read with missing target")
+        };
+        Assert.False(TryMoveCore(Candidate,"target",ops));
+        Assert.Equal(new[]{Source,TargetMonitor},reads);
+        Assert.Equal(new[]{new IntPtr(-4),PriorDpi},dpi);
+    }
+
+    [Theory]
+    [InlineData(true,false)]
+    [InlineData(false,true)]
+    public void InvalidRestoreRectangleDoesNotMoveMinimizedOrMaximizedWindow(bool minimized,bool maximized)
+    {
+        var f=new NativeFixture{Minimized=minimized,Maximized=maximized,WorkspaceRect=R(80,60,80,60)};
+        Assert.False(TryMoveCore(Candidate,"target",f.Ops()));
+        Assert.Null(f.Position);
+        Assert.Null(f.Restored);
+        Assert.Equal(new[]{new IntPtr(-4),PriorDpi},f.DpiCalls);
+    }
+
+    [Theory]
+    [InlineData("identity")]
+    [InlineData("resolve")]
+    [InlineData("monitor")]
+    [InlineData("geometry")]
+    [InlineData("write")]
+    public void ThrowingNativeMoveAdapterStillRestoresDpi(string failure)
+    {
+        var dpi=new List<IntPtr>();
+        InvalidOperationException Error()=>new("fixture "+failure);
+        var ops=new MoveOperations
+        {
+            SetDpi=value=>{dpi.Add(value);return PriorDpi;},
+            StillSame=_=>failure=="identity"?throw Error():true,
+            Resolve=_=>failure=="resolve"?throw Error():TargetMonitor,
+            MonitorForWindow=(_,_)=>failure=="monitor"?throw Error():Source,
+            MonitorInfo=(IntPtr h,out MonitorInfo info)=>
+            {
+                info=new MonitorInfo{Bounds=R(0,0,100,100),Work=R(0,0,100,100)};
+                return true;
+            },
+            GetPlacement=(IntPtr h,ref WindowPlacementService.Placement placement)=>true,
+            Minimized=_=>false,
+            Maximized=_=>false,
+            GetRect=(IntPtr h,out Rect rect)=>
+            {
+                rect=R(0,0,50,50);
+                if(failure=="geometry")throw Error();
+                return true;
+            },
+            SetPosition=(_,_,_,_,_,_,_)=>throw Error()
+        };
+        Assert.Equal("fixture "+failure,Assert.Throws<InvalidOperationException>(()=>TryMoveCore(Candidate,"target",ops)).Message);
+        Assert.Equal(new[]{new IntPtr(-4),PriorDpi},dpi);
+    }
 }

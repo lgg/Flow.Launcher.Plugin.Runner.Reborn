@@ -269,4 +269,48 @@ public class WindowPlacementTests
     [InlineData("MainWindow","ConsoleWindowClass",false)]
     public void FinalClassIdentityRequiresTwoKnownEqualNames(string? expected,string? observed,bool same)
         => Assert.Equal(same,WindowPlacementService.HasSameWindowClass(expected,observed));
+
+    [Theory]
+    [InlineData("stable","terminal-stable")]
+    [InlineData("preview","terminal-preview")]
+    [InlineData("generic","terminal-package")]
+    [InlineData("ordinary",null)]
+    public void TerminalAliasFamilyRecognizesExactWindowsAppsLocations(string kind,string? expected)
+    {
+        var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Microsoft","WindowsApps");
+        string path=kind switch
+        {
+            "stable"=>Path.Combine(root,"Microsoft.WindowsTerminal_8wekyb3d8bbwe","wt.exe"),
+            "preview"=>Path.Combine(root,"Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe","wt.exe"),
+            "generic"=>Path.Combine(root,"wt.exe"),
+            _=>Path.Combine(root,"other","wt.exe")
+        };
+        Assert.Equal(expected,WindowPlacementService.TerminalAliasFamily(path));
+        Assert.Equal(expected!=null,WindowPlacementService.IsTerminalAlias(path));
+        Assert.Equal(expected==null?path:"terminal-package",WindowPlacementService.PlacementKey(path));
+        Assert.Equal(expected ?? path,WindowPlacementService.ExpectedWindowExecutable(path));
+    }
+
+    [Fact] public void SystemTaskManagerIdentityUsesCanonicalSystemDirectorySpelling()
+    {
+        string path=Path.Combine(Environment.SystemDirectory,"TASKMGR.EXE");
+        Assert.Equal(Path.Combine(Environment.SystemDirectory,"Taskmgr.exe"),WindowPlacementService.ExpectedWindowExecutable(path));
+        Assert.Equal(@"C:\fixture\TASKMGR.EXE",WindowPlacementService.ExpectedWindowExecutable(@"C:\fixture\TASKMGR.EXE"));
+    }
+
+    [Theory]
+    [InlineData(@"C:\fixture\document.txt")]
+    [InlineData(@"C:\fixture\script.bat")]
+    [InlineData(@"C:\fixture\script.cmd")]
+    [InlineData("mailto:example@example.com")]
+    public void ShellAndBatchTargetsDoNotPromiseExecutableIdentity(string path)
+        => Assert.Null(WindowPlacementService.ExpectedWindowExecutable(path));
+
+    [Fact] public void NonTerminalSnapshotDoesNotRequestNativePositionHint()
+    {
+        var start=LaunchOptions.Build(@"C:\fixture\tool.exe","-w new",null,false,false);
+        Assert.False(WindowPlacementService.ApplyNativePositionHint(start,Snapshot(),
+            prepare:(_,_,_)=>throw new InvalidOperationException("No Terminal hint for ordinary executable")));
+        Assert.Equal("-w new",start.Arguments);
+    }
 }
