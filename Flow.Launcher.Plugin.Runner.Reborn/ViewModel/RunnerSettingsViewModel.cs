@@ -287,12 +287,13 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     private void SaveChangesCore()
     {
         if (Commands == null) return;
-        var invalid=Commands.FirstOrDefault(c => !SettingsMigration.IsValidCommand(c.GetCommand()));
+        var invalid=Commands.FirstOrDefault(c => !SettingsMigration.IsValidCommand(c.GetCommand()) ||
+            !Enum.IsDefined(c.WindowPlacement) || !Enum.IsDefined(c.IconMode));
         if (invalid!=null)
         {
             SearchText="";
             SelectedCommand=invalid;
-            ShowMessage("Invalid command", "Each command needs a single-word shortcut, a non-empty path or URL, and valid launch fields (no embedded NUL characters).");
+            ShowMessage("Invalid command", "Each command needs a single-word shortcut, a non-empty path or URL, and valid launch fields and modes (no embedded NUL characters).");
             return;
         }
         foreach (var cmd in Commands)

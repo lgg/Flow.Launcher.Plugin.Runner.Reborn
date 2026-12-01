@@ -1035,4 +1035,44 @@ public class SettingsUiIntegrationTests
             finally {property.SetValue(metadata,original);}
         });
     }
+
+    [Theory]
+    [InlineData("placement",-1)]
+    [InlineData("placement",5)]
+    [InlineData("placement",int.MaxValue)]
+    [InlineData("icon",-1)]
+    [InlineData("icon",3)]
+    [InlineData("icon",int.MaxValue)]
+    public void UnsupportedDraftModeIsSelectedWithoutWritingAndCanBeCorrected(string field,int invalid)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd("a"),Cmd("b"));
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            var model=vm.Commands![1];
+            vm.SelectedCommand=vm.Commands[0];
+            vm.SearchText="a";
+            if(field=="placement")model.WindowPlacement=(PlacementMode)invalid;
+            else model.IconMode=(CommandIconMode)invalid;
+            vm.SaveChanges();
+            Assert.Equal(0,f.Host.SaveCalls);
+            Assert.Equal(0,f.Host.RequeryCalls);
+            Assert.Equal("Invalid command",Assert.Single(f.Host.Messages).Title);
+            Assert.Same(model,vm.SelectedCommand);
+            Assert.Equal("",vm.SearchText);
+            Assert.True(vm.HasUnsavedChanges);
+            Assert.Equal(PlacementMode.SystemDefault,f.Host.Settings.Commands[1].WindowPlacement);
+            Assert.Equal(CommandIconMode.Default,f.Host.Settings.Commands[1].IconMode);
+            if(field=="placement")model.WindowPlacement=PlacementMode.SpecificMonitor;
+            else model.IconMode=CommandIconMode.Automatic;
+            vm.SaveChanges();
+            Assert.Equal(1,f.Host.SaveCalls);
+            Assert.Equal(1,f.Host.RequeryCalls);
+            Assert.False(vm.HasUnsavedChanges);
+            Assert.False(model.IsDirty);
+            Assert.Equal(model.WindowPlacement,f.Host.Settings.Commands[1].WindowPlacement);
+            Assert.Equal(model.IconMode,f.Host.Settings.Commands[1].IconMode);
+        });
+    }
 }

@@ -434,4 +434,26 @@ public class SettingsBoundaryTests
         if(roaming)Assert.StartsWith(@"C:\roaming\",probes[0]);
         if(local)Assert.StartsWith(@"C:\local\",probes[^1]);
     }
+
+    [Theory]
+    [InlineData("placement",-1)]
+    [InlineData("placement",5)]
+    [InlineData("placement",int.MaxValue)]
+    [InlineData("icon",-1)]
+    [InlineData("icon",3)]
+    [InlineData("icon",int.MaxValue)]
+    public void SavePreflightRejectsUnknownModesButLegacyImportStillNormalizes(string field,int invalid)
+    {
+        var settings=new Settings();
+        var command=new Command{Shortcut="fixture",Path="fixture.exe"};
+        settings.Commands.Add(command);
+        if(field=="placement")command.WindowPlacement=(PlacementMode)invalid;
+        else command.IconMode=(CommandIconMode)invalid;
+        Assert.Throws<InvalidDataException>(()=>SettingsMigration.ValidateSavePayload(settings));
+        var normalized=Assert.Single(SettingsMigration.Parse(JsonSerializer.Serialize(settings)));
+        Assert.Equal(PlacementMode.SystemDefault,normalized.WindowPlacement);
+        Assert.Equal(CommandIconMode.Automatic,normalized.IconMode);
+        settings.Commands[0]=normalized;
+        SettingsMigration.ValidateSavePayload(settings);
+    }
 }

@@ -181,6 +181,8 @@ internal static class SettingsMigration
         foreach (var command in settings.Commands)
         {
             if (command==null) throw new InvalidDataException("Settings cannot contain a null command.");
+            if (!Enum.IsDefined(command.WindowPlacement) || !Enum.IsDefined(command.IconMode))
+                throw new InvalidDataException("Settings cannot contain an unknown placement or icon mode.");
             ValidateText(command.Shortcut,nameof(Command.Shortcut));
             ValidateText(command.Description,nameof(Command.Description));
             ValidateText(command.Path,nameof(Command.Path));
