@@ -141,4 +141,42 @@ public class CommandSearchTests
         Assert.Same(command,Assert.Single(CommandSearch.Find(new[]{null!,command,null!},"",NoFuzzy)).Command);
         Assert.Same(command,Assert.Single(CommandSearch.Find(new[]{null!,command,null!},"t",NoFuzzy)).Command);
     }
+
+    [Theory]
+    [InlineData("\0")]
+    [InlineData("t\0")]
+    [InlineData("t \0")]
+    [InlineData("t \"a\0b\"")]
+    [InlineData("other\0 text")]
+    [InlineData("t\0ignored tail")]
+    public void MalformedQueryDoesNotEnumerateCommandsOrInvokeFuzzySearch(string query)
+        => Assert.Empty(CommandSearch.Find(UnexpectedCommands(),query,NoFuzzy));
+
+    private static System.Collections.Generic.IEnumerable<Command> UnexpectedCommands()
+    {
+        yield return ThrowUnexpectedCommand();
+    }
+
+    private static Command ThrowUnexpectedCommand() =>
+        throw new InvalidOperationException("Invalid query must not enumerate commands");
+
+    [Theory]
+    [InlineData("t ",0)]
+    [InlineData("t ",1)]
+    [InlineData("other ",0)]
+    [InlineData("other ",1)]
+    public void QueryLengthBoundaryIsCheckedBeforeParsingAndHostMatching(string prefix,int excess)
+    {
+        string query=prefix+new string('a',CommandArguments.MaximumCommandLineLength-prefix.Length+excess);
+        if(excess>0)
+        {
+            Assert.Empty(CommandSearch.Find(UnexpectedCommands(),query,NoFuzzy));
+            return;
+        }
+        var cmd=C("t","{0}");
+        var result=Assert.Single(CommandSearch.Find(new[]{cmd},query,(q,alias)=>10));
+        Assert.Same(cmd,result.Command);
+        Assert.Equal(query[prefix.Length..],Assert.Single(result.Terms));
+        Assert.Equal(prefix=="t ",result.Exact);
+    }
 }

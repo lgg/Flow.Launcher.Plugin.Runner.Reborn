@@ -15,6 +15,10 @@ internal static class CommandSearch
     // order for equal-scoring results and keeps the original query arguments.
     public static IReadOnlyList<Match> Find(IEnumerable<Command> commands, string? search, Func<string,string,int> fuzzy)
     {
+        // Pasted query text is not necessarily a valid native command line.
+        // Reject NUL or excessive input before parsing or host fuzzy matching.
+        if (search!=null && (search.Length>CommandArguments.MaximumCommandLineLength || search.IndexOf('\0')>=0))
+            return Array.Empty<Match>();
         // Keep invalid legacy entries editable in settings, but never let
         // a structurally unlaunchable exact alias suppress usable results.
         // This is the same non-I/O validation used before launching.
