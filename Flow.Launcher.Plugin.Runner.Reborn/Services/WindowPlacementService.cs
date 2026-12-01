@@ -783,8 +783,15 @@ internal static class WindowPlacementService
         var previousContext = setDpi(new IntPtr(-4));
         try
         {
-            if (!read(resolve(target.Device),out var monitor)) return arguments;
-            return TerminalArguments.WithPosition(arguments, monitor.Work.Left + 16, monitor.Work.Top + 16);
+            var handle=resolve(target.Device);
+            if (handle==IntPtr.Zero || !read(handle,out var monitor)) return arguments;
+            var work=monitor.Work;
+            if (work.Right<=work.Left || work.Bottom<=work.Top) return arguments;
+            // Keep the preferred inset inside even a very small work area
+            // and avoid Int32 overflow at the native coordinate boundary.
+            int x=(int)Math.Min((long)work.Left+16,(long)work.Right-1);
+            int y=(int)Math.Min((long)work.Top+16,(long)work.Bottom-1);
+            return TerminalArguments.WithPosition(arguments,x,y);
         }
         finally { if (previousContext != IntPtr.Zero) setDpi(previousContext); }
     }

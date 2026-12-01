@@ -155,4 +155,57 @@ public class MonitorOperationsTests
             context=>{dpi.Add(context);return H(8);}));
         Assert.Equal(new[]{H(-4),H(8)},dpi);
     }
+
+    [Theory]
+    [InlineData(0,0,1920,1080,16,16,true,false)]
+    [InlineData(0,0,1920,1080,16,16,true,true)]
+    [InlineData(-1920,-1080,0,0,-1904,-1064,true,false)]
+    [InlineData(-1920,-1080,0,0,-1904,-1064,true,true)]
+    [InlineData(100,200,101,201,100,200,true,false)]
+    [InlineData(100,200,101,201,100,200,true,true)]
+    [InlineData(-100,-200,-90,-190,-91,-191,true,false)]
+    [InlineData(-100,-200,-90,-190,-91,-191,true,true)]
+    [InlineData(2147483640,2147483640,2147483647,2147483647,2147483646,2147483646,true,false)]
+    [InlineData(2147483640,2147483640,2147483647,2147483647,2147483646,2147483646,true,true)]
+    [InlineData(-2147483648,-2147483648,-2147483620,-2147483620,-2147483632,-2147483632,true,false)]
+    [InlineData(-2147483648,-2147483648,-2147483620,-2147483620,-2147483632,-2147483632,true,true)]
+    [InlineData(0,0,0,100,0,0,false,false)]
+    [InlineData(0,0,0,100,0,0,false,true)]
+    [InlineData(0,0,100,0,0,0,false,false)]
+    [InlineData(0,0,100,0,0,0,false,true)]
+    [InlineData(10,20,9,21,0,0,false,false)]
+    [InlineData(10,20,9,21,0,0,false,true)]
+    [InlineData(10,20,11,19,0,0,false,false)]
+    [InlineData(10,20,11,19,0,0,false,true)]
+    public void TerminalHintStaysWithinValidWorkAreaWithoutIntegerOverflow(int left,int top,int right,int bottom,int x,int y,bool valid,bool dpiAvailable)
+    {
+        var dpi=new List<IntPtr>();
+        int reads=0;
+        const string args="-w new new-tab";
+        string actual=PrepareArgumentsCore(TerminalAlias,args,new Target("fixture",IntPtr.Zero),
+            _=>H(5),(IntPtr h,out MonitorInfo info)=>
+            {
+                reads++;
+                info=new MonitorInfo{Work=R(left,top,right,bottom)};
+                return true;
+            },context=>{dpi.Add(context);return dpiAvailable?H(8):IntPtr.Zero;});
+        string expected=valid?"--pos="+x.ToString(System.Globalization.CultureInfo.InvariantCulture)+","+
+            y.ToString(System.Globalization.CultureInfo.InvariantCulture)+" "+args:args;
+        Assert.Equal(expected,actual);
+        Assert.Equal(1,reads);
+        Assert.Equal(dpiAvailable?new[]{H(-4),H(8)}:new[]{H(-4)},dpi);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UnresolvedTerminalTargetNeverReachesMonitorInfoReader(bool dpiAvailable)
+    {
+        var dpi=new List<IntPtr>();
+        const string args="-w new";
+        Assert.Equal(args,PrepareArgumentsCore(TerminalAlias,args,new Target("fixture",IntPtr.Zero),
+            _=>IntPtr.Zero,(IntPtr h,out MonitorInfo info)=>throw new InvalidOperationException("No monitor handle"),
+            context=>{dpi.Add(context);return dpiAvailable?H(8):IntPtr.Zero;}));
+        Assert.Equal(dpiAvailable?new[]{H(-4),H(8)}:new[]{H(-4)},dpi);
+    }
 }

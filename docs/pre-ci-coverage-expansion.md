@@ -263,3 +263,7 @@ Added 55 plugin integration cases across monitor capture, snapshot, directory fa
 ## Deferred settings reload and host diagnostic failure contracts (source only)
 
 Added 33 plugin integration cases: reload/discard during confirmed, corrupt, and throwing saves; diagnostic callbacks throwing after validation, persistence, refresh and successful saves. Reload during an in-flight host write now waits until its actual outcome is known (in the synchronous Save finally, not a background task), preventing draft baselines from adopting tentative values. Settings notification and logging failures do not misreport persistence or erase display choices. Updated the existing reentrant discard expectation to require the final confirmed configuration on both success and failure. Plugin floor 2096; helper floor 1214. No execution.
+
+## Native Terminal position boundary contracts (source only)
+
+Added 22 shared cases for negative and extreme native coordinates, tiny and invalid monitor work areas, unavailable monitor handles, and available/unavailable previous DPI context. Terminal's optional 16-pixel position inset is clamped within the observed work area using long intermediates; invalid geometry or absent handles leave the original arguments unchanged. Plugin floor 2118; helper floor 1236. No execution.
