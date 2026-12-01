@@ -361,20 +361,13 @@ internal static class CommandIconService
     }
 
     private static BitmapSource? LoadImage(string path,int maximumSize=StoredIconSize) =>
-        LoadImageCore(path,maximumSize,ReadAssociatedImage);
+        LoadImageCore(path,maximumSize,System.Drawing.Icon.ExtractAssociatedIcon);
 
-    private static BitmapSource? ReadAssociatedImage(string path,Func<BitmapSource,BitmapSource> detach)
-    {
-        using var icon=System.Drawing.Icon.ExtractAssociatedIcon(path);
-        // Keep the native HICON alive until the scaled/frozen pixel copy has
-        // been materialized, as in the original implementation.
-        return icon==null?null:detach(Imaging.CreateBitmapSourceFromHIcon(icon.Handle,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions()));
-    }
-
-    // Shell icon extraction is a native boundary; it can return no image
-    // or an image that is too large to safely materialize.
+    // Keep extraction and handle conversion as native boundaries, while
+    // testing the actual null-icon and bounded pixel materialization logic.
     internal static BitmapSource? LoadImageCore(string path,int maximumSize,
-        Func<string,Func<BitmapSource,BitmapSource>,BitmapSource?> associatedImage)
+        Func<string,System.Drawing.Icon?> extractAssociatedIcon,
+        Func<IntPtr,BitmapSource>? convertIcon=null)
     {
         try
         {
@@ -396,7 +389,13 @@ internal static class CommandIconService
 
             if (Path.GetExtension(path).Equals(".exe",StringComparison.OrdinalIgnoreCase))
             {
-                return associatedImage(path,Detach);
+                using var icon=extractAssociatedIcon(path);
+                if (icon==null) return null;
+                // Keep HICON alive through the detached, frozen pixel copy.
+                var frame=convertIcon==null
+                    ? Imaging.CreateBitmapSourceFromHIcon(icon.Handle,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions())
+                    : convertIcon(icon.Handle);
+                return Detach(frame);
             }
 
             using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);

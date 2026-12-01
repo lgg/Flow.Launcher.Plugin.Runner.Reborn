@@ -637,20 +637,28 @@ public class IconServiceTests
             {
                 string file=Path.Combine(folder.FullName,"owned.exe");
                 if(mode!="missing")File.WriteAllText(file,"fixture");
-                int calls=0;
-                var loaded=CommandIconService.LoadImageCore(file,32,(path,detach)=>
+                int calls=0,conversions=0;
+                IntPtr observedHandle=IntPtr.Zero;
+                var loaded=CommandIconService.LoadImageCore(file,32,path=>
                 {
                     Assert.Equal(file,path);
                     calls++;
                     if(mode=="no-icon")return null;
                     if(mode=="native-error")throw new IOException("native icon unavailable");
+                    return (System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone();
+                },handle=>
+                {
+                    conversions++;
+                    observedHandle=handle;
                     // A very wide one-row image is inexpensive to create but
                     // exceeds the dimensional guard before pixel copying.
                     int width=mode=="oversized"?4097:64;
                     int height=mode=="oversized"?1:32;
-                    return detach(BitmapSource.Create(width,height,96,96,PixelFormats.Bgra32,null,new byte[width*height*4],width*4));
+                    return BitmapSource.Create(width,height,96,96,PixelFormats.Bgra32,null,new byte[width*height*4],width*4);
                 });
                 Assert.Equal(mode=="missing"?0:1,calls);
+                Assert.Equal(mode is "oversized" or "valid"?1:0,conversions);
+                if(conversions!=0)Assert.NotEqual(IntPtr.Zero,observedHandle);
                 if(mode=="valid")
                 {
                     Assert.NotNull(loaded);
@@ -677,7 +685,7 @@ public class IconServiceTests
                 string path=Path.Combine(folder.FullName,"owned.exe");
                 File.WriteAllText(path,"fixture");
                 int calls=0;
-                Assert.Null(CommandIconService.LoadImageCore(path,size,(_,_)=>{calls++;return null;}));
+                Assert.Null(CommandIconService.LoadImageCore(path,size,_=>{calls++;return null;}));
                 Assert.Equal(0,calls);
             }
             finally {folder.Delete(true);}
