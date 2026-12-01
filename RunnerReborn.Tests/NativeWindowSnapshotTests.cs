@@ -1,5 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Linq;
+using Flow.Launcher.Plugin.Runner.Reborn;
 using Xunit;
 using Flow.Launcher.Plugin.Runner.Reborn.Services;
 
@@ -23,6 +25,88 @@ public class NativeWindowSnapshotTests
         }
         finally { DestroyWindow(handle); }
     }
+
+    [Fact] public void VisibleOwnedFixtureCanBeIdentifiedAndDestroyedWindowCannotBeMoved()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            var handle=CreateWindowEx(0,"STATIC","Runner Reborn visible test fixture",0x80000000u,32,32,160,100,
+                IntPtr.Zero,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero);
+            Assert.NotEqual(IntPtr.Zero,handle);
+            WindowPlacementService.Window? candidate=null;
+            try
+            {
+                ShowWindow(handle,4); // SW_SHOWNOACTIVATE: do not steal foreground focus.
+                Assert.True(IsWindowVisible(handle));
+                var baseline=WindowPlacementService.BeforeLaunch(new("fixture-display",IntPtr.Zero));
+                candidate=baseline.Before[handle];
+                Assert.Equal(Environment.ProcessId,candidate.Pid);
+                Assert.True(candidate.Started>0);
+                Assert.Equal("Static",candidate.ClassName,ignoreCase:true);
+                Assert.True(WindowPlacementService.IsMovableWindow(handle));
+                var windows=new WindowPlacementService.PlacementOperations().Windows();
+                Assert.Contains(windows,w=>w.Handle==handle && w.Pid==candidate.Pid && w.Started==candidate.Started);
+                Assert.True(WindowPlacementService.StillSameWindow(candidate));
+                Assert.False(WindowPlacementService.StillSameWindow(candidate with {Pid=int.MaxValue}));
+                Assert.False(WindowPlacementService.StillSameWindow(candidate with {Started=candidate.Started+1}));
+                Assert.False(WindowPlacementService.StillSameWindow(candidate with {ClassName="WrongFixtureClass"}));
+                Assert.False(WindowPlacementService.StillSameWindow(candidate with {ClassName=null}));
+            }
+            finally { DestroyWindow(handle); }
+            Assert.False(WindowPlacementService.StillSameWindow(candidate!));
+        });
+    }
+
+    [Theory]
+    [InlineData(0x00000080u)]
+    [InlineData(0x08000000u)]
+    public void VisibleToolAndNoActivateWindowsAreExcludedByNativeStyles(uint extendedStyle)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            var handle=CreateWindowEx(extendedStyle,"STATIC","Runner Reborn excluded fixture",0x80000000u,32,32,160,100,
+                IntPtr.Zero,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero);
+            Assert.NotEqual(IntPtr.Zero,handle);
+            try
+            {
+                ShowWindow(handle,4);
+                Assert.True(IsWindowVisible(handle));
+                Assert.False(WindowPlacementService.IsMovableWindow(handle));
+                Assert.DoesNotContain(new WindowPlacementService.PlacementOperations().Windows(),w=>w.Handle==handle);
+                Assert.True(WindowPlacementService.BeforeLaunch(new("fixture-display",IntPtr.Zero)).Before.ContainsKey(handle));
+            }
+            finally {DestroyWindow(handle);}
+        });
+    }
+
+    [Fact] public void MonitorEnumerationAndSpecificCaptureAgreeOnConnectedDisplayIdentifiers()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            var displays=WindowPlacementService.Displays();
+            // The hosted agent may expose no desktop. The deterministic
+            // monitor-selection fixtures cover fallback independently.
+            foreach (var display in displays)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(display.Id));
+                Assert.False(string.IsNullOrWhiteSpace(display.Label));
+                var selected=WindowPlacementService.Capture(new Command{WindowPlacement=PlacementMode.SpecificMonitor,MonitorDevice=display.Id});
+                Assert.NotNull(selected);
+                Assert.Equal(display.Id,selected!.Device,ignoreCase:true);
+            }
+            var primary=WindowPlacementService.Capture(new Command{WindowPlacement=PlacementMode.PrimaryMonitor});
+            var missing=WindowPlacementService.Capture(new Command{WindowPlacement=PlacementMode.SpecificMonitor,MonitorDevice="missing-"+Guid.NewGuid()});
+            Assert.Equal(primary?.Device,missing?.Device);
+            var cursor=WindowPlacementService.Capture(new Command{WindowPlacement=PlacementMode.MouseCursor});
+            if(cursor!=null) Assert.False(string.IsNullOrWhiteSpace(cursor.Device));
+        });
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hwnd,int command);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hwnd);
 
     [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
     private static extern IntPtr CreateWindowEx(uint exStyle,string cls,string name,uint style,int x,int y,int width,int height,
