@@ -138,7 +138,20 @@ internal static class ExecutablePathResolver
         if (!string.Equals(literal,expanded,StringComparison.OrdinalIgnoreCase)) yield return expanded;
     }
 
-    private static string? FindRegisteredApp(string name,bool allowRemote)
+    private static string? FindRegisteredApp(string name,bool allowRemote) =>
+        FindRegisteredAppCore(name,allowRemote,ReadRegisteredApp,File.Exists,IsRemotePath,Path.GetFullPath);
+
+    private static string? ReadRegisteredApp(RegistryHive hive,RegistryView view,string name)
+    {
+        using var root=RegistryKey.OpenBaseKey(hive,view);
+        using var key=root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\"+name);
+        // GetValue expands REG_EXPAND_SZ itself; REG_SZ is literal.
+        return key?.GetValue(null) as string;
+    }
+
+    internal static string? FindRegisteredAppCore(string name,bool allowRemote,
+        Func<RegistryHive,RegistryView,string,string?> read,Func<string,bool> exists,
+        Func<string,bool> isRemote,Func<string,string> fullPath)
     {
         if (!Path.HasExtension(name)) name += ".exe";
         if (!Path.GetExtension(name).Equals(".exe", StringComparison.OrdinalIgnoreCase)) return null;
@@ -147,17 +160,16 @@ internal static class ExecutablePathResolver
         {
             try
             {
-                using var root = RegistryKey.OpenBaseKey(hive,view);
-                using var key = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\" + name);
-                // GetValue expands REG_EXPAND_SZ itself; REG_SZ is literal.
                 // Expanding again can redirect a valid path containing percent signs.
-                var value = UnquoteLiteralPath(key?.GetValue(null) as string);
-                if (Path.IsPathFullyQualified(value) && (allowRemote || !IsRemotePath(value)) && File.Exists(value)) return Path.GetFullPath(value);
+                var value=UnquoteLiteralPath(read(hive,view,name));
+                if (Path.IsPathFullyQualified(value) && (allowRemote || !isRemote(value)) && exists(value))
+                    return fullPath(value);
             }
             catch (SecurityException) { }
             catch (UnauthorizedAccessException) { }
             catch (IOException) { }
             catch (ArgumentException) { }
+            catch (NotSupportedException) { }
         }
         return null;
     }
