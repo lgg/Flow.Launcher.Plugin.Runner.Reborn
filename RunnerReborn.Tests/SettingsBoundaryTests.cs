@@ -131,25 +131,6 @@ public class SettingsBoundaryTests
     }
 
     [Theory]
-    [InlineData("{broken")]
-    [InlineData("{\"\\uD800\":\"value\"}")]
-    [InlineData("{\"RUNNER_REBORN_ARG_0\":\"\\uDC00\"}")]
-    [InlineData("{\"RUNNER_REBORN_ARG_0\":\"\\uD800\"}")]
-    public void MalformedHelperJsonUsesValidationExceptionAndNeverProbesTarget(string json)
-    {
-        var args=new[]{"",@"C:\fixture.cmd","","","0","0",json};
-        var error=Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(args,_=>throw new InvalidOperationException("No file probe")));
-        Assert.Contains("JSON",error.Message);
-    }
-
-    [Fact] public void EscapedUnicodeInHelperEnvironmentSurvivesStrictParsing()
-    {
-        var request=HelperLaunchRequest.Parse(new[]{"",@"C:\fixture.cmd","","","0","0",
-            """{"RUNNER_REBORN_ARG_0":"\uD83D\uDE00 \uFFFD"}"""},_=>true);
-        Assert.Equal("😀 �",request.BatchValues!["RUNNER_REBORN_ARG_0"]);
-    }
-
-    [Theory]
     [InlineData("invalid-data")]
     [InlineData("io")]
     [InlineData("denied")]

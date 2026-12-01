@@ -144,6 +144,7 @@ public class BoundaryCoverageTests
         }
     }
 
+#if !HELPER_TESTS
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
@@ -195,6 +196,7 @@ public class BoundaryCoverageTests
         Assert.False(SettingsMigration.IsValidCommand(c));
     }
 
+#endif
     [Fact] public void DisposedPlacementTicketCannotStartOrSupersedeWork()
     {
         using var ticket=PlacementCoordinator.Register();
@@ -203,10 +205,12 @@ public class BoundaryCoverageTests
         Assert.Throws<ObjectDisposedException>(()=>PlacementCoordinator.Supersede("disposed-fixture",ticket));
     }
 
+#if !HELPER_TESTS
     [Fact] public void EmptyAliasInQuotedQueryCannotMatchFuzzyOrExact()
     {
         var c=new Command{Shortcut="t",Path="tool.exe"};
         Assert.Empty(CommandSearch.Find(new[]{c},"\"\" term",(_,_)=>throw new InvalidOperationException("No valid alias")));
         Assert.Equal("t",CommandSearch.AutoComplete(null,c,null));
     }
+#endif
 }

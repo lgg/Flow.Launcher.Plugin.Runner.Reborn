@@ -351,4 +351,51 @@ public class PlacementOrchestrationTests
         Assert.Equal(1,process.DisposeCalls);
         Assert.False(lease.TryRun(()=>true,out _));
     }
+
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(false,true)]
+    [InlineData(true,false)]
+    [InlineData(true,true)]
+    public async Task ProcessDisposalFailureCannotRetainLeaseOrFaultPlacement(bool canceled,bool throwingDiagnostic)
+    {
+        var process=new TrackingProcess{ThrowOnDispose=true};
+        string key=Guid.NewGuid().ToString();
+        using var ticket=PlacementCoordinator.Register();
+        using var lease=PlacementCoordinator.Begin(key,ticket)!;
+        using var newer=PlacementCoordinator.Register();
+        if(canceled)Assert.True(PlacementCoordinator.Supersede(key,newer));
+        var h=new Harness{Windows=new[]{W(1,RootPid,150)}};
+        int reports=0;
+        string? message=null;
+        await PlaceCoreAsync(Snapshot(),process,Exe,false,text=>
+        {
+            reports++;message=text;
+            if(throwingDiagnostic)throw new IOException("fixture logging failure");
+        },h.Ops(),lease);
+        Assert.Equal(1,process.DisposeCalls);
+        Assert.Equal(canceled?0:1,h.Moves.Count);
+        Assert.Equal(canceled?0:1,reports);
+        if(!canceled)Assert.Contains("fixture disposal failure",message);
+        Assert.False(lease.TryRun(()=>true,out _));
+        using var next=PlacementCoordinator.Begin(key,newer)!;
+        Assert.True(next.TryRun(()=>true,out bool moved));
+        Assert.True(moved);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task InvalidClassOnStrongRootCannotMaskVerifiedDescendant(string? invalidClass)
+    {
+        var h=new Harness
+        {
+            Parents=new(){[RootPid]=0,[ChildPid]=RootPid},
+            Times=new(){[RootPid]=150,[ChildPid]=170},
+            Windows=new[]{W(1,RootPid,150) with {ClassName=invalidClass},W(2,ChildPid,170)}
+        };
+        await h.Place(Snapshot());
+        Assert.Equal(ChildPid,Assert.Single(h.Moves).Pid);
+        Assert.Empty(h.Reports);
+    }
 }

@@ -7,9 +7,11 @@ namespace RunnerReborn.Tests;
 internal sealed class TrackingProcess : Process
 {
     internal int DisposeCalls {get;private set;}
+    internal bool ThrowOnDispose {get;init;}
     protected override void Dispose(bool disposing)
     {
         if(disposing) DisposeCalls++;
         base.Dispose(disposing);
+        if(disposing && ThrowOnDispose) throw new System.IO.IOException("fixture disposal failure");
     }
 }

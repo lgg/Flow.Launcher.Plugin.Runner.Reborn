@@ -46,15 +46,15 @@ public class WindowPlacementTests
     }
     [Fact] public void NewRootWindowEligibleButUnrelatedIsNot()
     {
-        var root = new WindowPlacementService.Window(new IntPtr(1),Root,1000,@"C:\a.exe");
-        var unrelated = new WindowPlacementService.Window(new IntPtr(2),Other,1000,@"C:\b.exe");
+        var root = new WindowPlacementService.Window(new IntPtr(1),Root,1000,@"C:\a.exe","Main");
+        var unrelated = new WindowPlacementService.Window(new IntPtr(2),Other,1000,@"C:\b.exe","Main");
         Assert.True(WindowPlacementService.IsEligible(root,Snapshot(),Root,1000,NoChildren,@"C:\a.exe",new IntPtr(2),false));
         Assert.False(WindowPlacementService.IsEligible(unrelated,Snapshot(),Root,1000,NoChildren,@"C:\a.exe",new IntPtr(2),true));
         Assert.False(WindowPlacementService.IsEligible(root,Snapshot(),Root,900,NoChildren,null,new IntPtr(2),false));
     }
     [Fact] public void ExistingWindowRequiresOptInAndActivation()
     {
-        var existing = new WindowPlacementService.Window(new IntPtr(2),Other,900,@"C:\a.exe");
+        var existing = new WindowPlacementService.Window(new IntPtr(2),Other,900,@"C:\a.exe","Main");
         var snapshot = Snapshot(existing);
         Assert.False(WindowPlacementService.IsEligible(existing,snapshot,Root,1000,NoChildren,@"C:\a.exe",new IntPtr(2),false));
         Assert.True(WindowPlacementService.IsEligible(existing,snapshot,Root,1000,NoChildren,@"C:\a.exe",new IntPtr(2),true));
@@ -62,8 +62,8 @@ public class WindowPlacementTests
     }
     [Fact] public void ChildIdentityAndAmbiguousWindows()
     {
-        var child = new WindowPlacementService.Window(new IntPtr(3),Other,1100,@"C:\child.exe");
-        var another = new WindowPlacementService.Window(new IntPtr(4),Other,1100,@"C:\child.exe");
+        var child = new WindowPlacementService.Window(new IntPtr(3),Other,1100,@"C:\child.exe","Main");
+        var another = new WindowPlacementService.Window(new IntPtr(4),Other,1100,@"C:\child.exe","Main");
         Assert.True(WindowPlacementService.IsEligible(child,Snapshot(),Root,1000,new Dictionary<int,long>{[Other]=1100},null,IntPtr.Zero,false));
         Assert.Null(WindowPlacementService.SelectCandidate(new[]{child,another},IntPtr.Zero));
         Assert.Equal(another, WindowPlacementService.SelectCandidate(new[]{child,another},another.Handle));
@@ -75,8 +75,8 @@ public class WindowPlacementTests
     }
     [Fact] public void StrongProcessIdentityBeatsForegroundBrokerCandidate()
     {
-        var root = new WindowPlacementService.Window(new IntPtr(1),Root,1000,@"C:\a.exe");
-        var other = new WindowPlacementService.Window(new IntPtr(2),Other,1000,@"C:\a.exe");
+        var root = new WindowPlacementService.Window(new IntPtr(1),Root,1000,@"C:\a.exe","Main");
+        var other = new WindowPlacementService.Window(new IntPtr(2),Other,1000,@"C:\a.exe","Main");
         var snapshot = Snapshot();
         var candidates = new[] {
             (root, WindowPlacementService.Evidence(root,snapshot,Root,1000,NoChildren,@"C:\a.exe",other.Handle,false)),
@@ -88,14 +88,14 @@ public class WindowPlacementTests
     [Fact] public void HiddenOrInaccessibleOldWindowIsNotNew()
     {
         var old = new WindowPlacementService.Window(new IntPtr(2),Other,0,null);
-        var visible = old with { Started=1000, Path=@"C:\a.exe" };
+        var visible = old with { Started=1000, Path=@"C:\a.exe", ClassName="Main" };
         Assert.False(WindowPlacementService.IsEligible(visible,Snapshot(old),Root,1000,NoChildren,@"C:\a.exe",visible.Handle,false));
         Assert.True(WindowPlacementService.IsEligible(visible,Snapshot(old),Root,1000,NoChildren,@"C:\a.exe",visible.Handle,true));
     }
 
     [Fact] public void UnrelatedDescendantNotActivatedIsSkipped()
     {
-        var child = new WindowPlacementService.Window(new IntPtr(3),Other,1100,@"C:\updater.exe");
+        var child = new WindowPlacementService.Window(new IntPtr(3),Other,1100,@"C:\updater.exe","Main");
         Assert.False(WindowPlacementService.IsEligible(child,Snapshot(),Root,1000,new Dictionary<int,long>{[Other]=1100},@"C:\a.exe",IntPtr.Zero,false));
     }
     [Fact] public void StorePackageFamilyWorksAcrossInstallDrives()
@@ -106,7 +106,7 @@ public class WindowPlacementTests
     }
     [Fact] public void OrdinaryLiveRootDoesNotUseLooseForegroundMatch()
     {
-        var other=new WindowPlacementService.Window(new IntPtr(2),Other,1000,@"C:\app.exe");
+        var other=new WindowPlacementService.Window(new IntPtr(2),Other,1000,@"C:\app.exe","Main");
         var snapshot=Snapshot();
         Assert.Equal(WindowPlacementService.MatchEvidence.None,WindowPlacementService.Evidence(other,snapshot,Root,1000,NoChildren,@"C:\app.exe",other.Handle,true,false));
         Assert.Equal(WindowPlacementService.MatchEvidence.NewActivation,WindowPlacementService.Evidence(other,snapshot,Root,1000,NoChildren,@"C:\app.exe",other.Handle,true,true));
@@ -152,8 +152,8 @@ public class WindowPlacementTests
     }
     [Fact] public void ProtocolPlacementRequiresNewForegroundRootWindow()
     {
-        var root=new WindowPlacementService.Window(new IntPtr(1),Root,1000,@"C:\browser.exe");
-        var child=new WindowPlacementService.Window(new IntPtr(2),Other,1100,@"C:\browser.exe");
+        var root=new WindowPlacementService.Window(new IntPtr(1),Root,1000,@"C:\browser.exe","Main");
+        var child=new WindowPlacementService.Window(new IntPtr(2),Other,1100,@"C:\browser.exe","Main");
         Assert.Equal(WindowPlacementService.MatchEvidence.NewRoot,
             WindowPlacementService.Evidence(root,Snapshot(),Root,1000,NoChildren,null,root.Handle,true,true,true));
         Assert.Equal(WindowPlacementService.MatchEvidence.None,

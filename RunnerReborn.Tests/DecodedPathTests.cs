@@ -28,7 +28,9 @@ public class DecodedPathTests
         };
         Assert.Null(ResolveWith(path,null,false,false,ops));
         Assert.Null(ResolveWith(path,null,true,false,ops));
+#if !HELPER_TESTS
         Assert.Null(CommandIconService.ResolveCustom(path));
+#endif
     }
 
     [Theory]
@@ -47,6 +49,7 @@ public class DecodedPathTests
         Assert.Null(ResolveWith(@".\tool.exe",NormalizeDirectory(path),true,true,ops));
     }
 
+#if !HELPER_TESTS
     [Theory]
     [InlineData(nameof(Command.Path))]
     [InlineData(nameof(Command.WorkingDirectory))]
@@ -78,6 +81,7 @@ public class DecodedPathTests
         Assert.Equal(configured,typeof(Command).GetProperty(field)!.GetValue(Assert.Single(result.Commands)));
     }
 
+#endif
     [Theory]
     [InlineData(@"C:\fixture\literal%00.exe")]
     [InlineData(@"\\server\share\literal%00.exe")]
@@ -114,7 +118,9 @@ public class DecodedPathTests
     {
         const string url="https://example.com/a%00b";
         Assert.Equal(url,NormalizeDirectory(url));
+#if !HELPER_TESTS
         Assert.True(SettingsMigration.IsValidCommand(new Command{Shortcut="t",Path=url}));
+#endif
         Assert.Equal(url,ResolveWith(url,null,false,false,new ResolutionOperations
         {
             Exists=_=>throw new InvalidOperationException("No file probe"),

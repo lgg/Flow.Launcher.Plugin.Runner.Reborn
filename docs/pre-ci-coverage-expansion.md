@@ -207,3 +207,7 @@ Added 39 cases: in-place mutation of all twelve persisted fields at three action
 ## Strict persistence and monitor-choice edit boundaries (source only)
 
 Added 56 cases: malformed escaped Unicode for all seven text fields, escaped case-insensitive duplicate keys for every persisted field, exact 8 MB serialized/file byte limits including BOM, and display-choice lifetime across edits/reverts and multiple references. Handle deferred JSON decoding failure locally during import and saved-payload validation. Rebuild saved display choices when a draft monitor ID changes, retaining shared references and avoiding identical ItemsSource updates. Plugin suite floor 1723. No build, test, workflow or coverage measurement.
+
+## Fail-closed placement identity, cleanup and helper parity (source only)
+
+Added 26 shared cases for malformed HWND/PID/creation/class evidence, invalid descendant identities, invalid strong candidate masking a verified descendant, and process-disposal/diagnostic failures. Reject incomplete candidate identity before ranking; release the placement lease even if process handle disposal throws. Linked 58 previously plugin-only shared cases (launch options, decoded paths, general boundaries and malformed helper JSON) to the independently compiled helper suite; keep settings/icon-only assertions in the plugin. Plugin floor 1749, helper floor 1020. No coverage exclusions, compilation, tests or workflow execution.

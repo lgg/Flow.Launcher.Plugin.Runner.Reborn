@@ -202,7 +202,12 @@ internal static class WindowPlacementService
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception ex) { Report("Window placement failed: " + ex.Message); }
-        finally { launched?.Dispose(); lease?.Dispose(); }
+        finally
+        {
+            try { launched?.Dispose(); }
+            catch (Exception ex) { Report("Could not release launched process handle: "+ex.Message); }
+            finally { lease?.Dispose(); }
+        }
     }
 
     internal static bool IsIntermediateConsole(Window window, string executable) =>
@@ -211,7 +216,8 @@ internal static class WindowPlacementService
     internal static MatchEvidence Evidence(Window w, LaunchSnapshot snapshot, int root, long rootStart,
         IReadOnlyDictionary<int, long> children, string? expected, IntPtr foreground, bool moveExisting, bool allowBroker = true, bool shellAssociation = false)
     {
-        if (w.Handle == snapshot.Target.FlowWindow || w.Pid == Environment.ProcessId || w.Started == 0) return MatchEvidence.None;
+        if (w.Handle==IntPtr.Zero || w.Handle==snapshot.Target.FlowWindow || w.Pid<=0 ||
+            w.Pid==Environment.ProcessId || w.Started<=0 || string.IsNullOrEmpty(w.ClassName)) return MatchEvidence.None;
         // A pre-existing hidden window becoming visible is not a new window. When the old
         // process was inaccessible, do not assume PID/handle reuse based on missing data.
         bool isNew = !snapshot.Before.TryGetValue(w.Handle, out var old) || old.Pid != w.Pid ||
@@ -531,7 +537,7 @@ internal static class WindowPlacementService
     internal static bool IsVerifiedDescendant(int pid,long started,int root,long rootStarted,
         IReadOnlyDictionary<int,int> parents,IReadOnlyDictionary<int,long> known,Func<int,long> currentStart)
     {
-        if (started==0 || rootStarted==0 || started<rootStarted || pid==root) return false;
+        if (pid<=0 || root<=0 || started<=0 || rootStarted<=0 || started<rootStarted || pid==root) return false;
         var visited=new HashSet<int>();
         while (visited.Add(pid) && parents.TryGetValue(pid,out int parent) && parent>0)
         {

@@ -230,4 +230,50 @@ public class WindowEvidenceTests
         const string actual=@"\\?\C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1.2.3.4_x64__8wekyb3d8bbwe\WindowsTerminal.exe";
         Assert.True(MatchesTerminalInstallPath(actual,true,false,root));
     }
+
+    [Theory]
+    [InlineData("zero-handle",false)]
+    [InlineData("zero-handle",true)]
+    [InlineData("zero-pid",false)]
+    [InlineData("zero-pid",true)]
+    [InlineData("negative-pid",false)]
+    [InlineData("negative-pid",true)]
+    [InlineData("zero-time",false)]
+    [InlineData("zero-time",true)]
+    [InlineData("negative-time",false)]
+    [InlineData("negative-time",true)]
+    [InlineData("null-class",false)]
+    [InlineData("null-class",true)]
+    [InlineData("empty-class",false)]
+    [InlineData("empty-class",true)]
+    public void IncompleteCandidateIdentityNeverSuppliesPlacementEvidence(string mode,bool existing)
+    {
+        var candidate=W(1,Root,150);
+        candidate=mode switch
+        {
+            "zero-handle"=>candidate with {Handle=IntPtr.Zero},
+            "zero-pid"=>candidate with {Pid=0},
+            "negative-pid"=>candidate with {Pid=-1},
+            "zero-time"=>candidate with {Started=0},
+            "negative-time"=>candidate with {Started=-1},
+            "null-class"=>candidate with {ClassName=null},
+            "empty-class"=>candidate with {ClassName=""},
+            _=>throw new ArgumentOutOfRangeException(nameof(mode))
+        };
+        var baseline=new LaunchSnapshot(new Target("fixture",new IntPtr(99)),
+            existing?new(){[candidate.Handle]=candidate}:new(),new IntPtr(98),100);
+        Assert.Equal(MatchEvidence.None,Evidence(candidate,baseline,candidate.Pid,candidate.Started,
+            new Dictionary<int,long>{{candidate.Pid,candidate.Started}},Exe,candidate.Handle,true,true));
+    }
+
+    [Theory]
+    [InlineData(0,200,1,100)]
+    [InlineData(-1,200,1,100)]
+    [InlineData(3,200,0,100)]
+    [InlineData(3,200,-1,100)]
+    [InlineData(3,-1,1,100)]
+    [InlineData(3,200,1,-1)]
+    public void MalformedDescendantIdentityIsRejectedBeforeAnyNativeLookup(int pid,long started,int root,long rootStarted)
+        => Assert.False(IsVerifiedDescendant(pid,started,root,rootStarted,new Dictionary<int,int>{{pid,root}},
+            new Dictionary<int,long>(),_=>throw new InvalidOperationException("No valid identity")));
 }
