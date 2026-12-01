@@ -95,8 +95,17 @@ internal static class ExecutablePathResolver
         // A syntactically valid file URI may decode a percent-escaped NUL.
         // Validate the actual filesystem string before any drive or file probe.
         if (string.IsNullOrWhiteSpace(candidate) || candidate.IndexOf('\0')>=0) return null;
-        var extensions = Path.HasExtension(candidate) ? Array.Empty<string>() :
-            Extensions(ops.PathExtensions());
+        // PATHEXT is needed only after an exact extensionless probe misses.
+        // Capture it once per resolution, and preserve the standard Windows
+        // fallback if reading the process environment fails.
+        string[]? extensions=Path.HasExtension(candidate)?Array.Empty<string>():null;
+        string[] GetExtensions()
+        {
+            if (extensions!=null) return extensions;
+            try { return extensions=Extensions(ops.PathExtensions()); }
+            catch (Exception ex) when (IsResolutionFailure(ex))
+            { return extensions=DefaultExtensions.ToArray(); }
+        }
 
         string? Find(string full)
         {
@@ -114,7 +123,7 @@ internal static class ExecutablePathResolver
             }
             var exact=Checked(full);
             if (exact!=null) return exact;
-            foreach (var extension in extensions)
+            foreach (var extension in GetExtensions())
             {
                 var resolved=Checked(full+extension);
                 if (resolved!=null) return resolved;
@@ -138,20 +147,22 @@ internal static class ExecutablePathResolver
             return Find(ops.FullPathRelative(candidate,directory));
         }
 
-        foreach (var searchDirectory in ops.Directories())
+        try
         {
-            try
+            foreach (var searchDirectory in ops.Directories())
             {
-                if (!IsUsableSearchDirectory(searchDirectory)) continue;
-                var found = Find(Path.Combine(searchDirectory, candidate));
-                if (found != null) return found;
+                try
+                {
+                    if (!IsUsableSearchDirectory(searchDirectory)) continue;
+                    var found=Find(Path.Combine(searchDirectory,candidate));
+                    if (found!=null) return found;
+                }
+                catch (Exception ex) when (IsResolutionFailure(ex)) { }
             }
-            catch (ArgumentException) { }
-            catch (NotSupportedException) { }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-            catch (SecurityException) { }
         }
+        // Directory enumeration itself may fail, not only individual file
+        // probes. App Paths remains an independent resolution mechanism.
+        catch (Exception ex) when (IsResolutionFailure(ex)) { }
         // ShellExecute also honors Windows App Paths registrations. Resolve the file first
         // so validation, launch and application identity all use the same path.
         return ops.RegisteredApp(candidate,allowRemote);

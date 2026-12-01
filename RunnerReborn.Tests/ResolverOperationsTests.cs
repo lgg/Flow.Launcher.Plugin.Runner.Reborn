@@ -609,4 +609,98 @@ public class ResolverOperationsTests
         Assert.Equal(good,Resolve(bare,ops));
         Assert.Equal(new[]{bare,good},probes);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExactExtensionlessFileDoesNotRequirePathextRead(bool absolute)
+    {
+        const string expected=@"C:\fixture\tool";
+        var ops=new ResolutionOperations
+        {
+            IsRemote=_=>false,
+            Directories=()=>new[]{@"C:\fixture"},
+            Exists=p=>p==expected,
+            FullPath=p=>p,
+            PathExtensions=()=>throw new InvalidOperationException("Exact file does not require PATHEXT")
+        };
+        Assert.Equal(expected,Resolve(absolute?expected:"tool",ops));
+    }
+
+    [Theory]
+    [InlineData("argument",true)]
+    [InlineData("unsupported",true)]
+    [InlineData("io",true)]
+    [InlineData("denied",true)]
+    [InlineData("security",true)]
+    [InlineData("argument",false)]
+    [InlineData("unsupported",false)]
+    [InlineData("io",false)]
+    [InlineData("denied",false)]
+    [InlineData("security",false)]
+    public void UnavailablePathextUsesStandardExtensionsAndReadsEnvironmentOnce(string failure,bool absolute)
+    {
+        const string expected=@"C:\good\tool.cmd";
+        int reads=0;
+        var probes=new List<string>();
+        var ops=new ResolutionOperations
+        {
+            IsRemote=_=>false,Directories=()=>new[]{@"C:\missing",@"C:\good"},
+            PathExtensions=()=>{reads++;throw Failure(failure);},
+            Exists=p=>{probes.Add(p);return p==expected;},
+            FullPath=p=>p,
+            RegisteredApp=(_,_)=>throw new InvalidOperationException("No registry after resolution")
+        };
+        Assert.Equal(expected,Resolve(absolute?@"C:\good\tool":"tool",ops));
+        Assert.Equal(1,reads);
+        var expectedProbes=new List<string>();
+        foreach(var root in absolute?new[]{@"C:\good"}:new[]{@"C:\missing",@"C:\good"})
+            foreach(var ext in new[]{"",".exe",".com",".bat",".cmd"})expectedProbes.Add(root+@"\tool"+ext);
+        Assert.Equal(expectedProbes,probes);
+    }
+
+    [Theory]
+    [InlineData("argument",0)]
+    [InlineData("unsupported",0)]
+    [InlineData("io",0)]
+    [InlineData("denied",0)]
+    [InlineData("security",0)]
+    [InlineData("argument",1)]
+    [InlineData("unsupported",1)]
+    [InlineData("io",1)]
+    [InlineData("denied",1)]
+    [InlineData("security",1)]
+    [InlineData("argument",2)]
+    [InlineData("unsupported",2)]
+    [InlineData("io",2)]
+    [InlineData("denied",2)]
+    [InlineData("security",2)]
+    public void DirectoryProviderFailureDoesNotMaskIndependentAppPathsRegistration(string failure,int stage)
+    {
+        const string registered=@"C:\registered\tool.exe";
+        int registry=0;
+        var probes=new List<string>();
+        IEnumerable<string> Enumerate()
+        {
+            if(stage==1)throw Failure(failure);
+            yield return @"C:\missing";
+            throw Failure(failure);
+        }
+        var ops=new ResolutionOperations
+        {
+            Directories=()=>stage==0?throw Failure(failure):Enumerate(),
+            Exists=p=>{probes.Add(p);return false;},
+            IsRemote=_=>false,
+            RegisteredApp=(name,remote)=>
+            {
+                registry++;
+                Assert.Equal("tool.exe",name);
+                Assert.False(remote);
+                return registered;
+            }
+        };
+        Assert.Equal(registered,Resolve("tool.exe",ops));
+        Assert.Equal(1,registry);
+        Assert.Equal(stage==2?new[]{@"C:\missing\tool.exe"}:Array.Empty<string>(),probes);
+    }
 }
