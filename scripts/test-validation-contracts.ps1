@@ -1,0 +1,135 @@
+# Run only after owner authorizes validation. No build, external application,
+# release, network request, or repository write is performed by these fixtures.
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'validate-summary.ps1')
+$scriptPath = Join-Path $PSScriptRoot 'summarize-coverage.ps1'
+$policy = Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'validation-policy.psd1')
+$fixtureRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('reborn-report-fixtures-' + [Guid]::NewGuid().ToString('N'))
+$oldSummary = $env:GITHUB_STEP_SUMMARY
+$oldRunId = $env:GITHUB_RUN_ID
+$oldRunAttempt = $env:GITHUB_RUN_ATTEMPT
+$script:cases = 0
+
+function Expect-Failure([scriptblock]$Operation,[string]$Expected) {
+    $message = $null
+    try { & $Operation } catch { $message = $_.Exception.Message }
+    if ($null -eq $message -or $message -notlike "*$Expected*") {
+        throw "Expected failure containing '$Expected'; got '$message'."
+    }
+    $script:cases++
+}
+
+function New-Reports([string]$Directory,[string]$Scope,[string]$Mode) {
+    New-Item -ItemType Directory -Path $Directory -Force | Out-Null
+    $count = if ($Scope -eq 'Helper') { [int]$policy.MinimumExpectedHelperTests } else { [int]$policy.MinimumExpectedTests }
+    $assembly = if ($Scope -eq 'Helper') { 'RunnerReborn.PlacementHelper' } else { 'Flow.Launcher.Plugin.Runner.Reborn' }
+    if ($Mode -eq 'too-few') { $count-- }
+    $rowCount = if ($Mode -eq 'missing-row') { $count-1 } else { $count }
+    $rows = [System.Text.StringBuilder]::new()
+    for ($i=0; $i -lt $rowCount; $i++) {
+        $id = if ($Mode -eq 'duplicate-row' -and $i -eq 1) { 'execution-0' } elseif ($Mode -eq 'empty-id' -and $i -eq 0) { '' } else { "execution-$i" }
+        $outcome = if ($Mode -eq 'failed-row' -and $i -eq 0) { 'Failed' } else { 'Passed' }
+        [void]$rows.Append("<UnitTestResult executionId=""$id"" outcome=""$outcome"" />")
+    }
+    $passed = if ($Mode -eq 'failed-counter') { $count-1 } else { $count }
+    $failed = if ($Mode -eq 'failed-counter') { 1 } else { 0 }
+    $trx = "<TestRun><Results>$rows</Results><ResultSummary><Counters total=""$count"" executed=""$count"" passed=""$passed"" failed=""$failed"" /></ResultSummary></TestRun>"
+    if ($Mode -eq 'no-counters') { $trx = '<TestRun/>' }
+    if ($Mode -ne 'no-trx') { Set-Content -LiteralPath (Join-Path $Directory 'fixture.trx') -Value $trx -Encoding utf8 }
+    if ($Mode -eq 'multiple-trx') { Set-Content -LiteralPath (Join-Path $Directory 'duplicate.trx') -Value $trx -Encoding utf8 }
+    if ($Mode -eq 'wrong-assembly') { $assembly = 'Unexpected.Test.Assembly' }
+    $linesCovered = if ($Mode -eq 'zero-lines') { 0 } elseif ($Mode -eq 'impossible-lines') { 3 } else { 1 }
+    $branchesCovered = if ($Mode -eq 'zero-branches') { 0 } else { 1 }
+    $hits = if ($Mode -eq 'zero-methods') { 0 } else { 1 }
+    $coverage = @"
+<coverage lines-covered="$linesCovered" lines-valid="2" branches-covered="$branchesCovered" branches-valid="2">
+  <packages><package name="$assembly"><classes><class name="Fixture" filename="Fixture.cs">
+    <methods><method name="Execute"><lines><line number="1" hits="$hits" /></lines></method></methods>
+    <lines><line number="1" hits="1" branch="true" condition-coverage="50% (1/2)" /><line number="2" hits="0" branch="false" /></lines>
+  </class></classes></package></packages>
+</coverage>
+"@
+    if ($Mode -eq 'no-assembly') { $coverage = $coverage -replace '<package name="[^"]+">','<package name="">' }
+    if ($Mode -ne 'no-coverage') { Set-Content -LiteralPath (Join-Path $Directory 'coverage.cobertura.xml') -Value $coverage -Encoding utf8 }
+    if ($Mode -in @('identical-copy','different-copy')) {
+        $child = Join-Path $Directory 'copy'
+        New-Item -ItemType Directory -Path $child | Out-Null
+        $copy = if ($Mode -eq 'different-copy') { $coverage + '<!-- different -->' } else { $coverage }
+        Set-Content -LiteralPath (Join-Path $child 'coverage.cobertura.xml') -Value $copy -Encoding utf8
+    }
+}
+
+try {
+    # Never append synthetic data to the real Actions summary or impersonate
+    # actual validation evidence. All generated files are in the fixture root.
+    $env:GITHUB_STEP_SUMMARY = $null
+    $env:GITHUB_RUN_ID = 'fixture-run'
+    $env:GITHUB_RUN_ATTEMPT = 'fixture-attempt'
+    $failures = [ordered]@{
+        'no-trx'='Expected one TRX'
+        'multiple-trx'='Expected one TRX'
+        'no-coverage'='No Cobertura'
+        'different-copy'='Expected one distinct Cobertura'
+        'no-counters'='No counters'
+        'missing-row'='TRX result rows'
+        'duplicate-row'='duplicate execution ID'
+        'empty-id'='duplicate execution ID'
+        'failed-row'='non-passing result'
+        'too-few'='discovery was incomplete'
+        'failed-counter'='discovery was incomplete'
+        'wrong-assembly'='expected production assembly'
+        'no-assembly'='expected production assembly'
+        'zero-lines'='inconsistent production counters'
+        'impossible-lines'='inconsistent production counters'
+        'zero-branches'='inconsistent production counters'
+        'zero-methods'='inconsistent production counters'
+    }
+    foreach ($scope in @('Plugin','Helper')) {
+        foreach ($mode in @('normal','identical-copy')) {
+            $directory = Join-Path $fixtureRoot "$scope-$mode"
+            New-Reports $directory $scope $mode
+            & $scriptPath -ResultsDirectory $directory -Scope $scope
+            $report = Get-Content -LiteralPath (Join-Path $directory 'coverage-summary.json') -Raw | ConvertFrom-Json
+            $gaps = Get-Content -LiteralPath (Join-Path $directory 'coverage-gaps.json') -Raw | ConvertFrom-Json
+            $minimum = if ($scope -eq 'Helper') { [int]$policy.MinimumExpectedHelperTests } else { [int]$policy.MinimumExpectedTests }
+            $provenance = [pscustomobject]@{commit=$report.commit;runId='fixture-run';runAttempt='fixture-attempt'}
+            Assert-ValidatedSummary $report $provenance $scope $minimum
+            if ($gaps.scope -cne $scope -or $gaps.assembly -cne $report.assembly -or
+                $gaps.classesWithGaps.Count -ne 1 -or $gaps.classesWithGaps[0].uncoveredLines[0] -ne 2 -or
+                $gaps.classesWithGaps[0].incompleteBranchLines[0].branchesCovered -ne 1 -or
+                $gaps.classesWithGaps[0].incompleteBranchLines[0].branchesValid -ne 2) {
+                throw 'Expected class-level line and branch gaps were not retained.'
+            }
+            $script:cases++
+            if ($mode -eq 'normal') {
+                $mutations = [ordered]@{
+                    scope='wrong';assembly='wrong';minimumExpectedTests=0;executedTests=0;passedTests=0;totalTests=0;failedTests=1
+                    commit='wrong';runId='wrong';runAttempt='wrong';linesValid=0;linesCovered=3;branchesValid=0;branchesCovered=3;methodsReported=0;methodsWithHits=2
+                }
+                foreach ($field in $mutations.Keys) {
+                    $copy = $report | ConvertTo-Json | ConvertFrom-Json
+                    $copy.$field = $mutations[$field]
+                    Expect-Failure { Assert-ValidatedSummary $copy $provenance $scope $minimum } 'validation is missing'
+                }
+                foreach ($field in @('commit','runId','runAttempt')) {
+                    $copy = $provenance | ConvertTo-Json | ConvertFrom-Json
+                    $copy.$field = ''
+                    Expect-Failure { Assert-ValidatedSummary $report $copy $scope $minimum } 'validation is missing'
+                }
+            }
+        }
+        foreach ($mode in $failures.Keys) {
+            $directory = Join-Path $fixtureRoot "$scope-$mode"
+            New-Reports $directory $scope $mode
+            Expect-Failure { & $scriptPath -ResultsDirectory $directory -Scope $scope } $failures[$mode]
+            if (Test-Path -LiteralPath (Join-Path $directory 'coverage-summary.json')) { throw 'Rejected evidence produced a successful summary.' }
+        }
+    }
+    Write-Host "Coverage-report and release-gate fixtures passed: $script:cases"
+}
+finally {
+    $env:GITHUB_STEP_SUMMARY = $oldSummary
+    $env:GITHUB_RUN_ID = $oldRunId
+    $env:GITHUB_RUN_ATTEMPT = $oldRunAttempt
+    if (Test-Path -LiteralPath $fixtureRoot) { Remove-Item -LiteralPath $fixtureRoot -Recurse -Force }
+}

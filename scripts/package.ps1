@@ -12,22 +12,10 @@ try {
     $provenance = Get-Content -LiteralPath (Join-Path $root 'TestResults/build-provenance.json') -Raw | ConvertFrom-Json
     $coverage = Get-Content -LiteralPath (Join-Path $root 'TestResults/coverage-summary.json') -Raw | ConvertFrom-Json
     $policy = Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'validation-policy.psd1')
-    $minimumExpectedTests = [int]$policy.MinimumExpectedTests
-    if ($minimumExpectedTests -le 0 -or $coverage.minimumExpectedTests -ne $minimumExpectedTests -or
-        $coverage.executedTests -lt $minimumExpectedTests -or $coverage.passedTests -ne $coverage.executedTests -or
-        $coverage.totalTests -ne $coverage.executedTests -or $coverage.failedTests -ne 0 -or
-        $coverage.commit -cne $provenance.commit -or $coverage.runId -cne $provenance.runId -or
-        $coverage.runAttempt -cne $provenance.runAttempt) { throw 'Validated test summary is missing, incomplete or from a different source/run' }
-    if ($coverage.scope -cne 'Plugin') { throw 'Plugin coverage report scope mismatch' }
+    . (Join-Path $PSScriptRoot 'validate-summary.ps1')
+    Assert-ValidatedSummary -Summary $coverage -Provenance $provenance -Scope Plugin -MinimumExpectedTests ([int]$policy.MinimumExpectedTests)
     $helperCoverage = Get-Content -LiteralPath (Join-Path $root 'HelperTestResults/coverage-summary.json') -Raw | ConvertFrom-Json
-    $minimumExpectedHelperTests = [int]$policy.MinimumExpectedHelperTests
-    if ($helperCoverage.scope -cne 'Helper' -or $minimumExpectedHelperTests -le 0 -or
-        $helperCoverage.minimumExpectedTests -ne $minimumExpectedHelperTests -or
-        $helperCoverage.executedTests -lt $minimumExpectedHelperTests -or
-        $helperCoverage.passedTests -ne $helperCoverage.executedTests -or
-        $helperCoverage.totalTests -ne $helperCoverage.executedTests -or $helperCoverage.failedTests -ne 0 -or
-        $helperCoverage.commit -cne $provenance.commit -or $helperCoverage.runId -cne $provenance.runId -or
-        $helperCoverage.runAttempt -cne $provenance.runAttempt) { throw 'Helper validation is missing, incomplete or from a different source/run' }
+    Assert-ValidatedSummary -Summary $helperCoverage -Provenance $provenance -Scope Helper -MinimumExpectedTests ([int]$policy.MinimumExpectedHelperTests)
     $builtHash = $provenance.pluginDllSha256
     dotnet publish Flow.Launcher.Plugin.Runner.Reborn/Flow.Launcher.Plugin.Runner.Reborn.csproj -c Release --no-build --no-restore --self-contained false -o $package
     if ($LASTEXITCODE -ne 0) { throw 'Plugin publish failed' }

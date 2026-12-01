@@ -33,3 +33,5 @@ The [official manifest repository](https://github.com/Flow-Launcher/Flow.Launche
 Archive verification also checks the helper's self-contained runtime inventory and compares SHA-256 of the plugin DLL and helper DLL/EXE directly from the ZIP entry streams to the pre-test build record. See [the portability audit](pre-ci-portability-audit.md).
 
 Build provenance also includes the actual test assembly (`Flow.Launcher.Plugin.Runner.Reborn.Tests.dll`), in addition to the test copy of the production plugin and both helper binaries. Verification rejects missing or changed test binaries before packaging.
+
+Before restoring packages, the authorized workflow executes isolated synthetic report/release-gate fixtures in temporary storage. The report parser requires every TRX result row to pass with a unique execution ID and verifies the exact expected Cobertura assembly name for each scope. Both summaries must have consistent positive coverage counters and matching nonempty source/run/attempt provenance. Synthetic reports never enter the real coverage artifacts or the xUnit count.

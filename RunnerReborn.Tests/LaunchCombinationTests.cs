@@ -172,7 +172,8 @@ public class LaunchCombinationTests
         {
             Assert.Same(captured,relocatedTarget);
             Assert.Equal(file,relocatedExecutable);
-            Assert.Equal(move,relocatedMove);
+            Assert.True(relocatedMove.HasValue);
+            Assert.Equal(move,relocatedMove.Value);
         }
     }
 

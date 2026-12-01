@@ -47,6 +47,9 @@ jobs:
           if (!($runtimes -match '^Microsoft.NETCore.App 10\.')) { throw '.NET 10 runtime is required for helper tests' }
           dotnet --info
           if ($LASTEXITCODE -ne 0) { throw 'dotnet environment check failed' }
+      - name: Validate report and release-gate contracts
+        shell: pwsh
+        run: ./scripts/test-validation-contracts.ps1
       - name: Restore
         run: dotnet restore Flow.Launcher.Plugin.Runner.Reborn.sln
       - name: Build

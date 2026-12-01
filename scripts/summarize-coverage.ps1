@@ -27,8 +27,17 @@ $passed = 0
 $failed = 0
 foreach ($file in $trxFiles) {
     [xml]$trx = Get-Content -LiteralPath $file.FullName -Raw
-    $c = $trx.SelectSingleNode("//*[local-name()='ResultSummary']/*[local-name()='Counters']")
+    $c = $trx.SelectSingleNode("/*[local-name()='TestRun']/*[local-name()='ResultSummary']/*[local-name()='Counters']")
     if (!$c) { throw "No counters in $($file.Name)." }
+    $rows = @($trx.SelectNodes("/*[local-name()='TestRun']/*[local-name()='Results']/*[local-name()='UnitTestResult']"))
+    $ids = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    if ($rows.Count -ne [int]$c.total) { throw 'TRX result rows do not match test counters.' }
+    foreach ($row in $rows) {
+        $id = $row.GetAttribute('executionId')
+        if ([string]::IsNullOrWhiteSpace($id) -or !$ids.Add($id) -or $row.GetAttribute('outcome') -cne 'Passed') {
+            throw 'TRX contains a missing or duplicate execution ID or a non-passing result.'
+        }
+    }
     $total += [int]$c.total
     $executed += [int]$c.executed
     $passed += [int]$c.passed
@@ -38,10 +47,16 @@ if ($executed -lt $MinimumExpectedTests -or $passed -ne $executed -or $executed 
 
 [xml]$report = Get-Content -LiteralPath $coverageFiles[0].FullName -Raw
 $root = $report.DocumentElement
+$expectedModule = if ($Scope -eq 'Helper') { 'RunnerReborn.PlacementHelper' } else { 'Flow.Launcher.Plugin.Runner.Reborn' }
+$modules = @($report.SelectNodes("/*[local-name()='coverage']/*[local-name()='packages']/*[local-name()='package']"))
+if ($modules.Count -ne 1 -or $modules[0].GetAttribute('name') -cne $expectedModule) {
+    throw "Cobertura report does not contain exactly the expected production assembly: $expectedModule."
+}
 $methods = @($report.SelectNodes("//*[local-name()='method']"))
 $coveredMethods = @($methods | Where-Object { @($_.SelectNodes(".//*[local-name()='line']") | Where-Object { [int]$_.hits -gt 0 }).Count -gt 0 }).Count
 $summary = [ordered]@{
     scope = $Scope
+    assembly = $expectedModule
     commit = $head
     runId = $env:GITHUB_RUN_ID
     runAttempt = $env:GITHUB_RUN_ATTEMPT
@@ -105,6 +120,7 @@ $gapClasses = @(foreach ($class in $classes) {
 })
 $gaps = [ordered]@{
     scope = $Scope
+    assembly = $expectedModule
     commit = $head
     runId = $env:GITHUB_RUN_ID
     runAttempt = $env:GITHUB_RUN_ATTEMPT
