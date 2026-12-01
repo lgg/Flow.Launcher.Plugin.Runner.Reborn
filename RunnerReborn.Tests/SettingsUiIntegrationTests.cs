@@ -542,7 +542,7 @@ public class SettingsUiIntegrationTests
             Assert.Equal(fail?"":"Saved snapshot",f.Host.Settings.Commands[0].Description);
             Assert.Equal(fail?"a":"Saved snapshot",Assert.Single(f.Runner.Query(FlowHostFixture.QueryFor("a"))).Title);
             Assert.Equal(fail?"Could not save settings":"Your changes have been saved!",Assert.Single(f.Host.Messages).Title);
-            bool matchesConfirmed=fail?mode=="revert":mode=="discard";
+            bool matchesConfirmed=mode=="discard" || fail && mode=="revert";
             Assert.Equal(!matchesConfirmed,vm.HasUnsavedChanges);
             if(mode=="edit")
             {
@@ -614,6 +614,123 @@ public class SettingsUiIntegrationTests
             Assert.False(model.IsDirty);
             Assert.Equal(edit?"Later draft":"First snapshot",Assert.Single(f.Host.Settings.Commands).Description);
             Assert.Equal(fail||edit?2:1,f.Host.SaveCalls);
+        });
+    }
+
+    [Theory]
+    [InlineData("reload","success")]
+    [InlineData("reload","corrupt")]
+    [InlineData("reload","throw")]
+    [InlineData("discard","success")]
+    [InlineData("discard","corrupt")]
+    [InlineData("discard","throw")]
+    [InlineData("both","success")]
+    [InlineData("both","corrupt")]
+    [InlineData("both","throw")]
+    public void ReloadOrDiscardDuringSaveUsesOnlyFinalConfirmedSettings(string action,string outcome)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            var model=Assert.Single(vm.Commands!);
+            model.Description="Pending";
+            vm.SelectedCommand=model;
+            bool retainedDuringWrite=false;
+            f.Host.BeforeSave=()=>
+            {
+                if(action=="reload"||action=="both")vm.LoadCommands();
+                if(action=="discard"||action=="both")vm.DiscardChanges();
+                retainedDuringWrite=ReferenceEquals(model,vm.Commands![0]);
+                if(outcome=="throw")throw new IOException("fixture storage failure");
+            };
+            if(outcome=="corrupt")f.Host.TransformSavedPayload=_=>"{}";
+            vm.SaveChanges();
+            Assert.True(retainedDuringWrite);
+            var active=Assert.Single(vm.Commands!);
+            Assert.NotSame(model,active);
+            Assert.Equal(outcome=="success"?"Pending":"",active.Description);
+            Assert.Equal(active.Description,Assert.Single(f.Host.Settings.Commands).Description);
+            Assert.False(active.IsDirty);
+            Assert.False(vm.HasUnsavedChanges);
+            Assert.Null(vm.SelectedCommand);
+            Assert.False(vm.SaveCommand.CanExecute(null));
+            Assert.Equal(1,f.Host.SaveCalls);
+            Assert.Equal(outcome=="success"?1:0,f.Host.RequeryCalls);
+        });
+    }
+
+    [Theory]
+    [InlineData("success",0)]
+    [InlineData("success",1)]
+    [InlineData("success",2)]
+    [InlineData("success",3)]
+    [InlineData("requery",0)]
+    [InlineData("requery",1)]
+    [InlineData("requery",2)]
+    [InlineData("requery",3)]
+    [InlineData("invalid",0)]
+    [InlineData("invalid",1)]
+    [InlineData("invalid",2)]
+    [InlineData("invalid",3)]
+    [InlineData("template",0)]
+    [InlineData("template",1)]
+    [InlineData("template",2)]
+    [InlineData("template",3)]
+    [InlineData("failed-save",0)]
+    [InlineData("failed-save",1)]
+    [InlineData("failed-save",2)]
+    [InlineData("failed-save",3)]
+    [InlineData("display-refresh",0)]
+    [InlineData("display-refresh",1)]
+    [InlineData("display-refresh",2)]
+    [InlineData("display-refresh",3)]
+    public void HostNotificationAndLoggingFailuresDoNotCorruptSettingsState(string mode,int flags)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.DisplayProvider=()=>new[]{new Flow.Launcher.Plugin.Runner.Reborn.Services.DisplayChoice("display","Display")};
+            vm.LoadCommands();
+            f.Host.FailMessages=(flags&1)!=0;
+            f.Host.FailWarnings=(flags&2)!=0;
+            var model=Assert.Single(vm.Commands!);
+            if(mode=="display-refresh")
+            {
+                var old=vm.Displays;
+                vm.DisplayProvider=()=>throw new IOException("fixture display failure");
+                vm.RefreshDisplays();
+                Assert.Same(old,vm.Displays);
+                Assert.False(vm.HasUnsavedChanges);
+                Assert.Single(f.Host.Warnings);
+                Assert.Empty(f.Host.Messages);
+                Assert.Equal(0,f.Host.SaveCalls);
+                return;
+            }
+            model.Description="New";
+            if(mode=="invalid")model.Shortcut="bad alias";
+            if(mode=="template")model.ArgumentsFormat="{0";
+            f.Host.FailRequery=mode=="requery";
+            f.Host.FailSave=mode=="failed-save";
+            vm.SaveChanges();
+            bool success=mode=="success"||mode=="requery";
+            Assert.Equal(success?"New":"",Assert.Single(f.Host.Settings.Commands).Description);
+            Assert.Equal(success?"New":"t",Assert.Single(f.Runner.Query(FlowHostFixture.QueryFor("t"))).Title);
+            Assert.Equal(!success,vm.HasUnsavedChanges);
+            Assert.Equal(!success,model.IsDirty);
+            Assert.Equal(!success,vm.SaveCommand.CanExecute(null));
+            Assert.Equal(mode is "invalid" or "template"?0:1,f.Host.SaveCalls);
+            Assert.Equal(success?1:0,f.Host.RequeryCalls);
+            Assert.Equal(mode=="requery"?1:0,f.Host.Warnings.Count);
+            Assert.Equal(mode switch
+            {
+                "invalid"=>"Invalid command",
+                "template"=>"Invalid arguments for t",
+                "failed-save"=>"Could not save settings",
+                _=>"Your changes have been saved!"
+            },Assert.Single(f.Host.Messages).Title);
         });
     }
 }

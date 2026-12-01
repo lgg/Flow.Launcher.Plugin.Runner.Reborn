@@ -23,6 +23,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     private readonly HashSet<CommandViewModel> _subscribed=new();
     private bool _hasUnsavedChanges;
     private bool _saving;
+    private bool _reloadAfterSave;
     private string _searchText = string.Empty;
     private CommandViewModel? _selectedCommand;
     private IReadOnlyList<DisplayChoice> _nativeDisplays = Array.Empty<DisplayChoice>();
@@ -33,7 +34,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     public void RefreshDisplays()
     {
         try { _nativeDisplays=DisplayProvider(); }
-        catch (Exception ex) { _context?.API.LogWarn(nameof(RunnerSettingsViewModel),"Could not enumerate displays: "+ex.Message); }
+        catch (Exception ex) { Warn("Could not enumerate displays: "+ex.Message); }
         RebuildDisplayChoices();
     }
 
@@ -158,6 +159,10 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
     public void LoadCommands()
     {
+        // The host temporarily holds the pending payload during Save. Reload
+        // only after it has either been confirmed or restored, including
+        // when an editor requests Discard while a save is in progress.
+        if (_saving) { _reloadAfterSave=true; return; }
         Commands = new ObservableCollection<CommandViewModel>(
             Runner.Settings.Commands.Where(c => c != null).Select(c => new CommandViewModel(c)));
 
@@ -245,6 +250,11 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         finally
         {
             _saving=false;
+            if (_reloadAfterSave)
+            {
+                _reloadAfterSave=false;
+                LoadCommands();
+            }
             CommandManager.InvalidateRequerySuggested();
         }
     }
@@ -257,7 +267,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         {
             SearchText="";
             SelectedCommand=invalid;
-            _context!.API.ShowMsg("Invalid command", "Each command needs a single-word shortcut, a non-empty path or URL, and valid launch fields (no embedded NUL characters).");
+            ShowMessage("Invalid command", "Each command needs a single-word shortcut, a non-empty path or URL, and valid launch fields (no embedded NUL characters).");
             return;
         }
         foreach (var cmd in Commands)
@@ -270,7 +280,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             {
                 SearchText="";
                 SelectedCommand=cmd;
-                _context!.API.ShowMsg("Invalid arguments for " + cmd.Shortcut, ex.Message);
+                ShowMessage("Invalid arguments for " + cmd.Shortcut, ex.Message);
                 return;
             }
             // Missing files are preserved for portable/offline configurations; execution and icons fall back safely.
@@ -292,7 +302,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         {
             Runner.Settings.Commands = prior;
             RefreshDirtyState();
-            _context!.API.ShowMsg("Could not save settings", ex.Message);
+            ShowMessage("Could not save settings", ex.Message);
             return;
         }
 
@@ -306,12 +316,24 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
         RefreshDirtyState();
         try { _context!.API.ReQuery(); }
-        catch (Exception ex) { _context!.API.LogWarn(nameof(RunnerSettingsViewModel),"Saved settings, but could not refresh search: "+ex.Message); }
+        catch (Exception ex) { Warn("Saved settings, but could not refresh search: "+ex.Message); }
 
         int unresolved = replacement.Count(c => ExecutablePathResolver.Resolve(c.Path,c.WorkingDirectory,allowRemote:false)==null);
         int missingIcons = replacement.Count(c => c.IconMode == CommandIconMode.Custom && CommandIconService.ResolveCustom(c.CustomIconPath) == null);
-        _context!.API.ShowMsg("Your changes have been saved!",
+        ShowMessage("Your changes have been saved!",
             unresolved + missingIcons == 0 ? "" : $"{unresolved} command paths not verified locally and {missingIcons} unavailable icons were preserved.");
+    }
+
+    private void ShowMessage(string title,string message)
+    {
+        try { _context?.API.ShowMsg(title,message); }
+        catch (Exception) { /* Notification does not change persistence status. */ }
+    }
+
+    private void Warn(string message)
+    {
+        try { _context?.API.LogWarn(nameof(RunnerSettingsViewModel),message); }
+        catch (Exception) { /* The host may be shutting down. */ }
     }
 
     public void Delete(CommandViewModel cmdToDelete)

@@ -259,3 +259,7 @@ Added 12 plugin integration cases for direct and command-based nested save calls
 ## Host diagnostic failure matrix (source only)
 
 Added 55 plugin integration cases across monitor capture, snapshot, directory fallback, missing helper, relocation, missing target, process/Explorer error, stale result, malformed template and UAC cancellation, with independently failing host message/warning/exception-logging callbacks. Diagnostics now remain best effort on every launch outcome; successful launches are not aborted by a warning and genuine errors still return false. Plugin floor 2063; helper floor 1214. No execution.
+
+## Deferred settings reload and host diagnostic failure contracts (source only)
+
+Added 33 plugin integration cases: reload/discard during confirmed, corrupt, and throwing saves; diagnostic callbacks throwing after validation, persistence, refresh and successful saves. Reload during an in-flight host write now waits until its actual outcome is known (in the synchronous Save finally, not a background task), preventing draft baselines from adopting tentative values. Settings notification and logging failures do not misreport persistence or erase display choices. Updated the existing reentrant discard expectation to require the final confirmed configuration on both success and failure. Plugin floor 2096; helper floor 1214. No execution.
