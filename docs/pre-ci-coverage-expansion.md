@@ -323,3 +323,10 @@ Added 20 plugin cases: nested older/newer observations (including equal clock ti
 ## Captured executable identity, independent elevated placement policy and verified icon reuse (source only)
 
 Added 62 plugin cases, including 48 shared helper cases. Capture executable templates before the same asynchronous Explorer boundary as working-directory templates, retaining their normalized text without a second environment expansion. The elevated helper independently enforces the existing Terminal new-window/ambiguous-option policy even when the incoming wire flag requests relocation. When an existing content-addressed icon is verified byte-for-byte, invalidate stale negative metadata-cache observations so an externally repaired asset is immediately usable. New floors: 2445 plugin, 1405 helper and 297 PowerShell scenarios. No build, test, workflow execution or measured coverage; filters and authorization gates unchanged.
+
+
+## Post-diagnostic corrective coverage pass (2026-12-01)
+
+The owner-authorized hosted diagnostic run [46680516898](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46680516898) measured the source at `36d25b6`. The plugin reported 2326/2400 lines, 2382/2494 branches and 427/449 methods with hits; the helper reported 1149/1169 lines, 1426/1470 branches and 196/207 methods with hits. Both suites executed completely, but 17 test executions failed. The PowerShell contract fixtures passed 297/297. See [the targeted corrective work and remaining measurement boundaries](coverage-gap-followup.md).
+
+The current source-defined floors after the corrective pass are 2557 plugin cases, 1457 helper cases and 297 PowerShell fixtures (4311 total planned executions). These are counts from the source diff and linked fixtures, **not** a new measured coverage result. No build, test, workflow dispatch or release was performed for this corrective pass.

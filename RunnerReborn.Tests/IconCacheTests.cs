@@ -141,9 +141,9 @@ public class IconCacheTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void ValidationCacheRetainsPositiveAndNegativeResultsUntilMetadataChanges(bool valid)
+    public void ValidationCacheRetainsPositiveAndNegativeResultsWithinLifetimeUntilMetadataChanges(bool valid)
     {
-        var cache=new CommandIconService.IconValidationCache();
+        var cache=new CommandIconService.IconValidationCache(()=>0);
         int reads=0;
         bool Load(string path){reads++;return reads==1?valid:!valid;}
         const string path=@"C:\fixture\icon.png";
@@ -160,7 +160,7 @@ public class IconCacheTests
 
     [Fact] public void ValidationCacheExplicitInvalidationDoesNotDropUnrelatedEntries()
     {
-        var cache=new CommandIconService.IconValidationCache();
+        var cache=new CommandIconService.IconValidationCache(()=>0);
         const string a=@"C:\a.png",b=@"C:\b.png";
         Assert.True(cache.IsValid(a,10,20,_=>true));
         Assert.False(cache.IsValid(b,10,20,_=>false));
@@ -173,7 +173,7 @@ public class IconCacheTests
 
     [Fact] public void ValidationCacheBoundsEntriesAndDoesNotEvictOnCacheHit()
     {
-        var cache=new CommandIconService.IconValidationCache();
+        var cache=new CommandIconService.IconValidationCache(()=>0);
         int reads=0;
         bool Load(string _){reads++;return true;}
         for(int i=0;i<128;i++)Assert.True(cache.IsValid(@"C:\icons\"+i+".png",10,20,Load));
@@ -187,7 +187,7 @@ public class IconCacheTests
 
     [Fact] public void ThrowingImageLoaderCannotCacheAnUnverifiedResult()
     {
-        var cache=new CommandIconService.IconValidationCache();
+        var cache=new CommandIconService.IconValidationCache(()=>0);
         const string path=@"C:\fixture.png";
         Assert.Throws<IOException>(()=>cache.IsValid(path,10,20,_=>throw new IOException("fixture")));
         Assert.True(cache.IsValid(path,10,20,_=>true));
@@ -203,7 +203,7 @@ public class IconCacheTests
     [InlineData("invalidate-other",true)]
     public void InFlightImageValidationCannotRepopulateCacheAfterInvalidation(string mode,bool originalValid)
     {
-        var cache=new CommandIconService.IconValidationCache();
+        var cache=new CommandIconService.IconValidationCache(()=>0);
         const string path=@"C:\fixture\icon.png",other=@"C:\fixture\other.png";
         Assert.True(cache.IsValid(other,1,1,_=>true));
         bool result=cache.IsValid(path,128,100,_=>
@@ -242,7 +242,7 @@ public class IconCacheTests
     {
         using var entered=new System.Threading.ManualResetEventSlim();
         using var release=new System.Threading.ManualResetEventSlim();
-        var images=new CommandIconService.IconValidationCache();
+        var images=new CommandIconService.IconValidationCache(()=>0);
         var targets=new CommandIconService.AutomaticIconCache();
         var command=new Command{Path="fixture"};
         const string path=@"C:\fixture\icon.png";
@@ -279,7 +279,7 @@ public class IconCacheTests
     [InlineData(true,true)]
     public void EarlierValidationCompletionCannotReplaceNewerObservation(bool oldValid,bool changedMetadata)
     {
-        var cache=new CommandIconService.IconValidationCache();
+        var cache=new CommandIconService.IconValidationCache(()=>0);
         const string path=@"C:\fixture\icon.png";
         long newLength=changedMetadata?129:128;
         long newWrite=changedMetadata?101:100;
@@ -332,7 +332,7 @@ public class IconCacheTests
     [Fact]
     public void RefreshingExistingImageAtCapacityPreservesOtherEntries()
     {
-        var cache=new CommandIconService.IconValidationCache();
+        var cache=new CommandIconService.IconValidationCache(()=>0);
         const string first=@"C:\icons\0.png",last=@"C:\icons\127.png";
         for(int j=0;j<128;j++)cache.IsValid(@"C:\icons\"+j+".png",10,20,_=>true);
         Assert.False(cache.IsValid(first,11,21,_=>false));
@@ -374,7 +374,7 @@ public class IconCacheTests
         }
         else
         {
-            var cache=new CommandIconService.IconValidationCache();
+            var cache=new CommandIconService.IconValidationCache(()=>0);
             for(int j=0;j<128;j++)cache.IsValid(@"C:\icons\"+j+".png",10,20,_=>true);
             Assert.False(cache.IsValid(key,10,20,_=>
             {
