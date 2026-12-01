@@ -323,10 +323,19 @@ internal static class WindowPlacementService
         try
         {
             return GetProcessTimes(p.SafeHandle,out long created,out _,out _,out _)
-                ? DateTime.FromFileTimeUtc(created).Ticks : 0;
+                ? CreationTicks(created) : 0;
         }
         catch (InvalidOperationException) { return 0; }
         catch (System.ComponentModel.Win32Exception) { return 0; }
+    }
+
+    // A missing or malformed FILETIME is not positive process identity.
+    // Fail closed rather than treating zero as 1601 or throwing during polling.
+    private static long CreationTicks(long created)
+    {
+        if (created<=0) return 0;
+        try { return DateTime.FromFileTimeUtc(created).Ticks; }
+        catch (ArgumentOutOfRangeException) { return 0; }
     }
 
     internal delegate (bool Success,int Error) ReadImageName(IntPtr handle,StringBuilder name,ref int length);
@@ -359,7 +368,7 @@ internal static class WindowPlacementService
         try
         {
             var (success,created)=ops.Times(handle);
-            return success ? DateTime.FromFileTimeUtc(created).Ticks : 0;
+            return success ? CreationTicks(created) : 0;
         }
         finally { ops.Close(handle); }
     }
@@ -374,7 +383,8 @@ internal static class WindowPlacementService
         try
         {
             var (success,created)=ops.Times(handle);
-            if (!success) return default;
+            long started=success ? CreationTicks(created) : 0;
+            if (started==0) return default;
             // Avoid allocating a 64 KB buffer per process on every observation.
             var text=new StringBuilder(1024);
             int size=text.Capacity;
@@ -397,7 +407,7 @@ internal static class WindowPlacementService
                     if (ops.PackageName(handle,ref length,value)==0) family=value.ToString();
                 }
             }
-            return (DateTime.FromFileTimeUtc(created).Ticks,path,family);
+            return (started,path,family);
         }
         finally { ops.Close(handle); }
     }

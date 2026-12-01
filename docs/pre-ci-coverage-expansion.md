@@ -179,3 +179,7 @@ The helper project also executes 118 existing path, window identity/geometry, na
 ## Validation script coverage (source only)
 
 Added 76 isolated PowerShell scenarios covering both report scopes, duplicate and missing reports, distinct/identical collector copies, mismatched TRX counters/results, duplicate execution IDs, failed rows, incorrect production assembly, inconsistent counters, exact class-level gap reporting and per-field package-gate provenance failures. These are separate from xUnit discovery counts. The historical successful Cobertura and TRX artifact was inspected read-only to confirm the actual assembly-name and result-row formats. The report parser and package gate now fail closed on mismatched scope/assembly, missing or duplicate row IDs and non-passing rows. Synthetic fixtures write only to their own temporary directory and are never published as coverage. No script execution, build, test, dispatch or coverage measurement in this pass.
+
+## Process identity decision matrix (source only)
+
+Added 101 source-defined cases in both assemblies: exhaustive shell-association, correlated descendant and broker evidence combinations, candidate priority independent of enumeration order, and malformed native FILETIME validation. Invalid zero, negative and out-of-range process creation timestamps now fail closed before image/package probes. Existing coverage exclusions were not changed. No execution or coverage measurement.

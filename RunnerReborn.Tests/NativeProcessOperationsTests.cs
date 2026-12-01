@@ -234,4 +234,47 @@ public class NativeProcessOperationsTests
         Assert.Empty(f.ImageSizes);
         Assert.Empty(f.PackageSizes);
     }
+
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(-1L)]
+    [InlineData(long.MinValue)]
+    [InlineData(long.MaxValue)]
+    public void InvalidNativeCreationTimeCannotAuthorizeWindowIdentity(long fileTime)
+    {
+        var closed=new List<IntPtr>();
+        int images=0,packages=0;
+        var ops=new ProcessOperations
+        {
+            Open=_=>Handle, Close=closed.Add, Times=_=>(true,fileTime),
+            ImageName=(IntPtr h,System.Text.StringBuilder name,ref int length)=>{images++;return (true,0);},
+            PackageName=(IntPtr h,ref uint length,System.Text.StringBuilder? name)=>{packages++;return 0;}
+        };
+        Assert.Equal(0L,ReadCreationTimeCore(42,ops));
+        Assert.Equal((0L,(string?)null,(string?)null),ProcessIdentityCore(42,ops));
+        Assert.Equal(new[]{Handle,Handle},closed);
+        Assert.Equal(0,images);
+        Assert.Equal(0,packages);
+    }
+
+    [Theory]
+    [InlineData(1L)]
+    [InlineData(116444736000000000L)]
+    [InlineData(2650467743999999999L)]
+    public void ValidNativeCreationTimeUsesIdenticalTicksInBothReaders(long fileTime)
+    {
+        var closed=new List<IntPtr>();
+        var ops=new ProcessOperations
+        {
+            Open=_=>Handle, Close=closed.Add, Times=_=>(true,fileTime),
+            ImageName=(IntPtr h,System.Text.StringBuilder name,ref int length)=>
+            {name.Append(@"C:\fixture\app.exe");return (true,0);},
+            PackageName=(IntPtr h,ref uint length,System.Text.StringBuilder? name)=>
+                throw new InvalidOperationException("Ordinary executable must not probe package family")
+        };
+        long expected=DateTime.FromFileTimeUtc(fileTime).Ticks;
+        Assert.Equal(expected,ReadCreationTimeCore(42,ops));
+        Assert.Equal((expected,@"C:\fixture\app.exe",(string?)null),ProcessIdentityCore(42,ops));
+        Assert.Equal(new[]{Handle,Handle},closed);
+    }
 }
