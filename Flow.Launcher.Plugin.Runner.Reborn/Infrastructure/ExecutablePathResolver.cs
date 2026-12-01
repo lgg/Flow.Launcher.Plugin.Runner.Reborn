@@ -224,7 +224,9 @@ internal static class ExecutablePathResolver
         return path.Length>=2 && Slash(path[0]) && Slash(path[1]);
     }
 
-    internal static bool IsRemotePath(string path)
+    internal static bool IsRemotePath(string path) => IsRemotePathCore(path,GetDriveType);
+
+    internal static bool IsRemotePathCore(string path,Func<string,uint> driveType)
     {
         // Extended DOS paths still name a local or mapped drive, not a UNC share.
         // Leave other device namespaces conservative, including extended UNC.
@@ -233,7 +235,7 @@ internal static class ExecutablePathResolver
             path=path[4..];
         if (IsUncPath(path) || path.StartsWith(@"\\",StringComparison.Ordinal)) return true;
         var root=Path.GetPathRoot(path);
-        return !string.IsNullOrEmpty(root) && GetDriveType(root)==4; // DRIVE_REMOTE
+        return !string.IsNullOrEmpty(root) && driveType(root)==4; // DRIVE_REMOTE
     }
 
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]
@@ -291,7 +293,11 @@ internal static class ExecutablePathResolver
             Uri.TryCreate(path,UriKind.Absolute,out var uri) && uri.IsFile ? uri.LocalPath : path;
     }
 
-    public static string? WorkingDirectory(string? configured, string executable, Func<string?> explorer)
+    public static string? WorkingDirectory(string? configured, string executable, Func<string?> explorer) =>
+        WorkingDirectoryCore(configured,executable,explorer,Path.GetFullPath);
+
+    internal static string? WorkingDirectoryCore(string? configured,string executable,Func<string?> explorer,
+        Func<string,string,string> fullPath)
     {
         var path=NormalizeDirectory(configured);
         if (string.Equals(path,"{explorer}",StringComparison.OrdinalIgnoreCase)) path=explorer() ?? "";
@@ -307,7 +313,11 @@ internal static class ExecutablePathResolver
             // Path.GetFullPath can throw for invalid or overlong combined
             // paths. Preserve the requested value so SelectWorkingDirectory
             // can report the failure and apply the documented fallback.
-            try { return Path.GetFullPath(path,executableDirectory); }
+            try
+            {
+                var combined=fullPath(path,executableDirectory);
+                if (IsUsableSearchDirectory(combined)) return combined;
+            }
             catch (Exception ex) when (ex is ArgumentException or IOException or
                 NotSupportedException or UnauthorizedAccessException or SecurityException) { }
         }

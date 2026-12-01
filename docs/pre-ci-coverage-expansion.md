@@ -271,3 +271,7 @@ Added 22 shared cases for negative and extreme native coordinates, tiny and inva
 ## Settings drag/drop and owned process lifetime (source only)
 
 Added 29 plugin UI cases for strict two-axis drag thresholds, stale or foreign draft sources, typed WPF DataObject payloads and target-container resolution, and unsaved draft preservation on failed close-time saves. The actual Drop event uses the tested typed-data handler; stale sources cannot start or reorder a drag. Added two shared native smoke cases for creation-time identity retained on the original process handle after an owned cmd process exits. No foreign window movement or UAC. Floors: 2149 plugin, 1238 helper. No execution.
+
+## Native drive classification and working-directory failure paths (source only)
+
+Added 47 shared deterministic scenarios for all native drive classifications with ordinary and extended DOS roots, UNC/device paths, rootless paths, expected canonicalization exceptions, malformed canonical results and literal or Explorer-derived working-directory selection. Real adapters continue to use GetDriveType and Path.GetFullPath; invalid canonical directory output is retained as an unavailable original request instead of being passed to launch. Floors 2196 plugin and 1285 helper. No execution.

@@ -297,4 +297,122 @@ public class ResolverOperationsTests
         }
         finally {Environment.SetEnvironmentVariable(variable,prior);}
     }
+
+    [Theory]
+    [InlineData(0u,false)]
+    [InlineData(0u,true)]
+    [InlineData(1u,false)]
+    [InlineData(1u,true)]
+    [InlineData(2u,false)]
+    [InlineData(2u,true)]
+    [InlineData(3u,false)]
+    [InlineData(3u,true)]
+    [InlineData(4u,false)]
+    [InlineData(4u,true)]
+    [InlineData(5u,false)]
+    [InlineData(5u,true)]
+    [InlineData(6u,false)]
+    [InlineData(6u,true)]
+    [InlineData(7u,false)]
+    [InlineData(7u,true)]
+    public void NativeDriveClassificationUsesCanonicalDriveRootAndOnlyRemoteDriveType(uint type,bool extended)
+    {
+        const string ordinary=@"Z:\fixture\app.exe";
+        string path=extended?@"\\?\"+ordinary:ordinary;
+        var roots=new List<string>();
+        Assert.Equal(type==4,IsRemotePathCore(path,root=>{roots.Add(root);return type;}));
+        Assert.Equal(@"Z:\",Assert.Single(roots));
+    }
+
+    [Theory]
+    [InlineData("\\\\server\\share\\app.exe")]
+    [InlineData("//server/share/app.exe")]
+    [InlineData("\\\\?\\UNC\\server\\share\\app.exe")]
+    [InlineData("\\\\?\\Volume{fixture}\\app.exe")]
+    [InlineData("\\\\.\\PhysicalDrive0")]
+    [InlineData("\\\\.\\pipe\\fixture")]
+    public void NetworkAndDeviceNamespacesDoNotRequireDriveTypeQuery(string path)
+        => Assert.True(IsRemotePathCore(path,_=>throw new InvalidOperationException("No drive-type probe")));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("relative")]
+    public void RootlessPathDoesNotProbeDriveType(string path)
+        => Assert.False(IsRemotePathCore(path,_=>throw new InvalidOperationException("No root")));
+
+    [Theory]
+    [InlineData("argument")]
+    [InlineData("unsupported")]
+    [InlineData("io")]
+    [InlineData("denied")]
+    [InlineData("security")]
+    public void WorkingDirectoryCanonicalizationFailuresPreserveRequestedValueForFallback(string kind)
+    {
+        const string target=@"C:\fixture\app.exe",relative=@"child\folder";
+        int calls=0;
+        var result=WorkingDirectoryCore(relative,target,()=>throw new InvalidOperationException("No Explorer request"),(path,root)=>
+        {
+            calls++;
+            Assert.Equal(relative,path);
+            Assert.Equal(@"C:\fixture",root);
+            throw Failure(kind);
+        });
+        Assert.Equal(relative,result);
+        Assert.Equal(1,calls);
+        bool unavailable;
+        Assert.Equal(@"C:\fixture",LaunchOptions.SelectWorkingDirectory(target,result,
+            p=>p==@"C:\fixture",out unavailable));
+        Assert.True(unavailable);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("relative")]
+    [InlineData("C:relative")]
+    [InlineData("\\rooted")]
+    [InlineData("C:\\bad\0dir")]
+    public void InvalidCanonicalWorkingDirectoryCannotBecomeLaunchDirectory(string canonical)
+    {
+        const string target=@"C:\fixture\app.exe",relative=@"child\folder";
+        var result=WorkingDirectoryCore(relative,target,()=>null,(_,_)=>canonical);
+        Assert.Equal(relative,result);
+        Assert.Equal(@"C:\fixture",LaunchOptions.SelectWorkingDirectory(target,result,
+            p=>p==@"C:\fixture",out bool unavailable));
+        Assert.True(unavailable);
+    }
+
+    [Theory]
+    [InlineData(null,@"C:\fixture")]
+    [InlineData("",@"C:\fixture")]
+    [InlineData(" ",@"C:\fixture")]
+    [InlineData(@"D:\work",@"D:\work")]
+    [InlineData(@"D:work",@"D:work")]
+    [InlineData(@"\work",@"\work")]
+    [InlineData("https://example.com","https://example.com")]
+    [InlineData("file:///D:/work",@"D:\work")]
+    public void WorkingDirectoryOnlyCanonicalizesExplicitRelativeFilesystemPaths(string? configured,string expected)
+        => Assert.Equal(expected,WorkingDirectoryCore(configured,@"C:\fixture\app.exe",
+            ()=>throw new InvalidOperationException("No Explorer request"),
+            (_,_)=>throw new InvalidOperationException("No relative directory")));
+
+    [Theory]
+    [InlineData(null,@"C:\fixture",false)]
+    [InlineData("",@"C:\fixture",false)]
+    [InlineData(@"D:\work",@"D:\work",false)]
+    [InlineData(@"relative",@"C:\fixture\relative",true)]
+    public void ExplorerDirectoryIsCapturedOnceAndOnlyRelativeValuesAreCanonicalized(string? explorer,string expected,bool canonicalize)
+    {
+        int explorerReads=0,canonicalCalls=0;
+        var result=WorkingDirectoryCore("{ExPlOrEr}",@"C:\fixture\app.exe",()=>{explorerReads++;return explorer;},(path,root)=>
+        {
+            canonicalCalls++;
+            Assert.Equal(explorer,path);
+            Assert.Equal(@"C:\fixture",root);
+            return root+@"\"+path;
+        });
+        Assert.Equal(expected,result);
+        Assert.Equal(1,explorerReads);
+        Assert.Equal(canonicalize?1:0,canonicalCalls);
+    }
 }
