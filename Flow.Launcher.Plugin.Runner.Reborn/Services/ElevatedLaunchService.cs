@@ -25,7 +25,14 @@ internal static class ElevatedLaunchService
     internal static async Task<int> RunAsync(string[] args,Action<string,string,uint> notify,Operations? operations=null)
     {
         var ops=operations ?? new Operations();
-        void Warn(string message)=>notify(message,"Plugin Runner Reborn",0x30);
+        // Notification is best effort. A failure displaying a diagnostic
+        // must not suppress a valid launch or replace its actual exit code.
+        void Notify(string message,string title,uint type)
+        {
+            try { notify(message,title,type); }
+            catch (Exception) { }
+        }
+        void Warn(string message)=>Notify(message,"Plugin Runner Reborn",0x30);
         void DisposeAfterLaunch(Process? process)
         {
             try { process?.Dispose(); }
@@ -37,7 +44,7 @@ internal static class ElevatedLaunchService
             var directory=LaunchOptions.SelectWorkingDirectory(request.Executable,request.WorkingDirectory,
                 ops.DirectoryExists,out bool directoryUnavailable);
             if (directoryUnavailable)
-                notify("The requested working directory is unavailable or unsupported by the elevated command.\n"+
+                Notify("The requested working directory is unavailable or unsupported by the elevated command.\n"+
                     (directory!=null ? "Using: "+directory : "Windows will use its default working directory."),
                     "Plugin Runner Reborn",0x30);
             var start=LaunchOptions.Build(request.Executable,request.Arguments,directory,
@@ -88,7 +95,7 @@ internal static class ElevatedLaunchService
         }
         catch (Exception ex)
         {
-            notify(ex.Message,"Plugin Runner Reborn — elevated launch failed",0x10);
+            Notify(ex.Message,"Plugin Runner Reborn — elevated launch failed",0x10);
             return 1;
         }
     }

@@ -244,4 +244,63 @@ public class ElevatedLaunchServiceTests
         };
         Assert.Contains(notices,n=>n.Message.Contains(fragment));
     }
+
+    [Theory]
+    [InlineData("invalid-request",false)]
+    [InlineData("invalid-request",true)]
+    [InlineData("missing-file",false)]
+    [InlineData("missing-file",true)]
+    [InlineData("start-failure",false)]
+    [InlineData("start-failure",true)]
+    [InlineData("directory-fallback",false)]
+    [InlineData("directory-fallback",true)]
+    [InlineData("snapshot-failure",false)]
+    [InlineData("snapshot-failure",true)]
+    [InlineData("hint-failure",false)]
+    [InlineData("hint-failure",true)]
+    [InlineData("placement-start",false)]
+    [InlineData("placement-start",true)]
+    [InlineData("placement-task",false)]
+    [InlineData("placement-task",true)]
+    [InlineData("disposal",false)]
+    [InlineData("disposal",true)]
+    public async Task NotificationFailureCannotChangeActualLaunchOutcome(string mode,bool throws)
+    {
+        bool fail=mode is "invalid-request" or "missing-file" or "start-failure";
+        bool monitor=mode is "snapshot-failure" or "hint-failure" or "placement-start" or "placement-task";
+        int startCalls=0,notices=0;
+        var process=new TrackingProcess{ThrowOnDispose=mode=="disposal"};
+        var ops=new ElevatedLaunchService.Operations
+        {
+            FileExists=_=>mode!="missing-file",
+            DirectoryExists=p=>mode!="directory-fallback"||p==@"C:\fixture",
+            Start=start=>
+            {
+                startCalls++;
+                if(mode=="start-failure")throw new IOException("start failed");
+                if(mode=="directory-fallback")Assert.Equal(@"C:\fixture",start.WorkingDirectory);
+                return process;
+            },
+            Snapshot=target=>mode=="snapshot-failure"?throw new IOException("snapshot failed"):
+                new WindowPlacementService.LaunchSnapshot(target,new Dictionary<IntPtr,WindowPlacementService.Window>(),IntPtr.Zero),
+            PositionHint=(_,_)=>{if(mode=="hint-failure")throw new IOException("hint failed");},
+            Place=(_,p,_,_,_)=>
+            {
+                if(mode=="placement-start")throw new IOException("placement start failed");
+                p!.Dispose();
+                return mode=="placement-task"?Task.FromException(new IOException("worker failed")):Task.CompletedTask;
+            }
+        };
+        var args=mode=="invalid-request"?Array.Empty<string>():Request(monitor?"display":"");
+        int result=await ElevatedLaunchService.RunAsync(args,(message,title,type)=>
+        {
+            notices++;
+            Assert.Equal(fail?0x10u:0x30u,type);
+            if(throws)throw new IOException("fixture notification failed");
+        },ops);
+        Assert.Equal(fail?1:0,result);
+        Assert.Equal(mode is "invalid-request" or "missing-file"?0:1,startCalls);
+        Assert.Equal(fail?0:1,process.DisposeCalls);
+        Assert.Equal(1,notices);
+    }
 }

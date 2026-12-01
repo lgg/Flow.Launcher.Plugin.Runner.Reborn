@@ -235,3 +235,7 @@ Added 31 plugin-only cases for expected per-entry COM/binder/value failures at f
 Coverage gap reports now retain emitted methods without any reported hit, signatures, source lines and explicit empty-line cases, even when class-level lines and branches are fully hit. Added four script cases across both report scopes and strengthened the existing positive report fixtures to verify overloaded methods are distinguished. 127 total script scenarios (80 report/release + 47 ZIP). No coverage report fabricated or execution performed.
 
 Static follow-up to cancellation regression: `Begin` and `Supersede` now report a request as stale if a synchronous cancellation callback replaced its newly published slot before the call returned. This also prevents a stale request from treating a successful pre-check as permission to request an elevated monitor hint. Strengthened the same 16 shared cases; no count change, no execution.
+
+## Helper entry adapter and notification failure isolation (source only)
+
+Added 18 shared diagnostic-failure cases plus 10 helper-only entry adapter cases. The native MessageBox adapter forwards exact owner/title/type and exit status; notification failures no longer prevent a valid launch or fault its result. The actual OS entry point remains covered by separate release-executable smoke fixtures, not counted as in-process coverage. Plugin floor 1945, helper floor 1188. No execution.
