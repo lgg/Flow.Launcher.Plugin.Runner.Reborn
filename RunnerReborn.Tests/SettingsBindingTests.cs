@@ -140,4 +140,45 @@ public class SettingsBindingTests
             Assert.False(vm.HasUnsavedChanges);
         });
     }
+
+    [Fact]
+    public void RepeatedSelectionAndRefreshKeepListAndEditorBoundToSameDraft()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(
+                new Command{Shortcut="a",Path="https://example.com",IconMode=CommandIconMode.Default},
+                new Command{Shortcut="b",Path="https://example.org",IconMode=CommandIconMode.Default});
+            var panel=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
+            var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
+            using var visual=new SettingsVisualHost(panel);
+            var list=Assert.IsType<ListBox>(panel.FindName("LbxCommands"));
+            var first=vm.Commands![0];var second=vm.Commands[1];
+            var (editor,property)=Editor(panel,"Description");
+            foreach(var model in new[]{first,second,first})
+            {
+                list.SetCurrentValue(Selector.SelectedItemProperty,model);
+                visual.Synchronize();
+                Assert.Same(model,vm.SelectedCommand);
+                var binding=BindingOperations.GetBindingExpression(editor,property)!;
+                Assert.Equal(BindingStatus.Active,binding.Status);
+                var changed=model.Shortcut+" edited";
+                editor.SetCurrentValue(property,changed);
+                binding.UpdateSource();
+                visual.Synchronize();
+                Assert.Equal(changed,model.Description);
+                Assert.True(BindingOperations.IsDataBound(list,Selector.SelectedItemProperty));
+            }
+            vm.DisplayProvider=()=>new[]{new DisplayChoice("fixture-refresh","Refreshed display")};
+            var refresh=Assert.Single(Descendants(panel).OfType<Button>(),b=>Equals(b.Content,"Refresh"));
+            refresh.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent,refresh));
+            visual.Synchronize();
+            Assert.Contains(vm.Displays,d=>d.Id=="fixture-refresh");
+            Assert.Same(first,vm.SelectedCommand);
+            Assert.Equal("a edited",first.Description);
+            Assert.Equal("b edited",second.Description);
+            vm.SaveChanges();
+            Assert.Equal(new[]{"a edited","b edited"},f.Host.Settings.Commands.Select(c=>c.Description));
+        });
+    }
 }

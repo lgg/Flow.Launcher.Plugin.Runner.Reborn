@@ -177,4 +177,20 @@ public class PlacementCoordinatorTests
         }
         finally {middle?.Dispose();nested?.Dispose();}
     }
+
+    [Fact]
+    public void CancelAfterDisposalIsIdempotentAndCannotAffectReplacement()
+    {
+        string key=Guid.NewGuid().ToString();
+        using var ticket=PlacementCoordinator.Register();
+        using var first=PlacementCoordinator.Begin(key,ticket)!;
+        first.Dispose();
+        first.Cancel();
+        using var next=PlacementCoordinator.Register();
+        using var replacement=PlacementCoordinator.Begin(key,next)!;
+        first.Cancel();
+        Assert.False(replacement.Token.IsCancellationRequested);
+        Assert.True(replacement.TryRun(()=>true,out bool moved));
+        Assert.True(moved);
+    }
 }

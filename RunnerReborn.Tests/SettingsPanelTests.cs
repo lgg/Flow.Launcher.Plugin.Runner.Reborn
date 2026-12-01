@@ -650,4 +650,60 @@ public class SettingsPanelTests
             Assert.Equal(retrySave?"Unsaved":"",Assert.Single(f.Host.Settings.Commands).Description);
         });
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [InlineData(null)]
+    public void FileDialogAdapterReturnsOnlyAcceptedSelection(bool? accepted)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            var dialog=new Microsoft.Win32.OpenFileDialog{FileName="fixture.exe"};
+            int calls=0;
+            Assert.Equal(accepted==true?"fixture.exe":null,RunnerSettings.SelectFileCore(dialog,d=>
+            {
+                calls++;
+                Assert.Same(dialog,d);
+                return accepted;
+            }));
+            Assert.Equal(1,calls);
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FolderDialogAdapterReturnsOnlyAcceptedDirectory(bool accepted)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            var folder=Directory.CreateTempSubdirectory("reborn-folder-dialog-");
+            try
+            {
+                int calls=0;
+                Assert.Equal(accepted?folder.FullName:null,RunnerSettings.SelectFolderCore(dialog=>
+                {
+                    calls++;
+                    Assert.Equal("Select working directory",dialog.Description);
+                    dialog.SelectedPath=folder.FullName;
+                    return accepted?System.Windows.Forms.DialogResult.OK:System.Windows.Forms.DialogResult.Cancel;
+                }));
+                Assert.Equal(1,calls);
+            }
+            finally {folder.Delete(true);}
+        });
+    }
+
+    [Fact]
+    public void LogicalOnlyContentCanFindContainerBeforeTemplateCreatesVisualParent()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            var content=new TextBlock();
+            var container=new ContentControl{Content=content};
+            Assert.Same(container,RunnerSettings.FindAncestor<ContentControl>(content));
+            Assert.Null(RunnerSettings.FindAncestor<ListBoxItem>(new DependencyObject()));
+        });
+    }
 }

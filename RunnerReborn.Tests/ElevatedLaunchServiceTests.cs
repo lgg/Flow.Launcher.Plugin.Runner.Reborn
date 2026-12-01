@@ -396,4 +396,13 @@ public class ElevatedLaunchServiceTests
         Assert.Empty(fixture.Notices);
     }
 
+
+    [Fact]
+    public async Task NativeDefaultOperationsRejectInvalidRequestBeforeAnyLaunch()
+    {
+        var notices=new List<(string Message,string Title,uint Type)>();
+        int code=await ElevatedLaunchService.RunAsync(Array.Empty<string>(),(m,t,k)=>notices.Add((m,t,k)));
+        Assert.Equal(1,code);
+        Assert.Equal(0x10u,Assert.Single(notices).Type);
+    }
 }

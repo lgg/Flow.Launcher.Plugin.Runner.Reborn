@@ -322,22 +322,30 @@ internal static class WindowPlacementService
                (preview && parts[0].Equals("Microsoft.WindowsTerminalPreview",StringComparison.OrdinalIgnoreCase));
     }
 
-    internal static bool ProcessHasExited(Process? process)
+    internal static bool ProcessHasExited(Process? process) => ProcessHasExitedCore(process,p=>p.HasExited);
+
+    internal static bool ProcessHasExitedCore(Process? process,Func<Process,bool> read)
     {
         if (process == null) return true;
-        try { return process.HasExited; }
+        try { return read(process); }
         catch (InvalidOperationException) { return false; }
         catch (System.ComponentModel.Win32Exception) { return false; }
     }
 
-    internal static long Started(Process p)
+    internal static long Started(Process p) => StartedCore(p,process=>
+    {
+        bool success=GetProcessTimes(process.SafeHandle,out long created,out _,out _,out _);
+        return (success,created);
+    });
+
+    internal static long StartedCore(Process p,Func<Process,(bool Success,long Created)> read)
     {
         // Process.Start retains the original process handle even if a broker exits
         // immediately. Never recover the root's identity by reopening its PID.
         try
         {
-            return GetProcessTimes(p.SafeHandle,out long created,out _,out _,out _)
-                ? CreationTicks(created) : 0;
+            var (success,created)=read(p);
+            return success ? CreationTicks(created) : 0;
         }
         catch (InvalidOperationException) { return 0; }
         catch (System.ComponentModel.Win32Exception) { return 0; }
@@ -461,7 +469,7 @@ internal static class WindowPlacementService
 
     internal delegate uint ReadWindowPid(IntPtr hwnd,out uint pid);
 
-    private static string? ReadClassName(IntPtr hwnd)
+    internal static string? ReadClassName(IntPtr hwnd)
     {
         var name=new StringBuilder(256);
         return GetClassName(hwnd,name,name.Capacity)>0 ? name.ToString() : null;

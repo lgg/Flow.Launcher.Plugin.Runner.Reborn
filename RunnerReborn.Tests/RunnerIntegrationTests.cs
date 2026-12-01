@@ -1058,4 +1058,47 @@ public class RunnerIntegrationTests
         finally {Environment.SetEnvironmentVariable(variable,prior);}
     }
 
+
+    [Fact]
+    public void InitRepairsNullLegacyCommandCollectionWithoutPublishingInvalidResults()
+    {
+        using var f=new FlowHostFixture(Cmd("https://example.com"));
+        f.Host.Settings.Commands=null!;
+        f.Runner.Init(f.Context);
+        Assert.NotNull(f.Host.Settings.Commands);
+        Assert.Empty(f.Host.Settings.Commands);
+        Assert.Empty(f.Runner.Query(FlowHostFixture.QueryFor("")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SupersededElevatedExplorerLaunchDoesNotSendOldMonitorTarget(bool batch)
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget(batch?"fixture.cmd":"fixture.exe"),template:"{0}");
+        c.RunAsAdministrator=true;c.MoveExistingWindow=true;c.WorkingDirectory="{explorer}";
+        f.Publish(c);
+        f.Runner.CaptureTarget=_=>Target();
+        f.Runner.ExplorerDirectory=()=>
+        {
+            using var newer=PlacementCoordinator.Register();
+            Assert.True(PlacementCoordinator.Supersede(WindowPlacementService.PlacementKey(c.Path),newer));
+            return Task.FromResult<string?>(f.Folder.FullName);
+        };
+        int helperChecks=0;
+        f.Runner.HelperExists=_=>{helperChecks++;return true;};
+        f.Runner.CaptureSnapshot=_=>throw new InvalidOperationException("Old request must not capture");
+        Assert.True(await Invoke(f,"t value"));
+        var start=Assert.Single(f.Starts);
+        Assert.Equal("runas",start.Verb);
+        Assert.Equal(batch?1:0,helperChecks);
+        if(batch)
+        {
+            var request=HelperLaunchRequest.Parse(start.ArgumentList.ToArray(),_=>true);
+            Assert.Equal("",request.Monitor);
+            Assert.Equal("value",request.BatchValues!["RUNNER_REBORN_ARG_0"]);
+        }
+        else Assert.Equal(c.Path,start.FileName);
+    }
 }

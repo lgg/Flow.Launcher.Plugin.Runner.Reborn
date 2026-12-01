@@ -216,7 +216,8 @@ public class SettingsUiIntegrationTests
             var vm=new RunnerSettingsViewModel(f.Context);
             Assert.Null(vm.Commands);
             Assert.Null(vm.FilteredCommands);
-            vm.SaveChanges();vm.MoveCommand(0,1);
+            vm.SaveChanges();vm.MoveCommand(0,1);vm.Add();
+            Assert.Null(vm.Commands);
             vm.Delete(new CommandViewModel(Cmd("foreign")));
             var unavailable=vm.ImportCommands(Path.Combine(f.Folder.FullName,"must-not-exist.json"));
             Assert.Equal(new RunnerSettingsViewModel.ImportSummary(0,0,0,0),unavailable);

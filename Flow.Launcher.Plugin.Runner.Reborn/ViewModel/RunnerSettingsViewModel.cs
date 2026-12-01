@@ -246,6 +246,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
 
     public void Add()
     {
+        if (Commands==null) return;
         SearchText = "";
         var cmd = new CommandViewModel(new Command());
         Commands!.Add(cmd);

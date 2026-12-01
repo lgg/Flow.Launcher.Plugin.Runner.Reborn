@@ -439,4 +439,29 @@ public class PlacementOrchestrationTests
             }
         }
     }
+
+    [Theory]
+    [InlineData("missing-root",true)]
+    [InlineData("unknown-start",true)]
+    [InlineData("older-root",true)]
+    [InlineData("fresh-live",false)]
+    [InlineData("fresh-exited",true)]
+    public async Task BrokerActivationRequiresAbsenceOfFreshLiveOrdinaryRoot(string mode,bool expected)
+    {
+        var h=new Harness();
+        h.Root=mode switch
+        {
+            "missing-root"=>(0,0L),
+            "unknown-start"=>(RootPid,0L),
+            "older-root"=>(RootPid,50L),
+            _=>(RootPid,150L)
+        };
+        h.Exited=mode=="fresh-exited";
+        var activated=W(1,ForeignPid,50);
+        h.Windows=new[]{activated};
+        await h.Place(Snapshot());
+        Assert.Equal(expected?1:0,h.Moves.Count);
+        if(expected)Assert.Equal(activated,Assert.Single(h.Moves));
+        else Assert.Contains("No safely identifiable",Assert.Single(h.Reports));
+    }
 }

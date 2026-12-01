@@ -26,17 +26,22 @@ public partial class RunnerSettings
     private CommandViewModel? _dragCommand;
 
     // Keep modal dialogs and the OS drag operation outside deterministic UI fixtures.
-    internal Func<OpenFileDialog,string?> ChooseFile {get;set;} = dialog=>dialog.ShowDialog()==true ? dialog.FileName : null;
+    internal Func<OpenFileDialog,string?> ChooseFile {get;set;} = dialog=>SelectFileCore(dialog,d=>d.ShowDialog());
     internal Func<string?> ChooseFolder {get;set;} = SelectFolder;
     internal Func<bool> ConfirmUnsavedSave {get;set;} = ()=>MessageBox.Show(
         "You have unsaved changes. Do you want to save them?", "Unsaved Changes",
         MessageBoxButtons.YesNo, MessageBoxIcon.Warning)==DialogResult.Yes;
     internal Action<string,string> Notify {get;set;} = (message,title)=>MessageBox.Show(message,title);
 
-    private static string? SelectFolder()
+    internal static string? SelectFileCore(OpenFileDialog dialog,Func<OpenFileDialog,bool?> show) =>
+        show(dialog)==true ? dialog.FileName : null;
+
+    private static string? SelectFolder() => SelectFolderCore(dialog=>dialog.ShowDialog());
+
+    internal static string? SelectFolderCore(Func<FolderBrowserDialog,DialogResult> show)
     {
         using var dialog = new FolderBrowserDialog { Description = "Select working directory" };
-        return dialog.ShowDialog()==DialogResult.OK ? dialog.SelectedPath : null;
+        return show(dialog)==DialogResult.OK ? dialog.SelectedPath : null;
     }
 
     public RunnerSettings(RunnerSettingsViewModel viewModel)
@@ -232,7 +237,7 @@ public partial class RunnerSettings
             if (current == null) return null;
             current = current switch
             {
-                Visual or System.Windows.Media.Media3D.Visual3D => VisualTreeHelper.GetParent(current),
+                Visual or System.Windows.Media.Media3D.Visual3D => VisualTreeHelper.GetParent(current) ?? LogicalTreeHelper.GetParent(current),
                 FrameworkContentElement element => element.Parent,
                 ContentElement content => ContentOperations.GetParent(content),
                 _ => LogicalTreeHelper.GetParent(current)

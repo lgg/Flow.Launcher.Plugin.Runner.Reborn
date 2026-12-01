@@ -396,4 +396,57 @@ public class NativeProcessOperationsTests
         Assert.Equal(new uint[]{0,64},f.PackageSizes);
         Assert.Equal(Handle,Assert.Single(f.Closes));
     }
+
+    [Theory]
+    [InlineData("exited")]
+    [InlineData("running")]
+    [InlineData("invalid")]
+    [InlineData("win32")]
+    public void RootProcessExitQueryCannotTreatInaccessibleProcessAsExited(string mode)
+    {
+        using var process=new System.Diagnostics.Process();
+        bool result=ProcessHasExitedCore(process,p=>
+        {
+            Assert.Same(process,p);
+            return mode switch
+            {
+                "invalid"=>throw new InvalidOperationException("fixture"),
+                "win32"=>throw new Win32Exception(5),
+                _=>mode=="exited"
+            };
+        });
+        Assert.Equal(mode=="exited",result);
+        Assert.True(ProcessHasExitedCore(null,_=>throw new InvalidOperationException("No process")));
+    }
+
+    [Theory]
+    [InlineData("success")]
+    [InlineData("failed")]
+    [InlineData("zero")]
+    [InlineData("invalid")]
+    [InlineData("win32")]
+    public void RootCreationIdentityUsesOnlyOriginalProcessObservation(string mode)
+    {
+        using var process=new System.Diagnostics.Process();
+        int reads=0;
+        long actual=StartedCore(process,p=>
+        {
+            reads++;
+            Assert.Same(process,p);
+            return mode switch
+            {
+                "invalid"=>throw new InvalidOperationException("fixture"),
+                "win32"=>throw new Win32Exception(5),
+                "failed"=>(false,Created.ToFileTimeUtc()),
+                "zero"=>(true,0L),
+                _=>(true,Created.ToFileTimeUtc())
+            };
+        });
+        Assert.Equal(mode=="success"?Created.Ticks:0L,actual);
+        Assert.Equal(1,reads);
+    }
+
+    [Fact]
+    public void InvalidNativeWindowHandleHasNoClassIdentity()
+        => Assert.Null(ReadClassName(IntPtr.Zero));
 }

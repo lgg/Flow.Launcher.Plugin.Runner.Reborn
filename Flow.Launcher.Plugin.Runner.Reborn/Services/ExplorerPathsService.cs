@@ -51,10 +51,12 @@ internal static class ExplorerPathsService
         }
     }
 
-    private static object? CreateShell()
+    private static object? CreateShell() => CreateShellCore(Type.GetTypeFromProgID,Activator.CreateInstance);
+
+    internal static object? CreateShellCore(Func<string,Type?> find,Func<Type,object?> activate)
     {
-        var type = Type.GetTypeFromProgID("Shell.Application");
-        return type==null ? null : Activator.CreateInstance(type);
+        var type=find("Shell.Application");
+        return type==null ? null : activate(type);
     }
 
     private static List<string> GetOpenExplorerPaths() =>
@@ -165,10 +167,16 @@ internal static class ExplorerPathsService
 
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd,int attribute,out int value,int size);
 
-    private static void Release(object? value)
+    private static void Release(object? value) => ReleaseCore(value,Marshal.IsComObject,v=>Marshal.ReleaseComObject(v));
+
+    internal static void ReleaseCore(object? value,Func<object,bool> isCom,Action<object> release)
     {
-        try { if (value != null && Marshal.IsComObject(value)) Marshal.ReleaseComObject(value); }
+        // An already disconnected automation object must not prevent release
+        // of the other acquired objects or discard a valid Explorer result.
+        try { if (value!=null && isCom(value)) release(value); }
         catch (InvalidComObjectException) { }
+        catch (COMException) { }
+        catch (ArgumentException) { }
     }
 
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);

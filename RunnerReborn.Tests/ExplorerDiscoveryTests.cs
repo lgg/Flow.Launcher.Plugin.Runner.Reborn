@@ -458,4 +458,54 @@ public class ExplorerDiscoveryTests
             Assert.DoesNotContain('\0',path);
         }
     }
+
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(true,false)]
+    [InlineData(true,true)]
+    public void ShellActivationChecksRegistrationAndDoesNotInventMissingInstance(bool registered,bool instance)
+    {
+        object sentinel=new();
+        int activations=0;
+        var shell=ExplorerPathsService.CreateShellCore(name=>
+        {
+            Assert.Equal("Shell.Application",name);
+            return registered?typeof(object):null;
+        },type=>
+        {
+            activations++;
+            Assert.Equal(typeof(object),type);
+            return instance?sentinel:null;
+        });
+        Assert.Equal(registered?1:0,activations);
+        Assert.Same(registered&&instance?sentinel:null,shell);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("managed")]
+    [InlineData("com")]
+    [InlineData("disconnected")]
+    [InlineData("com-error")]
+    [InlineData("invalid")]
+    public void AutomationCleanupOnlyReleasesComObjectsAndToleratesDisconnect(string mode)
+    {
+        object? value=mode=="null"?null:new object();
+        int checks=0,releases=0;
+        ExplorerPathsService.ReleaseCore(value,v=>
+        {
+            checks++;
+            Assert.Same(value,v);
+            return mode!="managed";
+        },v=>
+        {
+            releases++;
+            Assert.Same(value,v);
+            if(mode=="disconnected")throw new InvalidComObjectException("fixture");
+            if(mode=="com-error")throw new COMException("fixture");
+            if(mode=="invalid")throw new ArgumentException("fixture");
+        });
+        Assert.Equal(mode=="null"?0:1,checks);
+        Assert.Equal(mode is "null" or "managed"?0:1,releases);
+    }
 }

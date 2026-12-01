@@ -276,4 +276,19 @@ public class WindowEvidenceTests
     public void MalformedDescendantIdentityIsRejectedBeforeAnyNativeLookup(int pid,long started,int root,long rootStarted)
         => Assert.False(IsVerifiedDescendant(pid,started,root,rootStarted,new Dictionary<int,int>{{pid,root}},
             new Dictionary<int,long>(),_=>throw new InvalidOperationException("No valid identity")));
+
+    [Theory]
+    [InlineData("terminal-stable","Microsoft.WindowsTerminal_8wekyb3d8bbwe",true)]
+    [InlineData("terminal-stable","Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe",false)]
+    [InlineData("terminal-preview","Microsoft.WindowsTerminal_8wekyb3d8bbwe",false)]
+    [InlineData("terminal-preview","Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe",true)]
+    [InlineData("terminal-package","Microsoft.WindowsTerminal_8wekyb3d8bbwe",true)]
+    [InlineData("terminal-package","Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe",true)]
+    [InlineData("terminal-package","OtherPublisher_8wekyb3d8bbwe",false)]
+    public void KnownTerminalFamilyMustMatchRequestedEditionAndExecutableName(string expected,string family,bool match)
+    {
+        Assert.Equal(match,MatchesExecutable(null,expected,family));
+        Assert.Equal(match,MatchesExecutable(@"C:\fixture\WindowsTerminal.exe",expected,family));
+        Assert.False(MatchesExecutable(@"C:\fixture\unrelated.exe",expected,family));
+    }
 }
