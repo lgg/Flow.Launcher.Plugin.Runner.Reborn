@@ -345,4 +345,28 @@ public class CommandArgumentsTests
         Assert.Equal(expected,CommandArguments.Count(template));
         Assert.False(CommandArguments.HasWildcard(template));
     }
+
+    [Theory]
+    [InlineData("00")]
+    [InlineData("01")]
+    [InlineData("0\0")]
+    [InlineData("1\0\0")]
+    [InlineData("0 ")]
+    [InlineData("+1")]
+    public void NoncanonicalOpaqueMarkerIsNeverAcceptedAsAnotherIndex(string digits)
+        => Assert.Throws<FormatException>(()=>CommandArguments.ReadMarkerIndex(
+            "prefix"+digits+'\uE001',6,'\uE001',10,out _));
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(10)]
+    [InlineData(1024)]
+    public void CanonicalMultiDigitMarkersDecodeAtExactOffsetAndTableBoundary(int expected)
+    {
+        string digits=expected.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string decoded="prefix"+digits+'\uE001'+"suffix";
+        Assert.Equal(expected,CommandArguments.ReadMarkerIndex(decoded,6,'\uE001',expected+1,out int end));
+        Assert.Equal(6+digits.Length,end);
+        Assert.Throws<FormatException>(()=>CommandArguments.ReadMarkerIndex(decoded,6,'\uE001',expected,out _));
+    }
 }

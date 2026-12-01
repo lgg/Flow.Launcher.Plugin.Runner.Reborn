@@ -530,4 +530,32 @@ public class SettingsBoundaryTests
             })));
         Assert.Equal(expected,Assert.Single(probes));
     }
+
+    // Exercise the original parent lookup gap with malformed successful
+    // results as well as exceptions. Never probe a relative migration path.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(@"relative\settings")]
+    [InlineData("C:\\bad\0root")]
+    public void MalformedLegacyParentResultFallsThroughToAbsoluteProfile(string? parent)
+    {
+        const string expected=@"C:\local\Wox.Plugin.Runner\commands.json";
+        var probes=new List<string>();
+        int parentReads=0;
+        var found=SettingsMigration.FindLegacyFile(@"C:\profile\Reborn",path=>
+        {
+            probes.Add(path);
+            Assert.Equal(expected,path);
+            return true;
+        },"",@"C:\local",path=>
+        {
+            parentReads++;
+            Assert.Equal(@"C:\profile\Reborn",path);
+            return parent;
+        });
+        Assert.Equal(expected,found);
+        Assert.Equal(expected,Assert.Single(probes));
+        Assert.Equal(1,parentReads);
+    }
 }

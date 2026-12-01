@@ -825,6 +825,7 @@ public class SettingsPanelTests
     [InlineData("move")]
     [InlineData("release")]
     [InlineData("below-threshold")]
+    [InlineData("right-button")]
     public void RoutedMouseEventsInvokeDragHandlersWithOwnedListContainer(string mode)
     {
         FlowHostFixture.Sta(()=>
@@ -848,15 +849,18 @@ public class SettingsPanelTests
                 dragged.Add(command);
             };
             var down=new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0,
-                System.Windows.Input.MouseButton.Left)
-            {RoutedEvent=UIElement.PreviewMouseLeftButtonDownEvent,Source=container};
-            list.RaiseEvent(down);
-            Assert.Equal(1,reads);
+                mode=="right-button"?System.Windows.Input.MouseButton.Right:System.Windows.Input.MouseButton.Left)
+            {RoutedEvent=System.Windows.Input.Mouse.PreviewMouseDownEvent};
+            // WPF re-raises the button-specific direct event at each element
+            // along the actual tunneling route. Do not manually set Source
+            // or raise an unrelated direct event on the list.
+            container.RaiseEvent(down);
+            Assert.Equal(mode=="right-button"?0:1,reads);
             point=mode=="below-threshold"?new Point(0,0):new Point(SystemParameters.MinimumHorizontalDragDistance+1,0);
-            void Move()=>list.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0)
-                {RoutedEvent=System.Windows.Input.Mouse.MouseMoveEvent,Source=container});
+            void Move()=>container.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0)
+                {RoutedEvent=System.Windows.Input.Mouse.MouseMoveEvent});
             Move();
-            Assert.Equal(mode=="release"?1:2,reads);
+            Assert.Equal(mode=="right-button"?0:mode=="release"?1:2,reads);
             if(mode=="move")Assert.Same(first,Assert.Single(dragged));
             else Assert.Empty(dragged);
             if(mode=="move")

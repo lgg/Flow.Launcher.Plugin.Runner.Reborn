@@ -189,6 +189,52 @@ public class NativeWindowSnapshotTests
         });
     }
 
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(false,true)]
+    [InlineData(true,false)]
+    [InlineData(true,true)]
+    public void RealWpfLookupSkipsUncreatedMatchingWindowAndReturnsOnlyExistingHandle(bool crossThread,bool hasCreatedWindow)
+    {
+        StaFixture.Run(()=>
+        {
+            var pending=new global::Flow.Launcher.MainWindow();
+            var unrelated=new System.Windows.Window();
+            var created=new global::Flow.Launcher.MainWindow();
+            var dispatcher=pending.Dispatcher;
+            try
+            {
+                Assert.Equal(IntPtr.Zero,new System.Windows.Interop.WindowInteropHelper(pending).Handle);
+                var other=new System.Windows.Interop.WindowInteropHelper(unrelated).EnsureHandle();
+                Assert.NotEqual(IntPtr.Zero,other);
+                var expected=hasCreatedWindow?new System.Windows.Interop.WindowInteropHelper(created).EnsureHandle():IntPtr.Zero;
+                if(hasCreatedWindow)Assert.NotEqual(IntPtr.Zero,expected);
+                int reads=0;
+                IntPtr Find()=>WindowPlacementService.GetFlowWindowCore(dispatcher,()=>
+                {
+                    Assert.True(dispatcher.CheckAccess());
+                    reads++;
+                    return new System.Windows.Window[]{pending,unrelated,created};
+                });
+                IntPtr actual;
+                if(!crossThread)actual=Find();
+                else
+                {
+                    var frame=new System.Windows.Threading.DispatcherFrame();
+                    var task=System.Threading.Tasks.Task.Run(Find);
+                    _=task.ContinueWith(_=>dispatcher.BeginInvoke(new Action(()=>frame.Continue=false)),
+                        System.Threading.Tasks.TaskScheduler.Default);
+                    System.Windows.Threading.Dispatcher.PushFrame(frame);
+                    actual=task.GetAwaiter().GetResult();
+                }
+                Assert.Equal(expected,actual);
+                Assert.Equal(1,reads);
+                Assert.Equal(IntPtr.Zero,new System.Windows.Interop.WindowInteropHelper(pending).Handle);
+            }
+            finally {created.Close();unrelated.Close();pending.Close();}
+        });
+    }
+
     [Fact]
     public void NativeLogicalCursorFallbackDoesNotInventCoordinatesWhenDesktopUnavailable()
     {

@@ -156,8 +156,12 @@ internal static class CommandArguments
     internal static int ReadMarkerIndex(string decoded,int numberStart,char endMarker,int count,out int end)
     {
         end=decoded.IndexOf(endMarker,numberStart);
-        if (end<0 || !int.TryParse(decoded.AsSpan(numberStart,end-numberStart),NumberStyles.None,CultureInfo.InvariantCulture,out int index) ||
-            index>=count)
+        if (end<0) throw new FormatException("Invalid argument marker.");
+        var digits=decoded.AsSpan(numberStart,end-numberStart);
+        // TryParse accepts some noncanonical representations (including
+        // trailing NULs); generated marker indices never contain them.
+        if (!int.TryParse(digits,NumberStyles.None,CultureInfo.InvariantCulture,out int index) ||
+            index>=count || !digits.SequenceEqual(index.ToString(CultureInfo.InvariantCulture).AsSpan()))
             throw new FormatException("Invalid argument marker.");
         return index;
     }
