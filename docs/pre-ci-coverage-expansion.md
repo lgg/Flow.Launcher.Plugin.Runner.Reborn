@@ -342,3 +342,7 @@ Reexamined the historical raw Cobertura XML at `36d25b6` and the current develop
 ## Fourth post-diagnostic source-only pass (2026-12-01)
 
 Added 66 plugin cases, including 15 shared helper rows (81 additional planned executions). The expected floors are 2808 plugin, 1548 helper and 297 PowerShell scenarios, totaling 4653. Hardened per-candidate executable search, migration-root lookup and Explorer automation input. See [coverage gap follow-up](coverage-gap-followup.md#fourth-targeted-source-only-pass). Counts checked against the GitHub compare diff and linked test project. No build, test, workflow execution or measured coverage in this pass.
+
+## Fifth post-diagnostic source-only pass (2026-12-01)
+
+Added 40 shared native identity and snapshot cases, separately compiled for both plugin and helper (80 additional planned executions). Expected floors: 2848 plugin, 1588 helper and 297 PowerShell scenarios, totaling 4733. Verified native output-length conventions against Microsoft Win32 documentation; preserve unknown baseline HWND observations and reject invalid or partially written PID/class data rather than treating missing information as proof of a newly created window. See [coverage gap follow-up](coverage-gap-followup.md#fifth-targeted-source-only-pass). Counts checked from source diff and linked test project. No build/test/CI execution or new coverage measurement.

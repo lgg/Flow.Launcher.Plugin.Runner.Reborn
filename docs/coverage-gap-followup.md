@@ -131,3 +131,25 @@ Reviewed current source and regression fixtures against the historical coverage-
 The counts are verified from source diffs, not test discovery. Current-tree compilation, the 17 historical failures, and actual new line/branch/method coverage remain unverified. The next meaningful coverage iteration requires a fresh authorized report; generated WPF glue, native desktop operations and separately executed release helper instrumentation have not been artificially excluded. No workflow configuration changes or CI dispatches.
 
 Commits: [f002b3e](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/f002b3e617a5b312414fb10eda460bc8266149d0), [526745c](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/526745c135f83f8a3b05e0651e83090621b117aa).
+
+## Fifth targeted source-only pass
+
+Reviewed the current native process identity and top-level snapshot boundaries. The production plugin and elevated helper share these source files; both test assemblies independently exercise their implementations.
+
+| Area | Source changes and regression scope |
+| --- | --- |
+| Process image identity | Validate returned length against the actual text and original capacity in both initial and retry buffers. Fourteen cases cover valid, inconsistent and malformed lengths. |
+| Package identity | Six cases validate length including the NUL terminator, rejecting a truncated or inconsistent package identity. The native contract is documented by [Microsoft GetPackageFamilyName](https://learn.microsoft.com/windows/win32/api/appmodel/nf-appmodel-getpackagefamilyname) and [QueryFullProcessImageNameW](https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew). |
+| Snapshot boundaries | Twelve cases verify expected native PID failures, partially written out parameters, invalid HWND sentinel and malformed class text. Keep a baseline observation even if no PID is available; exclude unverified live candidates. |
+| Correlation policy | Eight cases verify that an unknown baseline PID cannot prove new-window creation, even when the candidate belongs to a freshly observed root. Explicit existing-window opt-in remains distinct, and shell association still requires positive new-root evidence. |
+
+| Scope | Prior source floor | Additional cases | Current source floor |
+| --- | ---: | ---: | ---: |
+| Plugin | 2808 | 40 | 2848 |
+| Helper | 1548 | 40 | 1588 |
+| PowerShell | 297 | 0 | 297 |
+| Total | 4653 | 80 | 4733 |
+
+The counts are verified from source diffs, not test discovery. No additional build, test, workflow execution or release. No coverage exclusions. Actual current coverage, compilation and the 17 historical failures require fresh authorized validation. Do not infer the remaining exact line/branch gaps from the old report after the substantial source changes; physical desktop behavior remains a separate verification requirement.
+
+Commits: [c9d5d7f](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/c9d5d7f7c4503452a3107e8d58ba96340a4fffe2), [652882e](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/652882ecfecb6d458112afdf3834220c60b02d20), [2e52796](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/2e52796016830c842e52da31d34478b54ad93a87).
