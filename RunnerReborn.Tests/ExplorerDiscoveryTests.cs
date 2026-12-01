@@ -1,0 +1,166 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using Flow.Launcher.Plugin.Runner.Reborn;
+using Xunit;
+
+namespace RunnerReborn.Tests;
+
+public class ExplorerDiscoveryTests
+{
+    // Public fixture types are required by the production C# dynamic binder,
+    // which is invoked from another assembly.
+    public sealed class Shell
+    {
+        private readonly object? _windows;
+        public Shell(object? windows)=>_windows=windows;
+        public object? Windows()=>_windows;
+    }
+
+    public sealed class Windows
+    {
+        private readonly object?[] _items;
+        public Windows(params object?[] items)=>_items=items;
+        public int Count=>_items.Length;
+        public object? Item(int index)
+        {
+            if (_items[index] is Exception e) throw e;
+            return _items[index];
+        }
+    }
+
+    public sealed class Entry
+    {
+        public object? FullName {get;init;}=@"C:\Windows\explorer.exe";
+        public object? LocationURL {get;init;}="file:///C:/fixture";
+        public object? HWND {get;init;}=42L;
+    }
+
+    private static List<string> Values(IReadOnlyDictionary<IntPtr,string> paths)=>paths.Values.ToList();
+
+    [Fact] public void OnlyRealFileLocationsFromExplorerAreCollectedAndHandlesDeduplicated()
+    {
+        var entries=new Windows(
+            null,
+            new Entry{FullName=@"C:\Windows\other.exe"},
+            new Entry{LocationURL="https://example.com"},
+            new Entry{LocationURL="shell:Downloads"},
+            new Entry{LocationURL="file:///C:/first%20folder",HWND=42},
+            new Entry{LocationURL="file:///C:/second",HWND=42},
+            new Entry{FullName=@"C:\Windows\EXPLORER.EXE",LocationURL="file://server/share/folder",HWND=43});
+        var result=ExplorerPathsService.DiscoverPaths(()=>new Shell(entries),paths=>
+        {
+            Assert.Equal(2,paths.Count);
+            Assert.Equal(@"C:\first folder",paths[new IntPtr(42)]);
+            Assert.Equal(@"\\server\share\folder",paths[new IntPtr(43)]);
+            return Values(paths);
+        });
+        Assert.Equal(2,result.Count);
+    }
+
+    [Fact] public void MalformedComEntriesDoNotDiscardOtherWindows()
+    {
+        var entries=new Windows(
+            new COMException("fixture"),
+            new object(),
+            new Entry{FullName=123},
+            new Entry{HWND="not a number"},
+            new Entry{HWND="999999999999999999999999999999999"},
+            new Entry{LocationURL="file:///C:/good",HWND=80});
+        Assert.Equal(new[]{@"C:\good"},ExplorerPathsService.DiscoverPaths(()=>new Shell(entries),Values));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void MissingOrUnavailableComObjectsReturnNoPaths(int mode)
+    {
+        object? Create()=>mode switch
+        {
+            0=>null,
+            1=>new Shell(null),
+            2=>new object(),
+            _=>throw new COMException("fixture shell unavailable")
+        };
+        Assert.Empty(ExplorerPathsService.DiscoverPaths(Create,_=>throw new InvalidOperationException("No paths to rank")));
+    }
+
+    [Fact] public void NativeOrderSkipsUnknownAndInvisibleHandlesAndPrefersVisiblePaths()
+    {
+        var paths=new Dictionary<IntPtr,string>
+        {
+            [new(1)]=@"C:\minimized",
+            [new(2)]=@"C:\front",
+            [new(3)]=@"C:\hidden",
+            [new(4)]=@"C:\behind"
+        };
+        var result=ExplorerPathsService.OrderPaths(paths,callback=>
+        {
+            foreach(int h in new[]{1,99,2,3,4}) Assert.True(callback(new IntPtr(h)));
+            return true;
+        },h=>h!=new IntPtr(3),h=>h==new IntPtr(1));
+        Assert.Equal(new[]{@"C:\front",@"C:\behind",@"C:\minimized"},result);
+    }
+
+    [Fact] public void IncompleteNativeEnumerationDoesNotGuessZOrder()
+    {
+        var paths=new Dictionary<IntPtr,string>{[new(1)]=@"C:\fixture"};
+        Assert.Empty(ExplorerPathsService.OrderPaths(paths,callback=>{callback(new IntPtr(1));return false;},_=>true,_=>false));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DiscoveryReturnsFirstPathOrNullForEmptyCollection(bool empty)
+    {
+        var coordinator=new ExplorerPathsService.DiscoveryCoordinator();
+        var result=await coordinator.GetAsync(()=>
+        {
+            Assert.Equal(ApartmentState.STA,Thread.CurrentThread.GetApartmentState());
+            return empty?new List<string>():new List<string>{@"C:\first",@"C:\second"};
+        },TimeSpan.FromSeconds(5));
+        Assert.Equal(empty?null:@"C:\first",result);
+    }
+
+    [Fact] public async Task DiscoveryFailureAndThreadStartFailureReturnNull()
+    {
+        var coordinator=new ExplorerPathsService.DiscoveryCoordinator();
+        Assert.Null(await coordinator.GetAsync(()=>throw new COMException("fixture"),TimeSpan.FromSeconds(5)));
+        Assert.Null(await coordinator.GetAsync(()=>throw new InvalidOperationException("must not execute"),
+            TimeSpan.FromSeconds(5),_=>throw new InvalidOperationException("thread start fixture")));
+        Assert.Equal(@"C:\retry",await coordinator.GetAsync(()=>new(){@"C:\retry"},TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact] public async Task TimedOutCallerDoesNotStartConcurrentComDiscovery()
+    {
+        using var entered=new ManualResetEventSlim();
+        using var release=new ManualResetEventSlim();
+        var coordinator=new ExplorerPathsService.DiscoveryCoordinator();
+        int calls=0;
+        List<string> Discover()
+        {
+            Interlocked.Increment(ref calls);
+            entered.Set();
+            if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+            return new(){@"C:\shared"};
+        }
+        try
+        {
+            var first=coordinator.GetAsync(Discover,TimeSpan.FromMilliseconds(50));
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+            Assert.Null(await first);
+            var second=coordinator.GetAsync(Discover,TimeSpan.FromSeconds(5));
+            release.Set();
+            Assert.Equal(@"C:\shared",await second);
+            Assert.Equal(1,calls);
+            Assert.Equal(@"C:\fresh",await coordinator.GetAsync(()=>new(){@"C:\fresh"},TimeSpan.FromSeconds(5)));
+        }
+        finally {release.Set();}
+    }
+}

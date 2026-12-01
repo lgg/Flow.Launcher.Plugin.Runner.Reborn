@@ -10,44 +10,68 @@ namespace Flow.Launcher.Plugin.Runner.Reborn;
 
 internal static class ExplorerPathsService
 {
-    private static readonly object DiscoveryLock = new();
-    private static Task<string?>? _discovery;
+    private static readonly DiscoveryCoordinator Discovery = new();
 
     // Shell.Application is COM-based and may stall when Explorer is unresponsive.
     // Use one background STA discovery at a time; a timeout never blocks the launcher UI.
-    public static async Task<string?> GetForemostPathAsync()
+    public static Task<string?> GetForemostPathAsync() =>
+        Discovery.GetAsync(GetOpenExplorerPaths,TimeSpan.FromSeconds(2));
+
+    internal sealed class DiscoveryCoordinator
     {
-        Task<string?> discovery;
-        lock (DiscoveryLock)
+        private readonly object _gate = new();
+        private Task<string?>? _discovery;
+
+        internal async Task<string?> GetAsync(Func<List<string>> discover,TimeSpan timeout,Action<Thread>? startThread=null)
         {
-            if (_discovery == null || _discovery.IsCompleted)
+            Task<string?> discovery;
+            lock (_gate)
             {
-                var completion = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-                var thread = new Thread(() =>
+                if (_discovery == null || _discovery.IsCompleted)
                 {
-                    try { completion.TrySetResult(GetOpenExplorerPaths().FirstOrDefault()); }
+                    var completion = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    var thread = new Thread(() =>
+                    {
+                        try { completion.TrySetResult(discover().FirstOrDefault()); }
+                        catch (Exception) { completion.TrySetResult(null); }
+                    }) { IsBackground = true, Name = "Runner Reborn Explorer discovery" };
+                    thread.SetApartmentState(ApartmentState.STA);
+                    _discovery = completion.Task;
+                    try
+                    {
+                        if (startThread==null) thread.Start();
+                        else startThread(thread);
+                    }
                     catch (Exception) { completion.TrySetResult(null); }
-                }) { IsBackground = true, Name = "Runner Reborn Explorer discovery" };
-                thread.SetApartmentState(ApartmentState.STA);
-                _discovery = completion.Task;
-                try { thread.Start(); }
-                catch (Exception) { completion.TrySetResult(null); }
+                }
+                discovery = _discovery;
             }
-            discovery = _discovery;
+            try { return await discovery.WaitAsync(timeout).ConfigureAwait(false); }
+            catch (TimeoutException) { return null; }
         }
-        try { return await discovery.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); }
-        catch (TimeoutException) { return null; }
     }
 
-    private static List<string> GetOpenExplorerPaths()
+    private static object? CreateShell()
+    {
+        var type = Type.GetTypeFromProgID("Shell.Application");
+        return type==null ? null : Activator.CreateInstance(type);
+    }
+
+    private static List<string> GetOpenExplorerPaths() =>
+        DiscoverPaths(CreateShell,paths=>OrderPaths(paths,
+            callback=>EnumWindows((hwnd,_)=>callback(hwnd),IntPtr.Zero),
+            IsEligibleExplorerWindow,IsIconic));
+
+    // The injected boundary represents COM activation and Z-order enumeration,
+    // not an alternative implementation of the Explorer filtering algorithm.
+    internal static List<string> DiscoverPaths(Func<object?> createShell,
+        Func<IReadOnlyDictionary<IntPtr,string>,List<string>> orderPaths)
     {
         object? shell = null, collection = null;
         var paths = new Dictionary<IntPtr, string>();
         try
         {
-            var type = Type.GetTypeFromProgID("Shell.Application");
-            if (type == null) return new();
-            shell = Activator.CreateInstance(type);
+            shell = createShell();
             if (shell == null) return new();
             collection = ((dynamic)shell).Windows();
             if (collection == null) return new();
@@ -78,14 +102,19 @@ internal static class ExplorerPathsService
         catch (COMException) { }
         catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
         finally { Release(collection); Release(shell); }
-        if (paths.Count == 0) return new();
+        return paths.Count==0 ? new() : orderPaths(paths);
+    }
+
+    internal static List<string> OrderPaths(IReadOnlyDictionary<IntPtr,string> paths,
+        Func<Func<IntPtr,bool>,bool> enumerate,Func<IntPtr,bool> eligible,Func<IntPtr,bool> isIconic)
+    {
         var ordered=new List<(string Path,bool Minimized)>();
-        bool complete=EnumWindows((hwnd,_) =>
+        bool complete=enumerate(hwnd =>
         {
-            if (paths.TryGetValue(hwnd,out var path) && IsEligibleExplorerWindow(hwnd))
-                ordered.Add((path,IsIconic(hwnd)));
+            if (paths.TryGetValue(hwnd,out var path) && eligible(hwnd))
+                ordered.Add((path,isIconic(hwnd)));
             return true;
-        },IntPtr.Zero);
+        });
         // An incomplete enumeration cannot establish Z order. Do not select
         // arbitrary COM entries that Windows did not enumerate.
         return complete ? RankPaths(ordered) : new();
