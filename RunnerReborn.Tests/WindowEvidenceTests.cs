@@ -41,15 +41,15 @@ public class WindowEvidenceTests
     }
 
     [Theory]
-    [InlineData("new-pid",MatchEvidence.NewRoot)]
-    [InlineData("new-time",MatchEvidence.NewRoot)]
-    [InlineData("unknown-old-time",MatchEvidence.None)]
-    [InlineData("same-identity",MatchEvidence.None)]
-    public void BaselineHandleReuseRequiresPositiveIdentityEvidence(string mode,MatchEvidence expected)
+    [InlineData("new-pid",(int)MatchEvidence.NewRoot)]
+    [InlineData("new-time",(int)MatchEvidence.NewRoot)]
+    [InlineData("unknown-old-time",(int)MatchEvidence.None)]
+    [InlineData("same-identity",(int)MatchEvidence.None)]
+    public void BaselineHandleReuseRequiresPositiveIdentityEvidence(string mode,int expected)
     {
         var candidate=W(1,Root,150);
         var old=W(1,mode=="new-pid"?Other:Root,mode=="new-time"?120:mode=="unknown-old-time"?0:150);
-        Assert.Equal(expected,Evidence(candidate,Snapshot(old),Root,150,new Dictionary<int,long>(),Exe,H(1),false,false));
+        Assert.Equal((MatchEvidence)expected,Evidence(candidate,Snapshot(old),Root,150,new Dictionary<int,long>(),Exe,H(1),false,false));
     }
 
     [Theory]
@@ -66,17 +66,17 @@ public class WindowEvidenceTests
     }
 
     [Theory]
-    [InlineData("exact",MatchEvidence.NewDescendant)]
-    [InlineData("no-expected",MatchEvidence.NewDescendant)]
-    [InlineData("activated-other",MatchEvidence.NewDescendant)]
-    [InlineData("unrelated-background",MatchEvidence.None)]
-    [InlineData("old-time",MatchEvidence.None)]
-    [InlineData("reused-pid",MatchEvidence.None)]
-    public void DescendantEvidenceRequiresCorrectCreationTimeAndExecutableOrActivation(string mode,MatchEvidence expected)
+    [InlineData("exact",(int)MatchEvidence.NewDescendant)]
+    [InlineData("no-expected",(int)MatchEvidence.NewDescendant)]
+    [InlineData("activated-other",(int)MatchEvidence.NewDescendant)]
+    [InlineData("unrelated-background",(int)MatchEvidence.None)]
+    [InlineData("old-time",(int)MatchEvidence.None)]
+    [InlineData("reused-pid",(int)MatchEvidence.None)]
+    public void DescendantEvidenceRequiresCorrectCreationTimeAndExecutableOrActivation(string mode,int expected)
     {
         var candidate=W(1,Other,mode=="old-time"?80:170,mode is "activated-other" or "unrelated-background"?Different:Exe);
         var known=new Dictionary<int,long>{{Other,mode=="reused-pid"?169:candidate.Started}};
-        Assert.Equal(expected,Evidence(candidate,Snapshot(),Root,120,known,mode=="no-expected"?null:Exe,
+        Assert.Equal((MatchEvidence)expected,Evidence(candidate,Snapshot(),Root,120,known,mode=="no-expected"?null:Exe,
             mode=="activated-other"?H(1):H(99),false,false));
     }
 
