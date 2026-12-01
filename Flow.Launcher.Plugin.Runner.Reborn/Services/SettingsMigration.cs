@@ -37,7 +37,7 @@ internal static class SettingsMigration
         int skipped=0;
         foreach (var element in entries.EnumerateArray())
         {
-            if (element.ValueKind!=JsonValueKind.Object || HasDuplicateProperties(element))
+            if (element.ValueKind!=JsonValueKind.Object || HasInvalidOrDuplicateProperties(element))
             { skipped++;continue; }
             Command? command;
             try { command=element.Deserialize<Command>(Options); }
@@ -54,18 +54,34 @@ internal static class SettingsMigration
         if (root.ValueKind==JsonValueKind.Object)
         {
             // Reject duplicate command containers rather than guessing which is authoritative.
-            var matches=root.EnumerateObject().Where(p=>p.Name.Equals("Commands",StringComparison.OrdinalIgnoreCase)).ToArray();
-            if (matches.Length==1 && matches[0].Value.ValueKind==JsonValueKind.Array)
-                return matches[0].Value;
+            try
+            {
+                var matches=root.EnumerateObject().Where(p=>p.Name.Equals("Commands",StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (matches.Length==1 && matches[0].Value.ValueKind==JsonValueKind.Array)
+                    return matches[0].Value;
+            }
+            catch (InvalidOperationException ex)
+            {
+                // JsonDocument validates escape syntax before decoding names;
+                // an unpaired surrogate can fail only when Name is accessed.
+                throw new InvalidDataException("Invalid Unicode in the settings object property name.",ex);
+            }
         }
         throw new InvalidDataException("This file must contain one Runner command array.");
     }
 
-    private static bool HasDuplicateProperties(JsonElement element)
+    private static bool HasInvalidOrDuplicateProperties(JsonElement element)
     {
         if (element.ValueKind!=JsonValueKind.Object) return false;
         var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        return element.EnumerateObject().Any(p=>!seen.Add(p.Name));
+        try { return element.EnumerateObject().Any(p=>!seen.Add(p.Name)); }
+        catch (InvalidOperationException)
+        {
+            // An undecodable property name is just as invalid as a duplicate.
+            // Reject only this record during import and reject the entire
+            // persisted payload during save verification.
+            return true;
+        }
     }
 
     private static List<Command?> DeserializeSaved(string json)
@@ -74,11 +90,11 @@ internal static class SettingsMigration
         // An array or a lower-case "commands" key is not a valid host payload.
         using var document=JsonDocument.Parse(json);
         var root=document.RootElement;
-        if (root.ValueKind!=JsonValueKind.Object || HasDuplicateProperties(root) ||
+        if (root.ValueKind!=JsonValueKind.Object || HasInvalidOrDuplicateProperties(root) ||
             !root.TryGetProperty("Commands",out var entries) || entries.ValueKind!=JsonValueKind.Array)
             throw new InvalidDataException("Invalid host settings object.");
         foreach (var entry in entries.EnumerateArray())
-            if (entry.ValueKind!=JsonValueKind.Object || HasDuplicateProperties(entry))
+            if (entry.ValueKind!=JsonValueKind.Object || HasInvalidOrDuplicateProperties(entry))
                 throw new InvalidDataException("Invalid or ambiguous saved command.");
         var loaded=root.Deserialize<Settings>()
             ?? throw new InvalidDataException("No host settings found.");

@@ -269,4 +269,32 @@ public class SettingsTests
         Assert.True(thread.Join(TimeSpan.FromSeconds(15)),"STA settings fixture timed out");
         failure?.Throw();
     }
+
+    [Theory]
+    [InlineData(@"\uD800")]
+    [InlineData(@"\uDC00")]
+    public void UndecodablePropertyNameSkipsOnlyMalformedImportedRecord(string escape)
+    {
+        string json="[{\"Shortcut\":\"t\",\"Path\":\"wt.exe\"},{\"Shortcut\":\"bad\",\"Path\":\"other.exe\",\""+escape+"\":0},{\"Shortcut\":\"d\",\"Path\":\"taskmgr.exe\",\"\\uD83D\\uDE00\":1}]";
+        var result=SettingsMigration.ParseForImport(json);
+        Assert.Equal(1,result.SkippedInvalid);
+        Assert.Collection(result.Commands,c=>Assert.Equal("t",c.Shortcut),c=>Assert.Equal("d",c.Shortcut));
+    }
+
+    [Fact] public void InvalidUnicodePropertyNameRejectsHostSaveVerification()
+    {
+        string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".json");
+        try
+        {
+            var expected=new[]{new Command{Shortcut="t",Path="wt.exe"}};
+            File.WriteAllText(path,"{\"Commands\":[{\"Shortcut\":\"t\",\"Path\":\"wt.exe\",\"\\uD800\":0}]}");
+            Assert.False(SettingsMigration.VerifySaved(path,expected));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact] public void InvalidUnicodeInRootNameRejectsAmbiguousImportContainer()
+    {
+        Assert.Throws<InvalidDataException>(()=>SettingsMigration.ParseForImport("""{"Commands":[],"\uD800":0}"""));
+    }
 }
