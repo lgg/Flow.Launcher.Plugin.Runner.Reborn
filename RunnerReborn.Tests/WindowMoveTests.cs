@@ -178,4 +178,69 @@ public class WindowMoveTests
             ConfirmMonitorCoreAsync(Candidate,"target",cts.Token,f.Ops()));
         Assert.Empty(f.DpiCalls);
     }
+
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(true,false)]
+    [InlineData(false,true)]
+    public void IdentityChangeWhileReadingGeometryPreventsEitherNativeWrite(bool minimized,bool maximized)
+    {
+        int identities=0;
+        var f=new NativeFixture{Minimized=minimized,Maximized=maximized,SameSequence=()=>++identities==1};
+        Assert.False(TryMoveCore(Candidate,"target",f.Ops()));
+        Assert.Equal(2,identities);
+        Assert.Null(f.Position);
+        Assert.Null(f.Restored);
+        Assert.Equal(new[]{new IntPtr(-4),PriorDpi},f.DpiCalls);
+    }
+
+    [Theory]
+    [InlineData("before-delay",0,0,0)]
+    [InlineData("during-delay",1,0,0)]
+    [InlineData("during-identity",1,1,0)]
+    [InlineData("during-monitor",2,2,4)]
+    public async Task ConfirmationCancellationCannotReturnSuccessOrPerformMoreNativeReads(
+        string mode,int expectedDelays,int expectedIdentities,int expectedDpiCalls)
+    {
+        using var cts=new CancellationTokenSource();
+        int delays=0,identities=0,monitors=0;
+        var dpi=new List<IntPtr>();
+        if(mode=="before-delay")cts.Cancel();
+        var ops=new MoveOperations
+        {
+            Delay=_=>{delays++;if(mode=="during-delay")cts.Cancel();return Task.CompletedTask;},
+            StillSame=_=>{identities++;if(mode=="during-identity")cts.Cancel();return true;},
+            SetDpi=value=>{dpi.Add(value);return PriorDpi;},
+            Resolve=_=>TargetMonitor,
+            MonitorForWindow=(_,_)=>
+            {
+                monitors++;
+                if(mode=="during-monitor"&&monitors==2)cts.Cancel();
+                return TargetMonitor;
+            }
+        };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>
+            ConfirmMonitorCoreAsync(Candidate,"target",cts.Token,ops));
+        Assert.Equal(expectedDelays,delays);
+        Assert.Equal(expectedIdentities,identities);
+        Assert.Equal(expectedDpiCalls,dpi.Count);
+        if(mode=="during-monitor")
+            Assert.Equal(new[]{new IntPtr(-4),PriorDpi,new IntPtr(-4),PriorDpi},dpi);
+        else Assert.Equal(0,monitors);
+    }
+
+    [Fact] public async Task ConfirmationRestoresDpiOnNativeFailure()
+    {
+        var dpi=new List<IntPtr>();
+        var ops=new MoveOperations
+        {
+            Delay=_=>Task.CompletedTask,
+            StillSame=_=>true,
+            SetDpi=value=>{dpi.Add(value);return PriorDpi;},
+            Resolve=_=>throw new InvalidOperationException("fixture monitor disappeared")
+        };
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>
+            ConfirmMonitorCoreAsync(Candidate,"target",CancellationToken.None,ops));
+        Assert.Equal(new[]{new IntPtr(-4),PriorDpi},dpi);
+    }
 }

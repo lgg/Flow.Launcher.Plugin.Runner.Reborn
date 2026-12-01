@@ -552,8 +552,11 @@ internal static class WindowPlacementService
         int consecutive=0;
         for (int i=0;i<5;i++)
         {
+            cancellation.ThrowIfCancellationRequested();
             await ops.Delay(cancellation).ConfigureAwait(false);
+            cancellation.ThrowIfCancellationRequested();
             if (!ops.StillSame(candidate)) return false;
+            cancellation.ThrowIfCancellationRequested();
             var previous=ops.SetDpi(new IntPtr(-4));
             try
             {
@@ -562,6 +565,7 @@ internal static class WindowPlacementService
                 consecutive=onTarget ? consecutive+1 : 0;
             }
             finally { if (previous!=IntPtr.Zero) ops.SetDpi(previous); }
+            cancellation.ThrowIfCancellationRequested();
             if (consecutive>=2) return true;
         }
         return false;
@@ -618,6 +622,9 @@ internal static class WindowPlacementService
             if (bounds == null) return false;
             var fit = bounds.Value;
             int x = fit.Left, y = fit.Top, width = fit.Right - fit.Left, height = fit.Bottom - fit.Top;
+            // Geometry collection can take time while the target closes or
+            // Windows recycles its handle. Revalidate immediately before writing.
+            if (!ops.StillSame(candidate)) return false;
             if (normal) return ops.SetPosition(candidate.Handle, IntPtr.Zero, x, y, width, height, NoActivate | NoZOrder | AsyncWindowPos);
             int tx = b.Work.Left - b.Bounds.Left, ty = b.Work.Top - b.Bounds.Top;
             placement.Normal = new Rect { Left = x - tx, Top = y - ty, Right = x + width - tx, Bottom = y + height - ty };
