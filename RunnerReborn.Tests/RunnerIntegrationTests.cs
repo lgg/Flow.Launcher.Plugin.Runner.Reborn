@@ -743,7 +743,7 @@ public class RunnerIntegrationTests
             else f.Runner.CaptureTarget=_=>
             {
                 // Empty expansion is handled separately from a missing file.
-                Environment.SetEnvironmentVariable(variable,"");
+                Environment.SetEnvironmentVariable(variable," ");
                 return null;
             };
             Assert.False(await result.AsyncAction(null!));

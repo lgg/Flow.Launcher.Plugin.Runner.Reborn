@@ -136,7 +136,7 @@ public class Runner : IPlugin, ISettingProvider
             if (!EnsureCurrent(command)) return false;
 
             // Validate that the file exists
-            if (string.IsNullOrEmpty(args.FileName))
+            if (string.IsNullOrWhiteSpace(args.FileName))
             {
                 Context.API.ShowMsg("Error: Command Path Missing",
                     $"The command '{command.Description}' does not have a valid path configured.\n\n" +

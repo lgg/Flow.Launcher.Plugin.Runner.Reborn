@@ -328,6 +328,10 @@ public class WindowMoveTests
     [InlineData(0L,-2147483649L,false)]
     [InlineData(4294967295L,0L,false)]
     [InlineData(0L,-4294967295L,false)]
+    [InlineData(long.MinValue,0L,false)]
+    [InlineData(long.MaxValue,0L,false)]
+    [InlineData(0L,long.MinValue,false)]
+    [InlineData(0L,long.MaxValue,false)]
     public void WorkspaceTranslationRejectsCoordinatesOutsideInt32WithoutWrapping(long dx,long dy,bool valid)
     {
         var translated=TranslateRect(R(0,0,100,100),dx,dy);

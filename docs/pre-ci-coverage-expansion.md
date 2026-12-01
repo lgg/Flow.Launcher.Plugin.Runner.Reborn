@@ -215,3 +215,5 @@ Added 26 shared cases for malformed HWND/PID/creation/class evidence, invalid de
 ## Elevated launch parity and checked workspace conversion (source only)
 
 Added 21 shared cases for best-effort elevated preparation/worker/cleanup failures and exact native rectangle translation boundaries, plus two plugin environment-expansion invalidation cases. Elevated launch keeps original arguments on optional hint failure and distinguishes an already-started child from failed relocation; handles synchronous handoff errors without leaking the caller-owned process. Use long intermediates and reject workspace conversion outside Int32 instead of wrapping native window coordinates. Plugin floor 1772, helper floor 1041. No execution or coverage measurement.
+
+Static follow-up: classify whitespace-only expanded launch targets as missing after preparation; use a whitespace environment value in the deterministic regression rather than depending on empty-variable platform semantics. Bound arbitrary Int64 coordinate offsets before addition and add four extreme cases to both suites. Final floors for this pass: 1776 plugin, 1045 helper. No execution.

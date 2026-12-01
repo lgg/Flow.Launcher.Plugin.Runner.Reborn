@@ -675,6 +675,10 @@ internal static class WindowPlacementService
     // coordinates or extreme work-area offsets.
     internal static Rect? TranslateRect(Rect rect,long dx,long dy)
     {
+        // No Int32 coordinate can be translated by more than the entire
+        // Int32 range. Bound the offset before even adding in Int64.
+        if (dx<-(long)uint.MaxValue || dx>uint.MaxValue ||
+            dy<-(long)uint.MaxValue || dy>uint.MaxValue) return null;
         long left=(long)rect.Left+dx, right=(long)rect.Right+dx;
         long top=(long)rect.Top+dy, bottom=(long)rect.Bottom+dy;
         if (left<int.MinValue || left>int.MaxValue || right<int.MinValue || right>int.MaxValue ||
