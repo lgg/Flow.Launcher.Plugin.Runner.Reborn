@@ -247,3 +247,7 @@ Added 26 shared cases for invalid PID/handle, corrupt or duplicate process snaps
 ## Icon cache invalidation during in-flight work (source only)
 
 Added 11 plugin cases for positive/negative cache loads, clear/invalidate while resolving, and deterministic concurrent invalidation without blocking native image decoding or executable resolution. Cache mutations are serialized while IO stays outside the lock; a generation check prevents republishing observations from before invalidation and enforces the existing entry bounds. Plugin floor 1982, helper floor unchanged. No execution.
+
+## Reentrant draft edits during host persistence (source only)
+
+Added 14 plugin integration cases across successful/unconfirmed host writes with edits, reverts, deletions, additions, reorder, replacement, and discard during persistence. Capture the precise draft objects and values submitted to the host, update dirty baselines only to confirmed values, and recompute whole-collection dirty status after either outcome. Later edits remain pending rather than being marked saved. Plugin floor 1996, helper floor unchanged. No execution.

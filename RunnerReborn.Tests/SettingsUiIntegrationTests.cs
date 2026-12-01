@@ -489,4 +489,77 @@ public class SettingsUiIntegrationTests
             Assert.Equal(2,changes);
         });
     }
+
+    [Theory]
+    [InlineData("edit",false)]
+    [InlineData("edit",true)]
+    [InlineData("revert",false)]
+    [InlineData("revert",true)]
+    [InlineData("delete",false)]
+    [InlineData("delete",true)]
+    [InlineData("add",false)]
+    [InlineData("add",true)]
+    [InlineData("reorder",false)]
+    [InlineData("reorder",true)]
+    [InlineData("replace",false)]
+    [InlineData("replace",true)]
+    [InlineData("discard",false)]
+    [InlineData("discard",true)]
+    public void ReentrantDraftChangesAreNotMistakenForConfirmedSettings(string mode,bool fail)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd("a"),Cmd("b"));
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            var first=vm.Commands![0];
+            first.Description="Saved snapshot";
+            f.Host.BeforeSave=()=>
+            {
+                switch(mode)
+                {
+                    case "edit":first.Description="Later edit";break;
+                    case "revert":first.Description="";break;
+                    case "delete":vm.Delete(first);break;
+                    case "add":
+                        vm.Add();
+                        vm.SelectedCommand!.Shortcut="c";
+                        vm.SelectedCommand.Path="https://example.com";
+                        vm.SelectedCommand.IconMode=CommandIconMode.Default;
+                        break;
+                    case "reorder":vm.MoveCommand(0,1);break;
+                    case "replace":
+                        vm.Commands[0]=new CommandViewModel(Cmd("c"));
+                        break;
+                    case "discard":vm.DiscardChanges();break;
+                    default:throw new ArgumentOutOfRangeException(nameof(mode));
+                }
+            };
+            if(fail)f.Host.TransformSavedPayload=_=>"{}";
+            vm.SaveChanges();
+            Assert.Equal(1,f.Host.SaveCalls);
+            Assert.Equal(fail?0:1,f.Host.RequeryCalls);
+            Assert.Equal(fail?"":"Saved snapshot",f.Host.Settings.Commands[0].Description);
+            Assert.Equal(fail?"a":"Saved snapshot",Assert.Single(f.Runner.Query(FlowHostFixture.QueryFor("a"))).Title);
+            Assert.Equal(fail?"Could not save settings":"Your changes have been saved!",Assert.Single(f.Host.Messages).Title);
+            bool matchesConfirmed=fail?mode=="revert":mode=="discard";
+            Assert.Equal(!matchesConfirmed,vm.HasUnsavedChanges);
+            if(mode=="edit")
+            {
+                Assert.Equal("Later edit",first.Description);
+                Assert.True(first.IsDirty);
+            }
+            if(mode=="revert")Assert.Equal(!fail,first.IsDirty);
+            if(!matchesConfirmed)
+            {
+                f.Host.BeforeSave=null;
+                f.Host.TransformSavedPayload=null;
+                vm.SaveChanges();
+                Assert.False(vm.HasUnsavedChanges);
+                Assert.Equal(vm.Commands.Select(c=>c.Shortcut),f.Host.Settings.Commands.Select(c=>c.Shortcut));
+                Assert.Equal(vm.Commands.Select(c=>c.Description),f.Host.Settings.Commands.Select(c=>c.Description));
+                Assert.All(vm.Commands,c=>Assert.False(c.IsDirty));
+            }
+        });
+    }
 }

@@ -261,7 +261,8 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             // Missing files are preserved for portable/offline configurations; execution and icons fall back safely.
         }
         var prior = Runner.Settings.Commands;
-        var replacement = new ObservableCollection<Command>(Commands.Select(c => c.GetCommand()));
+        var drafts=Commands.ToArray();
+        var replacement = new ObservableCollection<Command>(drafts.Select(c => c.GetCommand()));
         try
         {
             SettingsMigration.ValidateSavePayload(new Settings{Commands=replacement});
@@ -275,18 +276,20 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         catch (Exception ex)
         {
             Runner.Settings.Commands = prior;
+            RefreshDirtyState();
             _context!.API.ShowMsg("Could not save settings", ex.Message);
             return;
         }
 
         // Queries see only the last confirmed settings, even if a save fails while a query is running.
         Runner.PublishCommands(replacement);
-        // Reset dirty flags
+        // A reentrant host callback may have edited/reordered/replaced the
+        // draft collection. Only the exact saved values become the baseline.
         if (Commands != null)
-            foreach (var cmd in Commands)
-                cmd.AcceptChanges();
+            for (int i=0;i<drafts.Length;i++)
+                if (Commands.Contains(drafts[i])) drafts[i].AcceptChanges(replacement[i]);
 
-        HasUnsavedChanges = false;
+        RefreshDirtyState();
         try { _context!.API.ReQuery(); }
         catch (Exception ex) { _context!.API.LogWarn(nameof(RunnerSettingsViewModel),"Saved settings, but could not refresh search: "+ex.Message); }
 

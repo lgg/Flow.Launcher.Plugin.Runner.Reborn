@@ -135,7 +135,15 @@ public sealed class CommandViewModel : INotifyPropertyChanged
     public bool CanPickMonitor => WindowPlacement == PlacementMode.SpecificMonitor;
     public bool CanPickIcon => IconMode == CommandIconMode.Custom;
     public ImageSource? IconPreview => CommandIconService.Preview(GetCommand());
-    public void AcceptChanges() { Command = GetCommand(); IsDirty = false; }
+    public void AcceptChanges() => AcceptChanges(GetCommand());
+
+    // A host save can re-enter the editor. Accept only the values that were
+    // actually confirmed on disk, not any subsequent edit to this draft.
+    internal void AcceptChanges(Command confirmed)
+    {
+        Command=confirmed.Snapshot();
+        CheckDirty();
+    }
 
     public bool IsDirty
     {
