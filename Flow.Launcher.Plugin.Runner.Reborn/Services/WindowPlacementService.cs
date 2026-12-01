@@ -77,7 +77,8 @@ internal static class WindowPlacementService
         ReadMonitorInfo read,Func<string,string> identify,Func<IntPtr,IntPtr> setDpi)
     {
         if (!Enum.IsDefined(command.WindowPlacement) || command.WindowPlacement == PlacementMode.SystemDefault) return null;
-        var flow = command.WindowPlacement == PlacementMode.FlowLauncher ? flowWindow() : IntPtr.Zero;
+        var flow = command.WindowPlacement == PlacementMode.FlowLauncher
+            ? MonitorSelection.NormalizeHandle(flowWindow()) : IntPtr.Zero;
         var previousContext=setDpi(new IntPtr(-4));
         try
         {
@@ -118,7 +119,7 @@ internal static class WindowPlacementService
             if (string.Equals(typeName(window),"Flow.Launcher.MainWindow",StringComparison.Ordinal))
             {
                 var handle=getHandle(window);
-                if (handle!=IntPtr.Zero) return handle;
+                if (MonitorSelection.IsValidHandle(handle)) return handle;
             }
         return IntPtr.Zero;
     }

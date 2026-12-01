@@ -983,4 +983,52 @@ public class SettingsPanelTests
             Assert.False(vm.HasUnsavedChanges);
         });
     }
+
+    // The WPF view receives source collection changes before the view model
+    // clears its detached selection. Simulate a modal callback precisely
+    // during that real notification; the membership guard must still hold.
+    [Theory]
+    [InlineData("path")]
+    [InlineData("directory")]
+    [InlineData("icon")]
+    public void PickerCannotWriteDetachedDraftDuringEarlierCollectionViewNotification(string kind)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Cmd());
+            var panel=Panel(f,out var vm);
+            // Isolate collection-view notification ordering from the list's
+            // selection binding, which may independently clear selection.
+            panel.DataContext=null;
+            var old=Assert.Single(vm.Commands!);
+            vm.SelectedCommand=old;
+            var view=vm.FilteredCommands!;
+            int reads=0,notices=0,observations=0;
+            string Choose(){reads++;return f.Folder.FullName;}
+            panel.ChooseFile=_=>Choose();
+            panel.ChooseFolder=Choose;
+            panel.Notify=(_,_)=>notices++;
+            view.CollectionChanged+=(_,args)=>
+            {
+                if(args.Action!=System.Collections.Specialized.NotifyCollectionChangedAction.Remove)return;
+                observations++;
+                Assert.Same(old,vm.SelectedCommand);
+                Assert.DoesNotContain(old,vm.Commands!);
+                if(kind=="path")panel.btnBrowsePath_Click(panel,new RoutedEventArgs());
+                else if(kind=="directory")panel.btnBrowseWorkDir_Click(panel,new RoutedEventArgs());
+                else panel.BrowseIcon_Click(panel,new RoutedEventArgs());
+            };
+            vm.Delete(old);
+            Assert.Equal(1,observations);
+            Assert.Equal(1,reads);
+            Assert.Equal(0,notices);
+            Assert.Equal("https://example.com",old.Path);
+            Assert.Equal("",old.WorkingDirectory);
+            Assert.Equal("",old.CustomIconPath);
+            Assert.False(old.IsDirty);
+            Assert.Null(vm.SelectedCommand);
+            Assert.Empty(vm.Commands!);
+            Assert.Equal(0,f.Host.SaveCalls);
+        });
+    }
 }

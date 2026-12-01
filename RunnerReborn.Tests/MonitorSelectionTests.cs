@@ -87,4 +87,52 @@ public class MonitorSelectionTests
         Assert.Equal(1,calls);
         Assert.Equal(windowMonitor?0:1,primaryCalls);
     }
+
+    [Theory]
+    [InlineData(PlacementMode.FlowLauncher,false)]
+    [InlineData(PlacementMode.FlowLauncher,true)]
+    [InlineData(PlacementMode.MouseCursor,false)]
+    [InlineData(PlacementMode.MouseCursor,true)]
+    [InlineData(PlacementMode.SpecificMonitor,false)]
+    [InlineData(PlacementMode.SpecificMonitor,true)]
+    [InlineData(PlacementMode.PrimaryMonitor,false)]
+    [InlineData(PlacementMode.PrimaryMonitor,true)]
+    public void InvalidNativeSelectionUsesAtMostOnePrimaryFallback(PlacementMode mode,bool primaryAvailable)
+    {
+        int primaryCalls=0,selectionCalls=0;
+        IntPtr Invalid(){selectionCalls++;return new IntPtr(-1);}
+        var selected=MonitorSelection.Choose(mode,new IntPtr(7),"saved",
+            _=>Invalid(),Invalid,_=>Invalid(),()=>
+            {
+                primaryCalls++;
+                return primaryAvailable?Primary:new IntPtr(-1);
+            });
+        Assert.Equal(primaryAvailable?Primary:IntPtr.Zero,selected);
+        Assert.Equal(1,primaryCalls);
+        Assert.Equal(mode==PlacementMode.PrimaryMonitor?0:1,selectionCalls);
+    }
+
+    [Fact]
+    public void InvalidFlowWindowHandleNeverReachesNativeMonitorQuery()
+    {
+        int primaryCalls=0;
+        Assert.Equal(Primary,MonitorSelection.Choose(PlacementMode.FlowLauncher,new IntPtr(-1),"saved",
+            _=>throw new InvalidOperationException("No invalid window query"),
+            ()=>throw new InvalidOperationException("No cursor query"),
+            _=>throw new InvalidOperationException("No saved device query"),
+            ()=>{primaryCalls++;return Primary;}));
+        Assert.Equal(1,primaryCalls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InvalidMonitorFromCursorIsNormalizedToNoSelection(bool physical)
+    {
+        int logical=0;
+        Assert.Equal(IntPtr.Zero,MonitorSelection.FromCursor(()=> (physical,-1200,40),
+            ()=>{logical++;return (true,-1200,40);},
+            (x,y)=>{Assert.Equal(-1200,x);Assert.Equal(40,y);return new IntPtr(-1);}));
+        Assert.Equal(physical?0:1,logical);
+    }
 }

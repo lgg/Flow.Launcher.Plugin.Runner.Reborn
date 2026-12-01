@@ -169,4 +169,60 @@ public class CaptureIdentityTests
         Assert.Equal(dpiAvailable?new[]{H(-4),H(55)}:new[]{H(-4)},dpi);
     }
 
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void InvalidEnumeratedMonitorCannotReachMetadataAndDpiIsRestored(int handle)
+    {
+        var dpi=new List<IntPtr>();
+        Assert.Throws<InvalidOperationException>(()=>EnumerateDisplays(callback=>
+        {
+            Assert.True(callback(H(handle)));
+            return true;
+        },(IntPtr monitor,out MonitorInfo info)=>throw new ArgumentException("No invalid monitor query"),
+          _=>throw new ArgumentException("No description"),
+          _=>throw new ArgumentException("No identifier"),
+          context=>{dpi.Add(context);return H(55);}));
+        Assert.Equal(new[]{H(-4),H(55)},dpi);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CaptureWithInvalidFlowHandleUsesPrimaryAndDoesNotPublishSentinel(bool available)
+    {
+        int primary=0,reads=0;
+        var dpi=new List<IntPtr>();
+        var target=CaptureCore(new Command{WindowPlacement=PlacementMode.FlowLauncher},
+            ()=>H(-1),_=>throw new ArgumentException("No invalid Flow HWND"),
+            ()=>throw new ArgumentException("No cursor"),
+            _=>throw new ArgumentException("No saved monitor"),
+            ()=>{primary++;return available?H(14):H(-1);},
+            (IntPtr handle,out MonitorInfo info)=>
+            {
+                Assert.Equal(H(14),handle);
+                reads++;
+                info=new MonitorInfo{Device="fixture"};
+                return true;
+            },device=>"stable:"+device,context=>{dpi.Add(context);return H(55);});
+        Assert.Equal(1,primary);
+        Assert.Equal(available?1:0,reads);
+        Assert.Equal(new[]{H(-4),H(55)},dpi);
+        if(available)
+        {
+            Assert.NotNull(target);
+            Assert.Equal(IntPtr.Zero,target!.FlowWindow);
+            Assert.Equal("stable:fixture",target.Device);
+        }
+        else Assert.Null(target);
+    }
+
+    [Fact]
+    public void FlowLookupSkipsInvalidMatchingHandleAndUsesNextValidWindow()
+    {
+        var windows=new[]{(Name:"Flow.Launcher.MainWindow",Handle:H(-1)),
+            (Name:"Flow.Launcher.MainWindow",Handle:H(5))};
+        Assert.Equal(H(5),FindFlowWindow(windows,w=>w.Name,w=>w.Handle));
+    }
 }

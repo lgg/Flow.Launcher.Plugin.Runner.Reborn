@@ -4,12 +4,18 @@ namespace Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
 internal static class MonitorSelection
 {
+    internal static bool IsValidHandle(IntPtr handle) =>
+        handle!=IntPtr.Zero && handle!=new IntPtr(-1);
+
+    internal static IntPtr NormalizeHandle(IntPtr handle) =>
+        IsValidHandle(handle)?handle:IntPtr.Zero;
+
     internal static IntPtr FromCursor(Func<(bool Success,int X,int Y)> physical,
         Func<(bool Success,int X,int Y)> logical,Func<int,int,IntPtr> fromPoint)
     {
         var point=physical();
         if (!point.Success) point=logical();
-        return point.Success ? fromPoint(point.X,point.Y) : IntPtr.Zero;
+        return point.Success ? NormalizeHandle(fromPoint(point.X,point.Y)) : IntPtr.Zero;
     }
 
     internal static IntPtr Choose(PlacementMode mode,IntPtr flowWindow,string? device,
@@ -17,13 +23,14 @@ internal static class MonitorSelection
     {
         // One switch handles the entire enum, including unknown values. The
         // fallback is evaluated exactly once and only for a missing selection.
-        IntPtr OrPrimary(IntPtr selected)=>selected!=IntPtr.Zero?selected:primary();
+        IntPtr Primary()=>NormalizeHandle(primary());
+        IntPtr OrPrimary(IntPtr selected)=>IsValidHandle(selected)?selected:Primary();
         return mode switch
         {
-            PlacementMode.FlowLauncher => flowWindow==IntPtr.Zero?primary():OrPrimary(fromWindow(flowWindow)),
+            PlacementMode.FlowLauncher => !IsValidHandle(flowWindow)?Primary():OrPrimary(fromWindow(flowWindow)),
             PlacementMode.MouseCursor => OrPrimary(fromCursor()),
             PlacementMode.SpecificMonitor => OrPrimary(fromDevice(device)),
-            PlacementMode.PrimaryMonitor => primary(),
+            PlacementMode.PrimaryMonitor => Primary(),
             _ => IntPtr.Zero
         };
     }
