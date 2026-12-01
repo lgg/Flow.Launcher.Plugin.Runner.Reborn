@@ -174,3 +174,23 @@ Reviewed current source and regression fixtures; addressed concrete failure boun
 Counts verified from GitHub source diffs and linked helper project, not actual test discovery. No additional build, test, workflow execution or release. No coverage exclusions. Actual current coverage, compilation and the 17 historical failures require fresh authorized validation. The historical diagnostic is not a reliable map of exact current coverage gaps after the subsequent additions.
 
 Commits: [5e6725b](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/5e6725b39faaba81a339f235e18d122ecb0dad1b), [f7e33b6](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/f7e33b60610c06903b58a5070b0c327dc01dd1c5).
+
+## Seventh targeted source-only pass
+
+Reviewed search and settings preflight contracts. These are concrete input-validation fixes rather than a new measured coverage result.
+
+| Area | Source changes and regression scope |
+| --- | --- |
+| Search | Ten cases check embedded NUL rejection before enumeration/fuzzy matching and the exact native command-line input length boundary. Valid exact and fuzzy search at the boundary remains supported. |
+| Settings | Twelve cases verify that undefined placement or icon modes cannot be saved from an editor or directly through save preflight; the invalid draft is selected and can be corrected. Legacy import retains existing normalization behavior. |
+
+| Scope | Prior source floor | Additional cases | Current source floor |
+| --- | ---: | ---: | ---: |
+| Plugin | 2903 | 22 | 2925 |
+| Helper | 1608 | 0 | 1608 |
+| PowerShell | 297 | 0 | 297 |
+| Total | 4808 | 22 | 4830 |
+
+Counts verified from GitHub source diffs, not test discovery. No additional build, test, workflow execution or release. No coverage exclusions. Actual current coverage, compilation and the 17 historical failures require fresh authorized validation. Further coverage-targeted changes require a current report rather than inferring gaps from the substantially older diagnostic.
+
+Commits: [e68916f](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/e68916f2bb2a48a4425c2cfa487143c5ed7328d8), [4ba4f63](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/commit/4ba4f63eb94ed1d7a63d30f3aa8909694505b1ef).
