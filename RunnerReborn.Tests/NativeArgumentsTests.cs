@@ -110,4 +110,65 @@ public class NativeArgumentsTests
         }
         finally {LocalFree(pointer);}
     }
+
+    [Theory]
+    [InlineData("",false,false)]
+    [InlineData("plain",true,false)]
+    [InlineData("two words",false,true)]
+    [InlineData("\"nested quotes\"",true,true)]
+    [InlineData("C:\\folder\\",false,false)]
+    [InlineData("C:\\folder with spaces\\",true,false)]
+    [InlineData("quote\\\"backslash",false,true)]
+    [InlineData("工具 😀",true,true)]
+    [InlineData("a\tb",false,false)]
+    [InlineData("one\n two",true,false)]
+    public void ElevatedRequestFieldsSurviveNativeArgvSerialization(string arguments,bool move,bool hide)
+    {
+        const string helper=@"C:\fixture helper\RunnerReborn.PlacementHelper.exe";
+        const string target=@"C:\fixture folder\tool.exe";
+        const string directory=@"C:\work folder\";
+        const string monitor=@"\\?\DISPLAY#Fixture with space";
+        var start=LaunchOptions.BuildHelper(helper,monitor,target,arguments,directory,move,hide);
+        var expected=start.ArgumentList.ToArray();
+        var pointer=CommandLineToArgvW(CommandArguments.Quote(helper)+" "+
+            string.Join(" ",expected.Select(CommandArguments.Quote)),out int count);
+        Assert.NotEqual(IntPtr.Zero,pointer);
+        try
+        {
+            var actual=Enumerable.Range(1,count-1)
+                .Select(index=>Marshal.PtrToStringUni(Marshal.ReadIntPtr(pointer,index*IntPtr.Size))!).ToArray();
+            Assert.Equal(expected,actual);
+            var request=HelperLaunchRequest.Parse(actual,path=>path==target);
+            Assert.Equal(new HelperLaunchRequest(monitor,target,arguments,directory,move,hide),request);
+        }
+        finally {LocalFree(pointer);}
+    }
+
+    [Theory]
+    [InlineData("a%20b & x")]
+    [InlineData("工具 😀")]
+    [InlineData("C:\\folder with spaces\\")]
+    public void ElevatedBatchJsonSurvivesNativeArgvSerialization(string value)
+    {
+        const string helper=@"C:\fixture helper\RunnerReborn.PlacementHelper.exe";
+        const string target=@"C:\fixture folder\script.cmd";
+        var expansion=CommandArguments.FormatBatch("{0}",new[]{value});
+        var start=LaunchOptions.BuildHelper(helper,null,target,expansion.Arguments,null,false,true,expansion.Environment);
+        var expected=start.ArgumentList.ToArray();
+        var pointer=CommandLineToArgvW(CommandArguments.Quote(helper)+" "+
+            string.Join(" ",expected.Select(CommandArguments.Quote)),out int count);
+        Assert.NotEqual(IntPtr.Zero,pointer);
+        try
+        {
+            var actual=Enumerable.Range(1,count-1)
+                .Select(index=>Marshal.PtrToStringUni(Marshal.ReadIntPtr(pointer,index*IntPtr.Size))!).ToArray();
+            Assert.Equal(expected,actual);
+            var request=HelperLaunchRequest.Parse(actual,path=>path==target);
+            Assert.Equal("",request.Monitor);
+            Assert.True(request.HideConsole);
+            Assert.Equal(expansion.Arguments,request.Arguments);
+            Assert.Equal(value,request.BatchValues!["RUNNER_REBORN_ARG_0"]);
+        }
+        finally {LocalFree(pointer);}
+    }
 }

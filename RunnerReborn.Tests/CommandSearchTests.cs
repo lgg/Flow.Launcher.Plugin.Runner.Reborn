@@ -121,4 +121,16 @@ public class CommandSearchTests
         Assert.Equal(new[]{"t"}.Concat(terms),CommandArguments.Parse(complete));
         Assert.Equal("t ",CommandSearch.AutoComplete(keyword,command,Array.Empty<string>()));
     }
+
+    [Theory]
+    [InlineData(nameof(Command.Path))]
+    [InlineData(nameof(Command.WorkingDirectory))]
+    [InlineData(nameof(Command.CustomIconPath))]
+    public void InvalidDecodedFileFieldCannotSuppressValidExactAlias(string field)
+    {
+        var malformed=C("t");
+        typeof(Command).GetProperty(field)!.SetValue(malformed,"file:///C:/fixture/a%00.exe");
+        var valid=C("T");
+        Assert.Same(valid,Assert.Single(CommandSearch.Find(new[]{malformed,valid},"t",NoFuzzy)).Command);
+    }
 }

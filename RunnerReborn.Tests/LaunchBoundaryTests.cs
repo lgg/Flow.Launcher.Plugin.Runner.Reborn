@@ -186,4 +186,33 @@ public class LaunchBoundaryTests
         BatchEnvironment.ValidateCommandLength(executable,arguments,values);
         Assert.Throws<FormatException>(()=>BatchEnvironment.ValidateCommandLength(executable,arguments,null));
     }
+
+    [Theory]
+    [InlineData(@"C:\helper.exe","")]
+    [InlineData(@"C:\some helper folder\helper.exe","display with spaces")]
+    public void ElevatedProtocolAcceptsExactConservativeWireLimitAndRejectsOneExtraCharacter(string helper,string monitor)
+    {
+        const string executable=@"C:\fixture.exe",directory=@"C:\work folder\";
+        var sample=new HelperLaunchRequest(monitor,executable,"x",directory,false,false).ToArguments();
+        int overhead=CommandArguments.Quote(helper).Length+2+
+            sample.Sum(value=>CommandArguments.Quote(value).Length+1)-1;
+        string maximum=new string('x',CommandArguments.MaximumCommandLineLength-overhead);
+        var start=LaunchOptions.BuildHelper(helper,monitor,executable,maximum,directory,false,false);
+        Assert.Equal(maximum,start.ArgumentList[2]);
+        Assert.Throws<FormatException>(()=>LaunchOptions.BuildHelper(helper,monitor,executable,maximum+"x",directory,false,false));
+    }
+
+    [Fact] public void UnicodeJsonExpansionIsCountedBeforeRequestingElevation()
+    {
+        string value=new string('\u4e00',6000);
+        const string executable=@"C:\fixture.cmd";
+        var expansion=CommandArguments.FormatBatch("{0}",new[]{value});
+        LaunchOptions.Validate(executable,expansion.Arguments,null,false,expansion.Environment);
+        var request=new HelperLaunchRequest("",executable,expansion.Arguments,"",false,true,expansion.Environment);
+        string[] fields=request.ToArguments();
+        Assert.True(fields[6].Length>CommandArguments.MaximumCommandLineLength);
+        Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(fields,_=>throw new InvalidOperationException("No target probe")));
+        Assert.Throws<FormatException>(()=>LaunchOptions.BuildHelper(@"C:\helper.exe",null,executable,
+            expansion.Arguments,null,false,true,expansion.Environment));
+    }
 }
