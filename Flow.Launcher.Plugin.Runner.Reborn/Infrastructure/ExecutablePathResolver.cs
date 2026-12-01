@@ -298,6 +298,7 @@ internal static class ExecutablePathResolver
     internal static string NormalizeDirectory(string? configured)
     {
         var path=Normalize(configured);
+        if (path.IndexOf('\0')>=0) return path;
         return path.StartsWith("file:",StringComparison.OrdinalIgnoreCase) &&
             Uri.TryCreate(path,UriKind.Absolute,out var uri) && uri.IsFile ? uri.LocalPath : path;
     }

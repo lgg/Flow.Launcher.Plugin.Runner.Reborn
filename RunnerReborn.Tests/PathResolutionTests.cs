@@ -370,4 +370,22 @@ public class PathResolutionTests
     [InlineData(@"C:\fixture\folder ")]
     public void LiteralPickerReferenceRoundTripsWithoutResolvingOrAccessingTheFile(string path)
         => Assert.Equal(path,ExecutablePathResolver.NormalizeDirectory(ExecutablePathResolver.FormatSelectedPath(path)),ignoreCase:true);
+
+    [Theory]
+    [InlineData(@"\\?\C:\folder%literal%\")]
+    [InlineData(@"\\?\UNC\server\share\folder%literal%\")]
+    public void ExtendedDirectoryWithPercentAndTrailingSeparatorKeepsDirectoryIdentity(string extended)
+    {
+        var ordinary=extended.StartsWith(@"\\?\UNC\",StringComparison.Ordinal)
+            ? @"\\"+extended[8..] : extended[4..];
+        Assert.Equal(ordinary,ExecutablePathResolver.NormalizeDirectory(ExecutablePathResolver.FormatSelectedPath(extended)),ignoreCase:true);
+    }
+
+    [Fact]
+    public void DeviceNamespaceWithPercentCannotBeStoredAsAnOrdinaryFileUri()
+        => Assert.Throws<ArgumentException>(()=>ExecutablePathResolver.FormatSelectedPath(@"\\.\C:\fixture%literal%"));
+
+    [Fact]
+    public void AbsentPathextUsesDocumentedDefaults()
+        => Assert.Equal(new[]{".exe",".com",".bat",".cmd"},ExecutablePathResolver.Extensions(null));
 }

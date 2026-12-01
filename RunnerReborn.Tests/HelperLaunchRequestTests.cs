@@ -283,4 +283,8 @@ public class HelperLaunchRequestTests
             Assert.Equal(values[key],decoded.BatchValues![key]);
         }
     }
+
+    [Fact]
+    public void NullArgumentArrayIsRejectedWithoutProbingTarget()
+        => Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(null!,_=>throw new InvalidOperationException("No target probe")));
 }

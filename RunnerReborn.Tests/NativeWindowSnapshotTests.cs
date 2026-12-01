@@ -51,6 +51,15 @@ public class NativeWindowSnapshotTests
                 Assert.False(WindowPlacementService.StillSameWindow(candidate with {Started=candidate.Started+1}));
                 Assert.False(WindowPlacementService.StillSameWindow(candidate with {ClassName="WrongFixtureClass"}));
                 Assert.False(WindowPlacementService.StillSameWindow(candidate with {ClassName=null}));
+                // Exercise the real native adapters on this owned fixture only.
+                var native=new WindowPlacementService.MoveOperations();
+                var monitor=native.MonitorForWindow(handle,2);
+                if(monitor!=IntPtr.Zero && native.MonitorInfo(monitor,out var info))
+                {
+                    var placement=new WindowPlacementService.PlacementOperations();
+                    Assert.True(placement.Move(candidate,info.Device)); // same monitor: no reposition
+                    Assert.True(placement.Confirm(candidate,info.Device,System.Threading.CancellationToken.None).GetAwaiter().GetResult());
+                }
             }
             finally { DestroyWindow(handle); }
             Assert.False(WindowPlacementService.StillSameWindow(candidate!));
@@ -96,6 +105,14 @@ public class NativeWindowSnapshotTests
                 Assert.Equal(display.Id,selected!.Device,ignoreCase:true);
             }
             var primary=WindowPlacementService.Capture(new Command{WindowPlacement=PlacementMode.PrimaryMonitor});
+            // No Flow application exists in the test process: never use another
+            // process's foreground window as the launcher's identity.
+            if(System.Windows.Application.Current==null)
+            {
+                var flow=WindowPlacementService.Capture(new Command{WindowPlacement=PlacementMode.FlowLauncher});
+                Assert.Equal(primary?.Device,flow?.Device);
+                if(flow!=null)Assert.Equal(IntPtr.Zero,flow.FlowWindow);
+            }
             var missing=WindowPlacementService.Capture(new Command{WindowPlacement=PlacementMode.SpecificMonitor,MonitorDevice="missing-"+Guid.NewGuid()});
             Assert.Equal(primary?.Device,missing?.Device);
             var cursor=WindowPlacementService.Capture(new Command{WindowPlacement=PlacementMode.MouseCursor});

@@ -244,4 +244,20 @@ public class CommandArgumentsTests
         Assert.Equal(new[]{expected},CommandArguments.Parse(raw));
         Assert.Equal(new[]{expected},CommandArguments.ParseNative(raw));
     }
+
+    [Theory]
+    [InlineData("a\tb",2)]
+    [InlineData("a b",2)]
+    [InlineData("a\u00a0b",1)]
+    [InlineData("a\nb",1)]
+    public void NativeArgumentParsingUsesOnlySpaceAndTabAsSeparators(string raw,int count)
+        => Assert.Equal(count,CommandArguments.ParseNative(raw).Length);
+
+    [Fact]
+    public void DynamicTemplateRetainsStaticTabsBetweenTokens()
+    {
+        var formatted=CommandArguments.Format("static\t{0}\t{1}",new[]{"two words","tail"});
+        Assert.Equal("static\t\"two words\"\ttail",formatted);
+        Assert.Equal(new[]{"static","two words","tail"},CommandArguments.ParseNative(formatted));
+    }
 }

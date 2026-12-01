@@ -384,4 +384,128 @@ public class IconCacheTests
             Assert.True(cache.IsValid(key,10,20,_=>true));
         }
     }
+
+    [Theory]
+    [InlineData(true,14999)]
+    [InlineData(true,15000)]
+    [InlineData(false,1999)]
+    [InlineData(false,2000)]
+    public void MetadataIdenticalIconIsRecheckedAtExpiry(bool valid,long elapsed)
+    {
+        long now=100;
+        var cache=new CommandIconService.IconValidationCache(()=>now);
+        const string path=@"C:\icons\stable.png";
+        Assert.Equal(valid,cache.IsValid(path,128,100,_=>valid));
+        now+=elapsed;
+        int reads=0;
+        var refreshed=cache.IsValid(path,128,100,_=>{reads++;return !valid;});
+        bool expired=elapsed>=(valid?15000:2000);
+        Assert.Equal(expired?!valid:valid,refreshed);
+        Assert.Equal(expired?1:0,reads);
+    }
+
+    private static Exception PathFailure(string kind) => kind switch
+    {
+        "argument"=>new ArgumentException("fixture"),
+        "unsupported"=>new NotSupportedException("fixture"),
+        "io"=>new IOException("fixture"),
+        "access"=>new UnauthorizedAccessException("fixture"),
+        "security"=>new System.Security.SecurityException("fixture"),
+        _=>throw new ArgumentOutOfRangeException(nameof(kind))
+    };
+
+    [Theory]
+    [InlineData("argument",0)]
+    [InlineData("unsupported",0)]
+    [InlineData("io",0)]
+    [InlineData("access",0)]
+    [InlineData("security",0)]
+    [InlineData("argument",1)]
+    [InlineData("unsupported",1)]
+    [InlineData("io",1)]
+    [InlineData("access",1)]
+    [InlineData("security",1)]
+    [InlineData("argument",2)]
+    [InlineData("unsupported",2)]
+    [InlineData("io",2)]
+    [InlineData("access",2)]
+    [InlineData("security",2)]
+    public void CustomIconPathFailuresCannotEscapeSearchOrProbeLaterStages(string kind,int stage)
+    {
+        int canonical=0,probes=0;
+        var ops=new CommandIconService.IconPathOperations
+        {
+            IsRemote=_=>false,
+            FullPath=path=>{if(canonical++==stage)throw PathFailure(kind);return path;},
+            Exists=_=>{probes++;throw PathFailure(kind);}
+        };
+        Assert.Null(CommandIconService.FindCustomPathCore("asset.png",false,false,@"C:\profile",ops));
+        Assert.Equal(stage<2?0:1,probes);
+        Assert.Equal(Math.Min(stage+1,2),canonical);
+    }
+
+    [Theory]
+    [InlineData("io",false)]
+    [InlineData("access",false)]
+    [InlineData("security",false)]
+    [InlineData("io",true)]
+    [InlineData("access",true)]
+    [InlineData("security",true)]
+    public void IconMetadataOrDecoderFailureDoesNotCacheUnverifiedResult(string kind,bool decoderFails)
+    {
+        const string path=@"C:\profile\asset.png";
+        var cache=new CommandIconService.IconValidationCache(()=>0);
+        int loads=0;
+        Assert.Null(CommandIconService.ResolveCustomCore(path,_=>path,_=>
+        {
+            if(!decoderFails)throw PathFailure(kind);
+            return (12L,34L);
+        },cache,_=>{loads++;throw PathFailure(kind);}));
+        Assert.Equal(decoderFails?1:0,loads);
+        Assert.Equal(path,CommandIconService.ResolveCustomCore(path,_=>path,_=>(12L,34L),cache,_=>{loads++;return true;}));
+        Assert.Equal(decoderFails?2:1,loads);
+    }
+
+    [Theory]
+    [InlineData("argument",false)]
+    [InlineData("unsupported",false)]
+    [InlineData("io",false)]
+    [InlineData("access",false)]
+    [InlineData("security",false)]
+    [InlineData("argument",true)]
+    [InlineData("unsupported",true)]
+    [InlineData("io",true)]
+    [InlineData("access",true)]
+    [InlineData("security",true)]
+    public void ImportedIconCanonicalizationFailureCannotBindToDestination(string kind,bool relativeFailure)
+    {
+        int relativeCalls=0;
+        Assert.Null(CommandIconService.ImportedRelativeIconPathCore(@"C:\profile\settings.json","asset.png",
+            path=>relativeFailure?path:throw PathFailure(kind),
+            (_,_)=>{relativeCalls++;throw PathFailure(kind);}));
+        Assert.Equal(relativeFailure?1:0,relativeCalls);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("relative")]
+    [InlineData(@"C:profile")]
+    [InlineData("C:\\profile\0other")]
+    public void MalformedProfileRootNeverReachesCanonicalizationOrFileProbe(string profile)
+    {
+        var ops=new CommandIconService.IconPathOperations
+        {
+            FullPath=_=>throw new InvalidOperationException("No canonicalization"),
+            IsRemote=_=>throw new InvalidOperationException("No drive query"),
+            Exists=_=>throw new InvalidOperationException("No file probe")
+        };
+        Assert.Null(CommandIconService.FindCustomPathCore("asset.png",false,false,profile,ops));
+    }
+
+    [Fact]
+    public void RootOnlySettingsPathCannotBecomeCurrentDriveIconReference()
+    {
+        Assert.Null(CommandIconService.ImportedRelativeIconPathCore(@"C:\","asset.png",p=>p,
+            (_,_)=>throw new InvalidOperationException("No relative resolution")));
+    }
 }

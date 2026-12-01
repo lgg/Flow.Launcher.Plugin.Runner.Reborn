@@ -22,10 +22,14 @@ internal static class CommandIconService
     internal sealed class IconValidationCache
     {
         private readonly object _gate=new();
-        private readonly Dictionary<string,(long Length,long WriteTicks,bool Valid,long Sequence)> _entries =
+        private readonly Dictionary<string,(long Length,long WriteTicks,bool Valid,long Sequence,long Expires)> _entries =
             new(StringComparer.OrdinalIgnoreCase);
         private long _generation;
         private long _sequence;
+        private readonly Func<long> _clock;
+        internal const long ValidLifetimeMs=15000, InvalidLifetimeMs=2000;
+
+        internal IconValidationCache(Func<long>? clock=null) => _clock=clock ?? (()=>Environment.TickCount64);
 
         internal void Clear()
         {
@@ -39,10 +43,11 @@ internal static class CommandIconService
         internal bool IsValid(string path,long length,long writeTicks,Func<string,bool> load)
         {
             long generation,sequence;
+            long now=_clock();
             lock (_gate)
             {
                 if (_entries.TryGetValue(path,out var cached) &&
-                    cached.Length==length && cached.WriteTicks==writeTicks)
+                    cached.Length==length && cached.WriteTicks==writeTicks && now<cached.Expires)
                     return cached.Valid;
                 generation=_generation;
                 sequence=++_sequence;
@@ -59,7 +64,9 @@ internal static class CommandIconService
                     // slot. Eviction invalidates older in-flight observations.
                     if (_entries.Count>=128 && !_entries.ContainsKey(path))
                     { _generation++; _entries.Clear(); }
-                    _entries[path]=(length,writeTicks,valid,sequence);
+                    // Metadata alone cannot distinguish every external repair,
+                    // sharing violation or replacement with identical timestamps.
+                    _entries[path]=(length,writeTicks,valid,sequence,now+(valid?ValidLifetimeMs:InvalidLifetimeMs));
                 }
             }
             return valid;
@@ -125,7 +132,20 @@ internal static class CommandIconService
         }
     }
 
-    private static string? FindCustomPath(string? configured,bool allowRemote,bool literal=false)
+    internal sealed class IconPathOperations
+    {
+        internal Func<string,string> FullPath {get;init;} = Path.GetFullPath;
+        internal Func<string,bool> IsRemote {get;init;} = ExecutablePathResolver.IsRemotePath;
+        internal Func<string,bool> Exists {get;init;} = File.Exists;
+    }
+
+    private static readonly IconPathOperations NativePaths=new();
+
+    private static string? FindCustomPath(string? configured,bool allowRemote,bool literal=false) =>
+        FindCustomPathCore(configured,allowRemote,literal,_storageDirectory ?? PluginDirectory,NativePaths);
+
+    internal static string? FindCustomPathCore(string? configured,bool allowRemote,bool literal,
+        string directory,IconPathOperations ops)
     {
         try
         {
@@ -134,16 +154,20 @@ internal static class CommandIconService
             if (!Path.IsPathFullyQualified(path))
             {
                 if (Path.IsPathRooted(path)) return null;
-                var directory = _storageDirectory ?? PluginDirectory;
-                // Normalization itself may expand remote short names. Reject
-                // network-backed profile bases before this local-only lookup.
-                if (!allowRemote && ExecutablePathResolver.IsRemotePath(directory)) return null;
-                var root = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                path = Path.GetFullPath(Path.Combine(root,path));
-                if (!path.StartsWith(root,StringComparison.OrdinalIgnoreCase)) return null;
+                // Do not turn a malformed profile directory into a cwd-relative lookup.
+                if (string.IsNullOrWhiteSpace(directory) || directory.IndexOf('\0')>=0 ||
+                    !Path.IsPathFullyQualified(directory)) return null;
+                if (!allowRemote && ops.IsRemote(directory)) return null;
+                var absolute=ops.FullPath(directory);
+                if (string.IsNullOrWhiteSpace(absolute) || absolute.IndexOf('\0')>=0 ||
+                    !Path.IsPathFullyQualified(absolute)) return null;
+                var root=Path.EndsInDirectorySeparator(absolute) ? absolute : absolute+Path.DirectorySeparatorChar;
+                path=ops.FullPath(Path.Combine(root,path));
+                if (!path.StartsWith(root,StringComparison.OrdinalIgnoreCase) || path.IndexOf('\0')>=0) return null;
             }
-            var ext = Path.GetExtension(path).ToLowerInvariant();
-            return (ext == ".png" || ext == ".ico" || ext == ".exe") && (allowRemote || !ExecutablePathResolver.IsRemotePath(path)) && File.Exists(path) ? path : null;
+            var ext=Path.GetExtension(path).ToLowerInvariant();
+            return (ext==".png" || ext==".ico" || ext==".exe") &&
+                (allowRemote || !ops.IsRemote(path)) && ops.Exists(path) ? path : null;
         }
         catch (ArgumentException) { return null; }
         catch (NotSupportedException) { return null; }
@@ -152,16 +176,22 @@ internal static class CommandIconService
         catch (System.Security.SecurityException) { return null; }
     }
 
-    public static string? ResolveCustom(string? configured)
+    public static string? ResolveCustom(string? configured) =>
+        ResolveCustomCore(configured,p=>FindCustomPath(p,allowRemote:false),path=>
+        {
+            var file=new FileInfo(path);
+            return (file.Length,file.LastWriteTimeUtc.Ticks);
+        },Validation,p=>LoadImage(p)!=null);
+
+    internal static string? ResolveCustomCore(string? configured,Func<string?,string?> find,
+        Func<string,(long Length,long WriteTicks)> metadata,IconValidationCache cache,Func<string,bool> load)
     {
-        var path = FindCustomPath(configured,allowRemote:false);
-        if (path == null) return null;
+        var path=find(configured);
+        if (path==null) return null;
         try
         {
-            var file = new FileInfo(path);
-            long length = file.Length;
-            long writeTicks = file.LastWriteTimeUtc.Ticks;
-            return Validation.IsValid(path,length,writeTicks,p=>LoadImage(p)!=null) ? path : null;
+            var (length,ticks)=metadata(path);
+            return cache.IsValid(path,length,ticks,load) ? path : null;
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
@@ -213,22 +243,30 @@ internal static class CommandIconService
 
     // A portable configuration refers to assets beside the imported JSON,
     // not to assets in the currently running profile.
-    internal static string? ImportedRelativeIconPath(string settingsPath,string configured)
+    internal static string? ImportedRelativeIconPath(string settingsPath,string configured) =>
+        ImportedRelativeIconPathCore(settingsPath,configured,Path.GetFullPath,Path.GetFullPath);
+
+    internal static string? ImportedRelativeIconPathCore(string settingsPath,string configured,
+        Func<string,string> fullPath,Func<string,string,string> relativePath)
     {
         try
         {
             var relative=ExecutablePathResolver.NormalizeDirectory(configured);
             if (string.IsNullOrWhiteSpace(relative) || relative.IndexOf('\0')>=0 || Path.IsPathRooted(relative) ||
                 ExecutablePathResolver.IsUrl(relative)) return null;
-            var directory=Path.GetDirectoryName(Path.GetFullPath(settingsPath))!;
+            var directory=Path.GetDirectoryName(fullPath(settingsPath));
+            if (string.IsNullOrWhiteSpace(directory) || directory.IndexOf('\0')>=0 ||
+                !Path.IsPathFullyQualified(directory)) return null;
             var root=Path.EndsInDirectorySeparator(directory) ? directory : directory+Path.DirectorySeparatorChar;
-            var full=Path.GetFullPath(relative,directory);
-            if (!full.StartsWith(root,StringComparison.OrdinalIgnoreCase)) return null;
+            var full=relativePath(relative,directory);
+            if (!full.StartsWith(root,StringComparison.OrdinalIgnoreCase) || full.IndexOf('\0')>=0) return null;
             return full;
         }
         catch (ArgumentException) { return null; }
         catch (NotSupportedException) { return null; }
         catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+        catch (System.Security.SecurityException) { return null; }
     }
 
     internal static bool ImportRelativeIcon(Command command,string settingsPath)
@@ -257,7 +295,7 @@ internal static class CommandIconService
         // Never probe or copy network-backed assets during automatic import.
         try
         {
-            if (!ExecutablePathResolver.IsRemotePath(source))
+            if (source.IndexOf('\0')<0 && !ExecutablePathResolver.IsRemotePath(source))
             {
                 command.CustomIconPath=StoreIcon(source);
                 return true;

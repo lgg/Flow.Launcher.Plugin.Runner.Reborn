@@ -284,4 +284,14 @@ public class MonitorOperationsTests
         Assert.Equal("Fixture display",display.Label);
         Assert.Equal(display,new DisplayChoice("stable-id","Fixture display"));
     }
+
+    [Fact]
+    public void NativeProcessRootAdapterReturnsCurrentProcessIdentity()
+    {
+        using var current=System.Diagnostics.Process.GetCurrentProcess();
+        var root=new PlacementOperations().Root(current);
+        Assert.Equal(current.Id,root.Pid);
+        Assert.True(root.Started>0);
+        Assert.Equal(Started(current),root.Started);
+    }
 }
