@@ -196,6 +196,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             nameof(CommandViewModel.CanMoveExisting) or nameof(CommandViewModel.CanPickMonitor) or nameof(CommandViewModel.CanPickIcon))
             return;
         RefreshDirtyState();
+        if (e.PropertyName==nameof(CommandViewModel.MonitorDevice)) RebuildDisplayChoices();
         if (!string.IsNullOrWhiteSpace(SearchText) && e.PropertyName is
             (nameof(CommandViewModel.Description) or nameof(CommandViewModel.Shortcut) or nameof(CommandViewModel.Path)))
         {

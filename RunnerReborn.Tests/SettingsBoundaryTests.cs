@@ -230,4 +230,123 @@ public class SettingsBoundaryTests
     [InlineData("0000FEFF000041")]
     public void TruncatedUnicodeSequencesNeverProduceReplacementText(string hex)
         => Assert.Throws<InvalidDataException>(()=>SettingsMigration.DecodeSettings(Convert.FromHexString(hex)));
+
+    // Every persisted string must reject deferred JSON decoding failures.
+    // The malformed record is skipped during import, but cannot be ignored
+    // when verifying the exact persisted host payload.
+    [Theory]
+    [InlineData("Shortcut","D800")]
+    [InlineData("Shortcut","DBFF")]
+    [InlineData("Shortcut","DC00")]
+    [InlineData("Shortcut","DFFF")]
+    [InlineData("Description","D800")]
+    [InlineData("Description","DBFF")]
+    [InlineData("Description","DC00")]
+    [InlineData("Description","DFFF")]
+    [InlineData("Path","D800")]
+    [InlineData("Path","DBFF")]
+    [InlineData("Path","DC00")]
+    [InlineData("Path","DFFF")]
+    [InlineData("WorkingDirectory","D800")]
+    [InlineData("WorkingDirectory","DBFF")]
+    [InlineData("WorkingDirectory","DC00")]
+    [InlineData("WorkingDirectory","DFFF")]
+    [InlineData("ArgumentsFormat","D800")]
+    [InlineData("ArgumentsFormat","DBFF")]
+    [InlineData("ArgumentsFormat","DC00")]
+    [InlineData("ArgumentsFormat","DFFF")]
+    [InlineData("MonitorDevice","D800")]
+    [InlineData("MonitorDevice","DBFF")]
+    [InlineData("MonitorDevice","DC00")]
+    [InlineData("MonitorDevice","DFFF")]
+    [InlineData("CustomIconPath","D800")]
+    [InlineData("CustomIconPath","DBFF")]
+    [InlineData("CustomIconPath","DC00")]
+    [InlineData("CustomIconPath","DFFF")]
+    public void UnpairedEscapedSurrogateInAnyStringFieldDoesNotPoisonOtherImportsOrConfirmSave(string field,string code)
+    {
+        var original=new Command{Shortcut="fixture",Path="fixture.exe",Description="text",
+            WorkingDirectory=@"C:\fixture",ArgumentsFormat="{0}",MonitorDevice="display",CustomIconPath="icon.png"};
+        var properties=JsonSerializer.Deserialize<Dictionary<string,JsonElement>>(JsonSerializer.Serialize(original))!;
+        var record="{"+string.Join(",",System.Linq.Enumerable.Select(properties,p=>
+            JsonSerializer.Serialize(p.Key)+":"+(p.Key==field?"\"before\\u"+code+"after\"":p.Value.GetRawText())))+"}";
+        string valid=JsonSerializer.Serialize(original);
+        string array="["+valid+","+record+","+valid.Replace("\"fixture\"","\"other\"")+"]";
+        var imported=SettingsMigration.ParseForImport(array);
+        Assert.Equal(1,imported.SkippedInvalid);
+        Assert.Collection(imported.Commands,c=>Assert.Equal("fixture",c.Shortcut),c=>Assert.Equal("other",c.Shortcut));
+        Assert.False(SettingsMigration.VerifySavedCore(()=>"{\"Commands\":["+record+"]}",new[]{original}));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void SettingsSavePreflightEnforcesExactSerializedByteLimit(int offset)
+    {
+        var command=new Command{Shortcut="fixture",Path="fixture.exe"};
+        var settings=new Settings{Commands=new System.Collections.ObjectModel.ObservableCollection<Command>{command}};
+        var options=new JsonSerializerOptions{WriteIndented=true};
+        int overhead=JsonSerializer.SerializeToUtf8Bytes(settings,options).Length;
+        command.Description=new string('x',SettingsMigration.MaxSettingsBytes-overhead+offset);
+        Assert.Equal(SettingsMigration.MaxSettingsBytes+offset,JsonSerializer.SerializeToUtf8Bytes(settings,options).Length);
+        if(offset>0)Assert.Throws<InvalidDataException>(()=>SettingsMigration.ValidateSavePayload(settings));
+        else SettingsMigration.ValidateSavePayload(settings);
+    }
+
+    [Theory]
+    [InlineData(-1,false)]
+    [InlineData(0,false)]
+    [InlineData(1,false)]
+    [InlineData(-1,true)]
+    [InlineData(0,true)]
+    [InlineData(1,true)]
+    public void BoundedFileReaderIncludesBomInExactByteLimit(int offset,bool bom)
+    {
+        int length=SettingsMigration.MaxSettingsBytes+offset;
+        byte[] bytes=new byte[length];
+        Array.Fill(bytes,(byte)' ');
+        int start=0;
+        if(bom){bytes[0]=0xEF;bytes[1]=0xBB;bytes[2]=0xBF;start=3;}
+        bytes[start]=(byte)'[';bytes[start+1]=(byte)']';
+        using var stream=new MemoryStream(bytes);
+        if(offset>0)
+        {
+            Assert.Throws<InvalidDataException>(()=>SettingsMigration.ReadText(stream));
+            Assert.Equal(0L,stream.Position);
+        }
+        else
+        {
+            var json=SettingsMigration.ReadText(stream);
+            Assert.Equal(length-start,json.Length);
+            Assert.Empty(SettingsMigration.Parse(json));
+            Assert.Equal((long)length,stream.Position);
+        }
+    }
+
+    [Theory]
+    [InlineData("Shortcut")]
+    [InlineData("Description")]
+    [InlineData("Path")]
+    [InlineData("WorkingDirectory")]
+    [InlineData("ArgumentsFormat")]
+    [InlineData("RunAsAdministrator")]
+    [InlineData("HideConsoleWindow")]
+    [InlineData("WindowPlacement")]
+    [InlineData("MonitorDevice")]
+    [InlineData("MoveExistingWindow")]
+    [InlineData("IconMode")]
+    [InlineData("CustomIconPath")]
+    public void EscapedCaseDuplicateOfEveryPersistedPropertyIsAmbiguous(string field)
+    {
+        var command=new Command{Shortcut="fixture",Path="fixture.exe"};
+        var serialized=JsonSerializer.Serialize(command);
+        using var doc=JsonDocument.Parse(serialized);
+        string duplicate="\\u"+((int)char.ToLowerInvariant(field[0])).ToString("X4")+field[1..];
+        string record=serialized[..^1]+",\""+duplicate+"\":"+doc.RootElement.GetProperty(field).GetRawText()+"}";
+        var imported=SettingsMigration.ParseForImport("["+serialized+","+record+"]");
+        Assert.Equal(1,imported.SkippedInvalid);
+        Assert.True(SettingsMigration.SameCommand(command,Assert.Single(imported.Commands)));
+        Assert.False(SettingsMigration.VerifySavedCore(()=>"{\"Commands\":["+record+"]}",new[]{command}));
+    }
 }

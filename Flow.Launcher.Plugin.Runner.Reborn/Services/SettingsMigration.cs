@@ -76,6 +76,7 @@ internal static class SettingsMigration
             Command? command;
             try { command=element.Deserialize<Command>(Options); }
             catch (JsonException) { skipped++;continue; }
+            catch (InvalidOperationException) { skipped++;continue; } // deferred JSON string decoding
             if (command==null || !IsValidCommand(command)) { skipped++;continue; }
             valid.Add(Normalize(command));
         }
@@ -130,8 +131,16 @@ internal static class SettingsMigration
         foreach (var entry in entries.EnumerateArray())
             if (entry.ValueKind!=JsonValueKind.Object || HasInvalidOrDuplicateProperties(entry))
                 throw new InvalidDataException("Invalid or ambiguous saved command.");
-        var loaded=root.Deserialize<Settings>()
-            ?? throw new InvalidDataException("No host settings found.");
+        Settings loaded;
+        try
+        {
+            loaded=root.Deserialize<Settings>()
+                ?? throw new InvalidDataException("No host settings found.");
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new InvalidDataException("Invalid Unicode or value in saved settings.",ex);
+        }
         return loaded.Commands?.Cast<Command?>().ToList()
             ?? throw new InvalidDataException("No saved commands found.");
     }

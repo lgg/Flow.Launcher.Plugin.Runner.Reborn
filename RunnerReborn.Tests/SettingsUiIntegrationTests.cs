@@ -427,4 +427,66 @@ public class SettingsUiIntegrationTests
             Assert.Equal(1,f.Host.SaveCalls);
         });
     }
+
+    [Theory]
+    [InlineData("offline","connected")]
+    [InlineData("offline","")]
+    [InlineData("CONNECTED","connected")]
+    [InlineData("CONNECTED","")]
+    [InlineData("connected","offline")]
+    [InlineData("","offline")]
+    public void MonitorSelectionEditsRefreshSavedChoicesWithoutLosingCurrentValue(string prior,string next)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            var command=Cmd();command.MonitorDevice=prior;command.WindowPlacement=PlacementMode.SpecificMonitor;
+            using var f=new FlowHostFixture(command);
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.DisplayProvider=()=>new[]{new Flow.Launcher.Plugin.Runner.Reborn.Services.DisplayChoice("connected","Connected")};
+            vm.LoadCommands();
+            var model=Assert.Single(vm.Commands!);
+            vm.SelectedCommand=model;
+            int changes=0;
+            vm.PropertyChanged+=(_,e)=>{if(e.PropertyName==nameof(vm.Displays))changes++;};
+            model.MonitorDevice=next;
+            Assert.Equal(next,model.MonitorDevice);
+            Assert.True(vm.HasUnsavedChanges);
+            Assert.Contains(vm.Displays,d=>d.Id==next);
+            Assert.Contains(vm.Displays,d=>d.Id=="connected");
+            Assert.Contains(vm.Displays,d=>d.Id=="");
+            if(prior!=""&&prior!="connected")Assert.DoesNotContain(vm.Displays,d=>d.Id==prior);
+            Assert.Equal(1,changes);
+            model.MonitorDevice=next;
+            Assert.Equal(1,changes);
+            vm.DiscardChanges();
+            Assert.Equal(prior,Assert.Single(vm.Commands!).MonitorDevice);
+            Assert.False(vm.HasUnsavedChanges);
+        });
+    }
+
+    [Fact]
+    public void SharedDisconnectedMonitorChoiceSurvivesUntilLastReferencingDraftChanges()
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            var a=Cmd("a");a.MonitorDevice="offline";
+            var b=Cmd("b");b.MonitorDevice="offline";
+            using var f=new FlowHostFixture(a,b);
+            var vm=new RunnerSettingsViewModel(f.Context);
+            vm.DisplayProvider=()=>new[]{new Flow.Launcher.Plugin.Runner.Reborn.Services.DisplayChoice("connected","Connected")};
+            vm.LoadCommands();
+            int changes=0;
+            vm.PropertyChanged+=(_,e)=>{if(e.PropertyName==nameof(vm.Displays))changes++;};
+            var prior=vm.Displays;
+            vm.Commands![0].MonitorDevice="connected";
+            Assert.Same(prior,vm.Displays);
+            Assert.Equal(0,changes);
+            vm.Commands[1].MonitorDevice="connected";
+            Assert.DoesNotContain(vm.Displays,d=>d.Id=="offline");
+            Assert.Equal(1,changes);
+            vm.Commands[1].MonitorDevice="offline";
+            Assert.Contains(vm.Displays,d=>d.Id=="offline");
+            Assert.Equal(2,changes);
+        });
+    }
 }

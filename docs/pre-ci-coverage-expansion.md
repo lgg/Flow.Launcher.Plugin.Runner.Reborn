@@ -203,3 +203,7 @@ Extracted actual ZIP validation into a reusable, non-extracting contract and add
 ## Retained action and relocation ownership regressions (source only)
 
 Added 39 cases: in-place mutation of all twelve persisted fields at three action/preparation boundaries, and optional relocation synchronous/faulted/canceled task failures. Flow results now retain an independent command snapshot instead of an editable object reference; existing current-configuration checks reject stale actions. Optional relocation worker startup failure releases caller-owned resources and does not misreport a successful application launch; returned-task failures are observed without a duplicate disposal. The plugin suite floor is 1667. No build, test, workflow or coverage measurement.
+
+## Strict persistence and monitor-choice edit boundaries (source only)
+
+Added 56 cases: malformed escaped Unicode for all seven text fields, escaped case-insensitive duplicate keys for every persisted field, exact 8 MB serialized/file byte limits including BOM, and display-choice lifetime across edits/reverts and multiple references. Handle deferred JSON decoding failure locally during import and saved-payload validation. Rebuild saved display choices when a draft monitor ID changes, retaining shared references and avoiding identical ItemsSource updates. Plugin suite floor 1723. No build, test, workflow or coverage measurement.
