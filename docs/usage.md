@@ -1,0 +1,152 @@
+# User guide
+
+[← Back to README](../README.md)
+
+## Installation and updates
+
+Reborn targets Windows 10/11 x64 and Flow Launcher 2.1.4+. The in-process plugin uses the host's .NET 9 runtime; the elevated helper includes its own .NET 10 runtime. See [development notes](development.md) for runtime compatibility and validation details.
+
+- Download the [latest release](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/releases/latest) and keep the plugin ZIP intact.
+- In Flow Launcher, enter `pm install` followed by the local ZIP path or the public release asset URL.
+- To update an existing Reborn installation, use `pm update` followed by the new ZIP path. Restart Flow if prompted.
+- Back up `Settings.json` and the `Icons` directory before updating.
+
+Release checksums and test evidence are recorded in [coverage and release history](coverage-gap-followup.md).
+
+## Command settings
+
+Open Flow Launcher Settings → Plugins → Plugin Runner Reborn. Add or select a command, edit its settings, and save with **Save** or Ctrl+S.
+
+| Field | Purpose |
+| --- | --- |
+| Description | Optional friendly label. |
+| Shortcut | The command name used in Flow Launcher. |
+| Path | Executable, script, URL or registered protocol. |
+| Arguments | Static arguments and optional query placeholders. |
+| Working Dir | Directory in which the command runs. |
+| Run as Administrator | Explicitly request Windows elevation. |
+| Hide console window (batch files) | Suppress the intermediate CMD/BAT console. |
+| Window Placement | Where the application's window should open. |
+| Move existing window if already running | Opt in to relocating existing windows. |
+| Command Icon | Automatic, custom or default icon. |
+
+The default action keyword is `r`. Use `r <shortcut>`, or configure a different or global action keyword in Flow Launcher. Aliases are case-insensitive; distinct commands may share an alias. Invalid records remain editable but are excluded from search, and unresolved or offline paths remain available for later use.
+
+## Window placement
+
+The five modes are described in the [README](../README.md#window-placement).
+
+### Choosing a display
+
+- **Same monitor as Flow Launcher** uses the visible launcher's display, retaining the query's display if the launcher hides before launch. If unavailable, it tries the window handle or cursor; otherwise Windows decides placement.
+- **Specific monitor** saves a display identity when available. Use **Refresh** when the monitor configuration changes. If the saved display is disconnected, placement falls back to the primary display.
+- Existing windows are moved only when the relevant matching criteria are met and **Move existing window if already running** is enabled. Reborn avoids guessing when multiple candidates are ambiguous.
+
+Placement preserves window state and size where practical and fits oversized windows into the destination work area. Discovery is bounded to approximately eight seconds. Protected windows, application-controlled placement and shell/brokered launches may limit relocation.
+
+### Application-specific tips
+
+#### Windows Terminal
+
+If you want a new Terminal window rather than reusing an existing one, use `wt.exe` with `-w new`. This is optional; use the arguments appropriate to your own workflow.
+
+For recognized explicit new-window requests, Reborn can add native startup positioning when no explicit position was supplied. It does not deliberately move an old Terminal window in that case. Ambiguous Terminal options are handled conservatively.
+
+See [Windows Terminal command-line options](https://learn.microsoft.com/en-us/windows/terminal/command-line-arguments).
+
+#### Task Manager
+
+If ordinary Task Manager (`taskmgr.exe`) opens on the wrong screen, try enabling **Move existing window if already running** together with your preferred **Window Placement** mode, then save.
+
+Windows may reuse an existing Task Manager window rather than create a new one. Some configurations can also self-elevate or restrict access. If the setting does not help, close Task Manager completely and retry. Use an explicit administrator command only if needed.
+
+### Administrator execution
+
+Reborn uses standard Windows UAC. For an explicitly elevated command with monitor placement or a batch target, it starts the bundled `RunnerReborn.PlacementHelper.exe`, which launches the configured program and handles placement at the appropriate privilege level.
+
+- Ordinary commands do not use the helper.
+- A non-batch elevated executable with **System default** placement uses normal direct elevation.
+- The UAC prompt may identify the helper rather than the target. Canceling it leaves the command unexecuted.
+- The helper is not a service, does not persist in the background, store credentials, accept arbitrary window handles or change UAC settings. Flow itself does not need elevation.
+
+If the helper is missing, Reborn warns and falls back to direct elevation when possible. Elevated batch commands with dynamic arguments require the helper. Different administrator accounts, protected windows and applications that elevate themselves may limit placement.
+
+## Paths and working directories
+
+| Input | Meaning |
+| --- | --- |
+| `notepad.exe` | Resolve through trusted system/PATH directories and registered App Paths. |
+| `C:\Tools\app.exe` | Explicit executable path. |
+| `./tool.exe` | Explicit relative path resolved against the configured absolute working directory. |
+| `%USERPROFILE%\Tools` | Expand an environment variable. |
+| `{explorer}` | Use the foremost filesystem Explorer location as the working directory. |
+
+Quote paths containing spaces where needed. A blank working directory uses the executable's directory where possible. Relative working directories resolve against that directory; inaccessible directories produce a warning and fallback.
+
+Bare executable names do not implicitly search the working directory. Use an explicit relative or full path for a local script. Explorer discovery falls back after two seconds; on Windows 11, the active tab of a multi-tab Explorer window may not be identifiable. Local file URIs are supported for working directories.
+
+CMD does not support UNC current directories. For batch files on a network share, use a local or mapped drive working directory if needed. Selected paths containing literal percent signs are preserved where representable.
+
+## Arguments
+
+Use double quotes to group a value containing spaces. Positional placeholders are zero-indexed; the wildcard forwards the rest of the query.
+
+| Arguments template | Query after shortcut | Result |
+| --- | --- | --- |
+| `-h {0} -p {1}` | `"my server" 22` | `-h "my server" -p 22` |
+| `{*}` | `hello "two words"` | Two separate arguments |
+| `"{*}"` | `hello world` | One argument containing both words |
+| `/play "{0}"` | `https://example.com/video` | URL as a single value |
+
+Missing unquoted values expand to no text; a missing quoted value leaves an empty argument. Adjacent switches are not automatically removed. An explicit `""` remains an empty argument. Double braces escape placeholder-like literals.
+
+When aliases are shared, an exact argument count is preferred, followed by a matching finite template and then a wildcard. Windows argument quoting is supported; applications with custom parsers may behave differently.
+
+### Scripts and batch files
+
+Shell commands have their own parsing rules. Do not treat arbitrary user-controlled input as trusted shell code.
+
+For direct CMD/BAT files, dynamic arguments are passed through per-launch environment variables with delayed expansion disabled. Unsupported values (embedded double quotes, line breaks or malformed UTF-16) are rejected. The `RUNNER_REBORN_ARG_*` and `RUNNER_REBORN_BATCH_FILE` environment names are reserved. Use direct executable targets for unrestricted Windows argv.
+
+**Hide console window (batch files)** suppresses the intermediate CMD process, not the target GUI. It does not hide Windows Terminal or applications that deliberately create a separate console.
+
+## Icons
+
+Choose **Automatic**, **Custom** or **Default**. Browse accepts PNG, ICO and EXE files.
+
+Custom images are checked before decoding (up to 16 MB and 4096 × 4096 pixels), normalized to PNG at up to 512 × 512 pixels, and copied into the plugin's `Icons` settings directory. Back up this directory alongside `Settings.json`.
+
+A missing or unreadable icon falls back to the default icon. Automatic icon lookups skip network paths; use Browse to copy a remote icon into local settings. Imported relative icons are copied from the source profile when available.
+
+## Migration
+
+Reborn has a different plugin ID and does not overwrite the original Plugin Runner.
+
+1. Back up your existing settings and install Reborn alongside the original.
+2. Choose **Import** in Reborn's settings.
+3. Select the original `Settings.json`. The file picker attempts to find it automatically.
+
+| Installation | Original settings location |
+| --- | --- |
+| Standard | `%APPDATA%\FlowLauncher\Settings\Plugins\Wox.Plugin.Runner\Settings.json` |
+| Portable | `UserData\Settings\Plugins\Wox.Plugin.Runner\Settings.json` within the portable installation |
+
+4. Review the imported commands and save.
+5. Set the desired action keyword in Flow Launcher, then disable the original plugin if necessary to avoid duplicate results.
+
+Both the legacy commands array and the Commands object are supported. Exact duplicates are skipped; distinct commands sharing an alias are retained. The import summary reports skipped records and missing assets. Missing executable paths are preserved for later correction. The configuration has an 8 MB size limit and rejects malformed Unicode rather than silently changing saved text.
+
+For imports from another Reborn profile, keep the original `Icons` directory beside its settings file so relative icons can be copied.
+
+## Troubleshooting
+
+| Problem | What to try |
+| --- | --- |
+| Window opens on the wrong screen | Check Window Placement, refresh display selection and enable existing-window relocation if appropriate. |
+| Task Manager stays on another monitor | See the [Task Manager tip](#task-manager). |
+| App cannot be found | Check its path, PATH variables or Windows app execution alias. |
+| Duplicate results | Disable the old Runner or use different action keywords. |
+| Command fails to launch | Check arguments, working directory and the Windows error in Flow Launcher. |
+| Elevated placement fails | Check the UAC prompt and helper availability; do not bypass UAC. |
+
+For a reproducible problem, include the Flow Launcher version, Reborn version, Windows version, relevant command settings and logs when [opening an issue](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/issues/new). Do not include passwords or private paths.
