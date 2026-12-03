@@ -84,8 +84,13 @@ internal static class WindowPlacementService
             FindMonitor,()=>MonitorFromPoint(default,Primary),TryInfo,DisplayId,SetThreadDpiAwarenessContext);
     }
 
+    // Reuse a single immutable adapter set across queries. Explicit delegate
+    // construction avoids the compiler's lazy method-group cache check on
+    // every capture; the actual native observations remain per invocation.
+    private static readonly Func<IntPtr> VisibleFlowWindowReader = new Func<IntPtr>(GetFlowWindow);
+
     internal static Target? CaptureVisibleFlowTarget() =>
-        CaptureVisibleFlowTargetCore(GetFlowWindow,IsWindowVisible,GetForegroundWindow,
+        CaptureVisibleFlowTargetCore(VisibleFlowWindowReader,IsWindowVisible,GetForegroundWindow,
             hwnd=>MonitorFromWindow(hwnd,0),TryInfo,SetThreadDpiAwarenessContext);
 
     internal static Target? CaptureVisibleFlowTargetCore(Func<IntPtr> flowWindow,Func<IntPtr,bool> visible,
