@@ -13,12 +13,12 @@ Maintained by [@lgg](https://github.com/lgg).
 
 [![Try the test build](https://img.shields.io/badge/TRY%20THE%20TEST%20BUILD-6254d9?style=for-the-badge)](#installation)
 
-[![Version v3.0.0](https://img.shields.io/badge/version-v3.0.0-6254d9)](CHANGELOG.md)
+[![Version v3.0.1](https://img.shields.io/badge/version-v3.0.1-6254d9)](CHANGELOG.md)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](License.txt)
 ![Platform Windows](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078d4)
 ![Flow Launcher 2.1.4+](https://img.shields.io/badge/Flow%20Launcher-2.1.4%2B-6254d9)
-[![Coverage 100%](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46747359248)
-[![Tests 5243 passed](https://img.shields.io/badge/tests-5243%20passed-brightgreen)](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46747359248)
+[![v3.0.0 baseline coverage 100%](https://img.shields.io/badge/v3.0.0%20baseline%20coverage-100%25-brightgreen)](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46747359248)
+[![v3.0.0 baseline tests 5243 passed](https://img.shields.io/badge/v3.0.0%20baseline%20tests-5243%20passed-brightgreen)](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46747359248)
 
 [Features](#features) · [Installation](#installation) · [Migration](#migrate-from-plugin-runner) · [Configuration](#configure-commands) · [Window placement](#window-placement) · [Testing](#testing) · [Development](#development-and-release)
 
@@ -26,7 +26,7 @@ Maintained by [@lgg](https://github.com/lgg).
 
 ---
 
-> **v3.0.0 — preview for manual testing.** The [Windows diagnostic run](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46747359248) passed all 5,243 checks, with 100% measured line, branch and reported-method coverage in both assemblies. Only the WPF-generated reflection bridge is explicitly excluded. Physical multi-monitor, UAC, actual Flow Launcher installation and Windows 10/11 acceptance are still pending. No public release or Plugin Store listing yet.
+> **v3.0.1 — desktop acceptance fixes, pending fresh validation.** Previous v3.0.0 baseline: The [Windows diagnostic run](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46747359248) passed all 5,243 checks, with 100% measured line, branch and reported-method coverage in both assemblies. Only the WPF-generated reflection bridge is explicitly excluded. Physical multi-monitor, UAC, actual Flow Launcher installation and Windows 10/11 acceptance are still pending. No public release or Plugin Store listing yet.
 
 ## Features
 
@@ -50,10 +50,10 @@ Target: Flow Launcher **2.1.4 or later**, Windows 10/11 x64. The plugin aligns w
 
 ### Test build (before public release)
 
-1. Open [GitHub Actions](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions) and locate the latest successful **Hosted test package** run for v3.0.0. Sign in to GitHub to download its `runner-reborn-test-package` artifact.
+1. Open [GitHub Actions](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions) and locate the latest successful **Hosted test package** run for v3.0.1. Sign in to GitHub to download its `runner-reborn-test-package` artifact.
 2. Extract the **outer artifact ZIP** to a local folder. Keep the inner `Flow.Launcher.Plugin.Runner.Reborn.zip` intact (do not extract it for installation). The artifact also includes SHA-256 metadata.
 3. In Flow Launcher 2.1.4 or later, type `pm install C:\Temp\Flow.Launcher.Plugin.Runner.Reborn.zip` using the actual local path of the inner ZIP. Select the install result. Restart Flow if needed.
-4. Open Settings → Plugins → **Plugin Runner Reborn**. Confirm version **3.0.0**, author **lgg (@lgg)** and action keyword `r`.
+4. Open Settings → Plugins → **Plugin Runner Reborn**. Confirm version **3.0.1**, author **lgg (@lgg)** and action keyword `r`.
 5. Import existing commands if desired, then disable the original Runner only after checking the new plugin's settings. See [migration](#migrate-from-plugin-runner) and [manual testing](#testing).
 
 The test package is for local acceptance, not a public release. The diagnostic runner does not satisfy the dedicated-runner release gate.
@@ -190,4 +190,4 @@ MIT licensed; see [License.txt](License.txt). Independent fork maintained by [@l
 
 This project is derived from Jesse Barocio's [original Wox Runner](https://github.com/jessebarocio/Wox.Plugin.Runner), Serge Baranov's [fork](https://github.com/CrazyCoder/Wox.Plugin.Runner), and jjw24's [Flow Launcher port](https://github.com/jjw24/Wox.Plugin.Runner). Thanks to @mars888, @slav, @nachmore, @stefnotch, @Nxtmaster10 and other upstream contributors. Upstream PRs [58](https://github.com/jjw24/Wox.Plugin.Runner/pull/58), [60](https://github.com/jjw24/Wox.Plugin.Runner/pull/60), [61](https://github.com/jjw24/Wox.Plugin.Runner/pull/61) and [62](https://github.com/jjw24/Wox.Plugin.Runner/pull/62) were reviewed and their ideas adapted independently in this fork. Original MIT copyright and Git history are retained.
 
-> Development follow-up: compact settings layout and visible Flow monitor capture are being revised after real desktop feedback. The coverage badge and test counts above refer to the previously measured v3.0.0 package; the follow-up requires a fresh Windows run and physical-monitor verification.
+> Development follow-up: compact settings layout, visible Flow monitor capture, and theme-aware dropdowns are being revised after real desktop feedback. The coverage badge and test counts above refer to the previously measured v3.0.0 package; the follow-up requires a fresh Windows run and physical-monitor verification.

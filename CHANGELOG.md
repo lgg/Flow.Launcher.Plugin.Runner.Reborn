@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.1 (test build)
+
+- Fix excessive vertical gaps around the settings command list, while retaining bounded scrolling and virtualization.
+- Capture the visible Flow Launcher monitor at query and selection time, retaining the per-result target when the launcher hides; preserve explicit placement choices.
+- Replace system ComboBox chrome and item templates with Flow theme-aware closed controls, dropdown backgrounds, foreground, hover, selection and focus states; all three selectors share the same style.
+- Preserve the independent plugin ID and existing settings. New Windows diagnostic run and physical-monitor acceptance are required.
+
 ## 3.0.0 (unreleased)
 
 - Independent Plugin Runner Reborn identity maintained by @lgg; original MIT license and contributor credits retained.

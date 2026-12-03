@@ -4,10 +4,10 @@
     <OutputType>Library</OutputType>
     <AssemblyName>Flow.Launcher.Plugin.Runner.Reborn</AssemblyName>
     <RootNamespace>Flow.Launcher.Plugin.Runner.Reborn</RootNamespace>
-    <Version>3.0.0</Version>
-    <AssemblyVersion>3.0.0.0</AssemblyVersion>
-    <FileVersion>3.0.0.0</FileVersion>
-    <InformationalVersion>3.0.0</InformationalVersion>
+    <Version>3.0.1</Version>
+    <AssemblyVersion>3.0.1.0</AssemblyVersion>
+    <FileVersion>3.0.1.0</FileVersion>
+    <InformationalVersion>3.0.1</InformationalVersion>
     <Authors>lgg</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn</RepositoryUrl>

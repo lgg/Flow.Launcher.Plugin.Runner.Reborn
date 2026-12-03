@@ -75,6 +75,76 @@ public class SettingsBindingTests
         });
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AllSelectorsUseFlowThemeForClosedChromePopupAndSelectedItems(bool darkFirst)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(new Command{Shortcut="theme",Path="https://example.com",
+                WindowPlacement=PlacementMode.SpecificMonitor,MonitorDevice="fixture",IconMode=CommandIconMode.Custom});
+            var panel=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
+            var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
+            vm.DisplayProvider=()=>new[]{new DisplayChoice("fixture","Fixture display")};
+            vm.RefreshDisplays();
+            using var visual=new SettingsVisualHost(panel);
+            vm.SelectedCommand=Assert.Single(vm.Commands!);
+            var combos=Descendants(panel).OfType<ComboBox>().ToArray();
+            Assert.Equal(3,combos.Length);
+            var items=combos.Select(combo=>new ComboBoxItem{Content="Fixture",Style=combo.ItemContainerStyle}).ToArray();
+            foreach(bool dark in new[]{darkFirst,!darkFirst})
+            {
+                var values=new Dictionary<string,string>
+                {
+                    ["Color00B"]=dark?"#2b2b2b":"#FAFAFA",
+                    ["Color05B"]=dark?"#ffffff":"#1b1b1b",
+                    ["Color07B"]=dark?"#363636":"#f6f6f6",
+                    ["Color13B"]=dark?"#3f3f3f":"#e5e5e5",
+                    ["Color15B"]="#5d5d5d",
+                    ["Color21B"]=dark?"#464646":"#cccccc",
+                    ["CustomContextHover"]=dark?"#3a3a3a":"#e4e4e4"
+                };
+                System.Windows.Media.Color Color(string key)=>
+                    (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(values[key])!;
+                void Check(System.Windows.Media.Brush brush,string key)=>
+                    Assert.Equal(Color(key),Assert.IsType<System.Windows.Media.SolidColorBrush>(brush).Color);
+                foreach(var pair in values)
+                {
+                    panel.Resources[pair.Key]=new System.Windows.Media.SolidColorBrush(Color(pair.Key));
+                    foreach(var item in items) item.Resources[pair.Key]=new System.Windows.Media.SolidColorBrush(Color(pair.Key));
+                }
+                visual.Synchronize();
+                for(int i=0;i<combos.Length;i++)
+                {
+                    var combo=combos[i];
+                    combo.ApplyTemplate();
+                    Assert.True(combo.OverridesDefaultStyle);
+                    Assert.False(combo.IsEditable);
+                    var chrome=Assert.IsType<Border>(combo.Template.FindName("ComboChrome",combo));
+                    var popup=Assert.IsType<Popup>(combo.Template.FindName("PART_Popup",combo));
+                    var popupChrome=Assert.IsType<Border>(popup.Child);
+                    var toggle=Assert.IsType<ToggleButton>(combo.Template.FindName("DropDownToggle",combo));
+                    Check(chrome.Background,"Color07B");
+                    Check(combo.Foreground,"Color05B");
+                    Check(popupChrome.Background,"Color00B");
+                    Assert.True(BindingOperations.IsDataBound(popup,Popup.IsOpenProperty));
+                    Assert.True(BindingOperations.IsDataBound(toggle,ToggleButton.IsCheckedProperty));
+                    Assert.NotNull(combo.SelectedItem);
+                    var item=items[i];
+                    item.ApplyTemplate();
+                    item.IsSelected=true;
+                    item.Measure(new Size(200,40));
+                    item.Arrange(new Rect(0,0,200,40));
+                    var itemChrome=Assert.IsType<Border>(item.Template.FindName("ItemChrome",item));
+                    Check(item.Foreground,"Color05B");
+                    Check(itemChrome.Background,"Color21B");
+                    item.IsSelected=false;
+                }
+            }
+        });
+    }
+
     // Exercise the real XAML bindings rather than only the viewmodel setters.
     // Attach to a hidden HWND and drain the dispatcher so WPF actually
     // activates the inherited DataContext and selector bindings.

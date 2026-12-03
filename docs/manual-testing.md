@@ -89,3 +89,5 @@ Use the owner-authorized, successfully built test package for local acceptance. 
 
 - [ ] With no selected command and with an editor open, verify the list starts directly below search and the buttons immediately follow the list; repeat with a long list and a filtered list.
 - [ ] Select Same monitor as Flow Launcher and Save for each test command. Query on a secondary display, select a result as Flow hides, and verify both ordinary and elevated launches retain the intended display. Repeat after changing monitors with a retained result, and with the cursor on another display.
+
+- [ ] Switch Flow between dark and light themes while Reborn settings are open. Open all three selectors (placement, target display, icon mode); verify readable labels, closed control, popup, hover, selection, keyboard navigation, disabled target-display state and persistence.
