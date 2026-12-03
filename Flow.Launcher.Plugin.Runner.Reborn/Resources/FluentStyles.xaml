@@ -497,36 +497,40 @@
                         <Border x:Name="ComboChrome" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="4">
-                            <Grid>
-                                <ToggleButton x:Name="DropDownToggle" Focusable="False" ClickMode="Press"
-                                    Foreground="{TemplateBinding Foreground}"
+                            <!-- The arrow belongs to the ComboBox layout, not to the
+                                 host's ToggleButton style. Reserve a fixed right-hand
+                                 column and keep the entire selector clickable. -->
+                            <Grid ClipToBounds="True">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="26" />
+                                </Grid.ColumnDefinitions>
+                                <ToggleButton x:Name="DropDownToggle" Grid.ColumnSpan="2"
+                                    Style="{x:Null}" OverridesDefaultStyle="True"
+                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                    Focusable="False" ClickMode="Press"
                                     IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
                                     <ToggleButton.Template>
                                         <ControlTemplate TargetType="ToggleButton">
-                                            <Border Background="Transparent">
-                                                <Path x:Name="Chevron" Data="M 0 0 L 4 4 L 8 0"
-                                                    Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5"
-                                                    StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                    HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                    Margin="0,0,10,0" />
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsChecked" Value="True">
-                                                    <Setter TargetName="Chevron" Property="Data" Value="M 0 4 L 4 0 L 8 4" />
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
+                                            <Border Background="Transparent" />
                                         </ControlTemplate>
                                     </ToggleButton.Template>
                                 </ToggleButton>
-                                <ContentPresenter x:Name="SelectedContent" Margin="8,4,28,4"
-                                    IsHitTestVisible="False"
-                                    HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                <ContentPresenter x:Name="SelectedContent" Grid.Column="0" Margin="8,4,0,4"
+                                    IsHitTestVisible="False" ClipToBounds="True"
+                                    HorizontalAlignment="Stretch"
                                     VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                     Content="{TemplateBinding SelectionBoxItem}"
                                     ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                     ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
                                     ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
                                     TextElement.Foreground="{TemplateBinding Foreground}" />
+                                <Path x:Name="Chevron" Grid.Column="1" IsHitTestVisible="False"
+                                    Width="9" Height="5" Stretch="Fill"
+                                    Data="M 0 0 L 4 4 L 8 0"
+                                    Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5"
+                                    StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Grid>
                         </Border>
                         <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True"
@@ -554,6 +558,7 @@
                         </Trigger>
                         <Trigger Property="IsDropDownOpen" Value="True">
                             <Setter TargetName="ComboChrome" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                            <Setter TargetName="Chevron" Property="Data" Value="M 0 4 L 4 0 L 8 4" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="ComboChrome" Property="Opacity" Value="0.5" />

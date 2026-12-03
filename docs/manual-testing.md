@@ -24,7 +24,7 @@ Use the owner-authorized, successfully built test package for local acceptance. 
 ## Window placement
 
 - [ ] For t and ta with -w new, start Flow on each available monitor; Terminal appears on that monitor.
-- [ ] For d and da, repeat with Task Manager initially closed and initially running; verify normal vs explicitly elevated behavior.
+- [ ] For d and da, repeat with Task Manager initially closed and initially running; verify normal vs explicitly elevated behavior. For d, enable Move existing window if already running and Save if the window stays on the wrong monitor. The owner confirmed this combination on v3.0.1; repeat on the new build.
 - [ ] Rapidly launch the same executable from two displays and verify older in-process relocation does not move the later window; test stable and preview Terminal aliases.
 - [ ] Test Happ (h), Notepad, another ordinary GUI app, delayed startup and a batch launcher that starts a child GUI.
 - [ ] Exercise System default, Same monitor as Flow Launcher, mouse, primary and specific display; test cursor on a different display from Flow.

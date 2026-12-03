@@ -145,6 +145,51 @@ public class SettingsBindingTests
         });
     }
 
+    [Theory]
+    [InlineData(160)]
+    [InlineData(340)]
+    public void SelectorChevronOccupiesRightColumnEvenWithHostToggleStyle(int width)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(new Command{Shortcut="arrow",Path="https://example.com",
+                WindowPlacement=PlacementMode.SpecificMonitor,MonitorDevice="fixture",IconMode=CommandIconMode.Custom});
+            var panel=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
+            var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
+            vm.DisplayProvider=()=>new[]{new DisplayChoice("fixture","Fixture display with a long label")};
+            vm.RefreshDisplays();
+            // The host may set implicit ToggleButton alignment/size. The
+            // ComboBox hit area and chevron must not depend on that style.
+            var hostStyle=new Style(typeof(ToggleButton));
+            hostStyle.Setters.Add(new Setter(FrameworkElement.HorizontalAlignmentProperty,HorizontalAlignment.Left));
+            hostStyle.Setters.Add(new Setter(FrameworkElement.WidthProperty,12d));
+            panel.Resources[typeof(ToggleButton)]=hostStyle;
+            using var visual=new SettingsVisualHost(panel);
+            vm.SelectedCommand=Assert.Single(vm.Commands!);
+            var combos=Descendants(panel).OfType<ComboBox>().ToArray();
+            Assert.Equal(3,combos.Length);
+            foreach(var combo in combos) combo.Width=width;
+            visual.Synchronize();
+            foreach(var combo in combos)
+            {
+                combo.ApplyTemplate();
+                var chrome=Assert.IsType<Border>(combo.Template.FindName("ComboChrome",combo));
+                var text=Assert.IsType<ContentPresenter>(combo.Template.FindName("SelectedContent",combo));
+                var arrow=Assert.IsType<System.Windows.Shapes.Path>(combo.Template.FindName("Chevron",combo));
+                var toggle=Assert.IsType<ToggleButton>(combo.Template.FindName("DropDownToggle",combo));
+                double Left(FrameworkElement element)=>element.TranslatePoint(new Point(0,0),chrome).X;
+                Assert.InRange(chrome.ActualWidth,width-1d,width+1d);
+                Assert.InRange(arrow.ActualWidth,8d,10d);
+                Assert.InRange(chrome.ActualWidth-Left(arrow)-arrow.ActualWidth,5d,20d);
+                Assert.True(Left(text)+text.ActualWidth<=Left(arrow));
+                Assert.InRange(toggle.ActualWidth,chrome.ActualWidth-3d,chrome.ActualWidth);
+                Assert.False(arrow.IsHitTestVisible);
+                Assert.False(text.IsHitTestVisible);
+                Assert.True(BindingOperations.IsDataBound(toggle,ToggleButton.IsCheckedProperty));
+            }
+        });
+    }
+
     // Exercise the real XAML bindings rather than only the viewmodel setters.
     // Attach to a hidden HWND and drain the dispatcher so WPF actually
     // activates the inherited DataContext and selector bindings.
