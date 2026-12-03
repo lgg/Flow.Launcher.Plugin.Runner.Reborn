@@ -117,6 +117,7 @@ internal sealed class FlowHostFixture : IDisposable
         {
             StartProcess=start=>{Starts.Add(start);return null;},
             CaptureTarget=_=>null,
+            CaptureVisibleFlowTarget=()=>null,
             HelperExists=_=>false,
             ExplorerDirectory=()=>System.Threading.Tasks.Task.FromResult<string?>(null)
         };

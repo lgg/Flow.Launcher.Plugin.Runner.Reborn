@@ -37,6 +37,159 @@ public class SettingsBindingTests
             .Select(property=>(element,property))));
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(25)]
+    public void SettingsLayoutKeepsSearchListAndButtonsAdjacentWithOrWithoutEditor(int count)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Enumerable.Range(0,count).Select(i=>new Command
+            {Shortcut="cmd"+i,Path="https://example.com",IconMode=CommandIconMode.Default}).ToArray());
+            var panel=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
+            var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
+            using var visual=new SettingsVisualHost(panel);
+            var search=Assert.IsType<Grid>(panel.FindName("CommandSearchRow"));
+            var list=Assert.IsType<ListBox>(panel.FindName("LbxCommands"));
+            var buttons=Assert.IsType<WrapPanel>(panel.FindName("CommandActions"));
+            var editor=Assert.IsType<ScrollViewer>(panel.FindName("CommandEditor"));
+            double Top(FrameworkElement element)=>element.TranslatePoint(new Point(0,0),panel).Y;
+            void CheckGaps()
+            {
+                Assert.InRange(Top(list)-Top(search)-search.ActualHeight,7d,9d);
+                Assert.InRange(Top(buttons)-Top(list)-list.ActualHeight,11d,13d);
+                Assert.InRange(list.ActualHeight,1d,500d);
+            }
+            Assert.Equal(Visibility.Collapsed,editor.Visibility);
+            CheckGaps();
+            double before=Top(list);
+            vm.SelectedCommand=vm.Commands![0];
+            visual.Synchronize();
+            Assert.Equal(Visibility.Visible,editor.Visibility);
+            CheckGaps();
+            Assert.InRange(Top(list)-before,-1d,1d);
+            vm.SelectedCommand=null;
+            visual.Synchronize();
+            Assert.Equal(Visibility.Collapsed,editor.Visibility);
+            CheckGaps();
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AllSelectorsUseFlowThemeForClosedChromePopupAndSelectedItems(bool darkFirst)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(new Command{Shortcut="theme",Path="https://example.com",
+                WindowPlacement=PlacementMode.SpecificMonitor,MonitorDevice="fixture",IconMode=CommandIconMode.Custom});
+            var panel=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
+            var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
+            vm.DisplayProvider=()=>new[]{new DisplayChoice("fixture","Fixture display")};
+            vm.RefreshDisplays();
+            using var visual=new SettingsVisualHost(panel);
+            vm.SelectedCommand=Assert.Single(vm.Commands!);
+            var combos=Descendants(panel).OfType<ComboBox>().ToArray();
+            Assert.Equal(3,combos.Length);
+            var items=combos.Select(combo=>new ComboBoxItem{Content="Fixture",Style=combo.ItemContainerStyle}).ToArray();
+            foreach(bool dark in new[]{darkFirst,!darkFirst})
+            {
+                var values=new Dictionary<string,string>
+                {
+                    ["Color00B"]=dark?"#2b2b2b":"#FAFAFA",
+                    ["Color05B"]=dark?"#ffffff":"#1b1b1b",
+                    ["Color07B"]=dark?"#363636":"#f6f6f6",
+                    ["Color13B"]=dark?"#3f3f3f":"#e5e5e5",
+                    ["Color15B"]="#5d5d5d",
+                    ["Color21B"]=dark?"#464646":"#cccccc",
+                    ["CustomContextHover"]=dark?"#3a3a3a":"#e4e4e4"
+                };
+                System.Windows.Media.Color Color(string key)=>
+                    (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(values[key])!;
+                void Check(System.Windows.Media.Brush brush,string key)=>
+                    Assert.Equal(Color(key),Assert.IsType<System.Windows.Media.SolidColorBrush>(brush).Color);
+                foreach(var pair in values)
+                {
+                    panel.Resources[pair.Key]=new System.Windows.Media.SolidColorBrush(Color(pair.Key));
+                    foreach(var item in items) item.Resources[pair.Key]=new System.Windows.Media.SolidColorBrush(Color(pair.Key));
+                }
+                visual.Synchronize();
+                for(int i=0;i<combos.Length;i++)
+                {
+                    var combo=combos[i];
+                    combo.ApplyTemplate();
+                    Assert.True(combo.OverridesDefaultStyle);
+                    Assert.False(combo.IsEditable);
+                    var chrome=Assert.IsType<Border>(combo.Template.FindName("ComboChrome",combo));
+                    var popup=Assert.IsType<Popup>(combo.Template.FindName("PART_Popup",combo));
+                    var popupChrome=Assert.IsType<Border>(popup.Child);
+                    var toggle=Assert.IsType<ToggleButton>(combo.Template.FindName("DropDownToggle",combo));
+                    Check(chrome.Background,"Color07B");
+                    Check(combo.Foreground,"Color05B");
+                    Check(popupChrome.Background,"Color00B");
+                    Assert.True(BindingOperations.IsDataBound(popup,Popup.IsOpenProperty));
+                    Assert.True(BindingOperations.IsDataBound(toggle,ToggleButton.IsCheckedProperty));
+                    Assert.NotNull(combo.SelectedItem);
+                    var item=items[i];
+                    item.ApplyTemplate();
+                    item.IsSelected=true;
+                    item.Measure(new Size(200,40));
+                    item.Arrange(new Rect(0,0,200,40));
+                    var itemChrome=Assert.IsType<Border>(item.Template.FindName("ItemChrome",item));
+                    Check(item.Foreground,"Color05B");
+                    Check(itemChrome.Background,"Color21B");
+                    item.IsSelected=false;
+                }
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(160)]
+    [InlineData(340)]
+    public void SelectorChevronOccupiesRightColumnEvenWithHostToggleStyle(int width)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(new Command{Shortcut="arrow",Path="https://example.com",
+                WindowPlacement=PlacementMode.SpecificMonitor,MonitorDevice="fixture",IconMode=CommandIconMode.Custom});
+            var panel=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
+            var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
+            vm.DisplayProvider=()=>new[]{new DisplayChoice("fixture","Fixture display with a long label")};
+            vm.RefreshDisplays();
+            // The host may set implicit ToggleButton alignment/size. The
+            // ComboBox hit area and chevron must not depend on that style.
+            var hostStyle=new Style(typeof(ToggleButton));
+            hostStyle.Setters.Add(new Setter(FrameworkElement.HorizontalAlignmentProperty,HorizontalAlignment.Left));
+            hostStyle.Setters.Add(new Setter(FrameworkElement.WidthProperty,12d));
+            panel.Resources[typeof(ToggleButton)]=hostStyle;
+            using var visual=new SettingsVisualHost(panel);
+            vm.SelectedCommand=Assert.Single(vm.Commands!);
+            var combos=Descendants(panel).OfType<ComboBox>().ToArray();
+            Assert.Equal(3,combos.Length);
+            foreach(var combo in combos) combo.Width=width;
+            visual.Synchronize();
+            foreach(var combo in combos)
+            {
+                combo.ApplyTemplate();
+                var chrome=Assert.IsType<Border>(combo.Template.FindName("ComboChrome",combo));
+                var text=Assert.IsType<ContentPresenter>(combo.Template.FindName("SelectedContent",combo));
+                var arrow=Assert.IsType<System.Windows.Shapes.Path>(combo.Template.FindName("Chevron",combo));
+                var toggle=Assert.IsType<ToggleButton>(combo.Template.FindName("DropDownToggle",combo));
+                double Left(FrameworkElement element)=>element.TranslatePoint(new Point(0,0),chrome).X;
+                Assert.InRange(chrome.ActualWidth,width-1d,width+1d);
+                Assert.InRange(arrow.ActualWidth,8d,10d);
+                Assert.InRange(chrome.ActualWidth-Left(arrow)-arrow.ActualWidth,5d,20d);
+                Assert.True(Left(text)+text.ActualWidth<=Left(arrow));
+                Assert.InRange(toggle.ActualWidth,chrome.ActualWidth-3d,chrome.ActualWidth);
+                Assert.False(arrow.IsHitTestVisible);
+                Assert.False(text.IsHitTestVisible);
+                Assert.True(BindingOperations.IsDataBound(toggle,ToggleButton.IsCheckedProperty));
+            }
+        });
+    }
+
     // Exercise the real XAML bindings rather than only the viewmodel setters.
     // Attach to a hidden HWND and drain the dispatcher so WPF actually
     // activates the inherited DataContext and selector bindings.

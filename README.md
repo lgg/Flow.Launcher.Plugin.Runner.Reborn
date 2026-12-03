@@ -13,12 +13,12 @@ Maintained by [@lgg](https://github.com/lgg).
 
 [![Try the test build](https://img.shields.io/badge/TRY%20THE%20TEST%20BUILD-6254d9?style=for-the-badge)](#installation)
 
-[![Version v3.0.0](https://img.shields.io/badge/version-v3.0.0-6254d9)](CHANGELOG.md)
+[![Version v3.0.2](https://img.shields.io/badge/version-v3.0.2-6254d9)](CHANGELOG.md)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](License.txt)
 ![Platform Windows](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078d4)
 ![Flow Launcher 2.1.4+](https://img.shields.io/badge/Flow%20Launcher-2.1.4%2B-6254d9)
-[![Coverage 100%](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46747359248)
-[![Tests 5243 passed](https://img.shields.io/badge/tests-5243%20passed-brightgreen)](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46747359248)
+[![Coverage 100%](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197)
+[![Checks 5270 passed](https://img.shields.io/badge/checks-5270%20passed-brightgreen)](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197)
 
 [Features](#features) · [Installation](#installation) · [Migration](#migrate-from-plugin-runner) · [Configuration](#configure-commands) · [Window placement](#window-placement) · [Testing](#testing) · [Development](#development-and-release)
 
@@ -26,7 +26,7 @@ Maintained by [@lgg](https://github.com/lgg).
 
 ---
 
-> **v3.0.0 — preview for manual testing.** The [Windows diagnostic run](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46747359248) passed all 5,243 checks, with 100% measured line, branch and reported-method coverage in both assemblies. Only the WPF-generated reflection bridge is explicitly excluded. Physical multi-monitor, UAC, actual Flow Launcher installation and Windows 10/11 acceptance are still pending. No public release or Plugin Store listing yet.
+> **v3.0.2 — verified test package.** [Windows diagnostic run](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197) passed all 5,270 checks with 100% measured line, branch and reported-method coverage in both assemblies. The owner confirmed same-monitor launches on v3.0.1, including ordinary Task Manager after enabling existing-window relocation. The v3.0.2 arrow fix passed automated geometry checks; final physical-desktop recheck, dedicated-runner release validation, public release and Plugin Store submission remain pending.
 
 ## Features
 
@@ -44,17 +44,17 @@ Maintained by [@lgg](https://github.com/lgg).
 
 ## Compatibility
 
-Target: Flow Launcher **2.1.4 or later**, Windows 10/11 x64. The plugin aligns with Flow's .NET 9 host and SDK 5.3.2; a standalone elevated helper targets .NET 10 LTS and ships its own runtime. The older Flow 1.x host is not targeted by v3.0.0. Windows 10 22H2 compatibility is a validation requirement, not yet a tested claim. .NET 9 reached end of Microsoft support on 2026-11-10; the in-process plugin cannot switch to .NET 10 until the host supports it. The separate helper can be kept on an LTS runtime independently.
+Target: Flow Launcher **2.1.4 or later**, Windows 10/11 x64. The plugin aligns with Flow's .NET 9 host and SDK 5.3.2; a standalone elevated helper targets .NET 10 LTS and ships its own runtime. The older Flow 1.x host is not targeted by Reborn 3.x. Windows 10 22H2 compatibility is a validation requirement, not yet a tested claim. .NET 9 reached end of Microsoft support on 2026-11-10; the in-process plugin cannot switch to .NET 10 until the host supports it. The separate helper can be kept on an LTS runtime independently.
 
 ## Installation
 
 ### Test build (before public release)
 
-1. Open [GitHub Actions](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions) and locate the latest successful **Hosted test package** run for v3.0.0. Sign in to GitHub to download its `runner-reborn-test-package` artifact.
-2. Extract the **outer artifact ZIP** to a local folder. Keep the inner `Flow.Launcher.Plugin.Runner.Reborn.zip` intact (do not extract it for installation). The artifact also includes SHA-256 metadata.
-3. In Flow Launcher 2.1.4 or later, type `pm install C:\Temp\Flow.Launcher.Plugin.Runner.Reborn.zip` using the actual local path of the inner ZIP. Select the install result. Restart Flow if needed.
-4. Open Settings → Plugins → **Plugin Runner Reborn**. Confirm version **3.0.0**, author **lgg (@lgg)** and action keyword `r`.
-5. Import existing commands if desired, then disable the original Runner only after checking the new plugin's settings. See [migration](#migrate-from-plugin-runner) and [manual testing](#testing).
+1. Download the latest verified [v3.0.2 test package](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197/artifacts/15710953699) (GitHub sign-in required). For newer packages, check [GitHub Actions](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions) for a successful **Hosted test package** run; do not install a failed run's test-results archive.
+2. Extract the **outer artifact ZIP** to a local folder. Keep the inner `Flow.Launcher.Plugin.Runner.Reborn.zip` intact. The artifact includes SHA-256 metadata.
+3. For a first installation, type `pm install C:\Temp\Flow.Launcher.Plugin.Runner.Reborn.zip` in Flow Launcher, using the actual local path of the inner ZIP. For an existing Reborn installation, use `pm update C:\Temp\Flow.Launcher.Plugin.Runner.Reborn.zip` instead. Confirm the update and restart Flow when prompted.
+4. Open Settings → Plugins → **Plugin Runner Reborn**. Confirm that the installed version matches the downloaded package, author **lgg (@lgg)** and your action keyword (default `r`). Do not uninstall the existing Reborn plugin to update it; its independent ID and settings are retained. Back up Settings.json and Icons before updating.
+5. For first-time migration, import existing commands if desired, then disable the original Runner only after checking Reborn's settings. See [migration](#migrate-from-plugin-runner) and [manual testing](#testing).
 
 The test package is for local acceptance, not a public release. The diagnostic runner does not satisfy the dedicated-runner release gate.
 
@@ -78,14 +78,14 @@ The independent plugin ID is `B84A2F8D94C7428FADB32642E1805B61`. This is not an 
 
 Open Flow settings → Plugins → Plugin Runner Reborn. Add or select a command, configure its shortcut and execution settings, and save with the button or Ctrl+S.
 
-| Shortcut | Executable/path | Arguments | Administrator | Placement |
-| --- | --- | --- | --- | --- |
-| t | wt.exe | -w new | No | Same monitor as Flow Launcher |
-| ta | wt.exe | -w new | Yes | Same monitor as Flow Launcher |
-| d | taskmgr.exe | | No | Same monitor as Flow Launcher |
-| da | taskmgr.exe | | Yes | Same monitor as Flow Launcher |
-| g | https://google.com | | No | System default |
-| gh | https://github.com | | No | System default |
+| Shortcut | Executable/path | Arguments | Administrator | Placement | Move existing window |
+| --- | --- | --- | --- | --- | --- |
+| t | wt.exe | -w new | No | Same monitor as Flow Launcher | No |
+| ta | wt.exe | -w new | Yes | Same monitor as Flow Launcher | No |
+| d | taskmgr.exe | | No | Same monitor as Flow Launcher | Yes (recommended) |
+| da | taskmgr.exe | | Yes | Same monitor as Flow Launcher | Optional |
+| g | https://google.com | | No | System default | No |
+| gh | https://github.com | | No | System default | No |
 
 With keyword `r`, type `r t`. With the global action keyword, type `t`. These are example settings, not commands added automatically. Existing aliases, including user-configured URLs or other apps, are preserved by migration. Structurally invalid entries already present in host settings remain editable there but are excluded from search results. Unresolved or offline executable paths are still searchable, so users can launch them when they become available.
 
@@ -94,14 +94,25 @@ With keyword `r`, type `r t`. With the global action keyword, type `t`. These ar
 | Mode | Behavior |
 | --- | --- |
 | System default | Leave all window positioning to Windows (default for old and new commands). |
-| Same monitor as Flow Launcher | Capture the actual launcher window before starting the application. |
+| Same monitor as Flow Launcher | Capture the visible launcher monitor when querying and again at selection; retain the result snapshot if the launcher has already hidden. |
 | Monitor with mouse cursor | Use the monitor under the cursor when the command is selected. |
 | Primary monitor | Use the Windows primary display. |
 | Specific monitor | Select a display; refresh the picker when topology changes. |
 
-Display interface identities are preferred over display numbers. Labels include the display name and resolution; disconnected saved targets remain visible in the picker. If the selected monitor or the Flow window cannot be found, Reborn falls back to the primary display. Window relocation preserves the window state and size where practical, clamps oversized windows to the destination work area, and checks whether the window reached the selected monitor. It does not intentionally focus other windows.
+Saved specific-monitor preferences use display interface identities when available. Transient Flow monitor targets use the current GDI display name to avoid ambiguous interface identifiers. Labels include the display name and resolution; disconnected saved targets remain visible in the picker. If the saved specific monitor cannot be found, Reborn falls back to the primary display. For Flow monitor mode, prefer the visible launcher, then the query snapshot, then the window handle/cursor; if none can be resolved, use system placement. Window relocation preserves the window state and size where practical, clamps oversized windows to the destination work area, and checks whether the window reached the selected monitor. It does not intentionally focus other windows.
 
-Enable **Move existing window if already running** for commands that activate an existing single-instance app. Reborn correlates candidates using process identity, creation time, child relationships, window handles, foreground activation and known app-broker identities. In-process launches of the same application supersede older pending relocation requests according to invocation order (including slow path/Explorer preparation); separately elevated helper processes retain best-effort correlation. If monitor capture or snapshot creation fails, launch still proceeds without relocation. Ambiguous matches are skipped rather than guessing. Concurrent activation of another window belonging to the very same application can still be ambiguous; the design is deliberately best effort. Window discovery is bounded to approximately eight seconds. Explorer COM discovery runs on a separate STA thread and falls back after two seconds. On Windows 11 the Shell API may not identify the active tab of a multi-tab Explorer window. For the standard Windows Terminal app execution alias, an explicit `-w new`, `--window=new`, or negative signed 32-bit window ID among recognized leading global options receives the native `--pos` option when the caller has not already specified a position; the generic relocation logic remains available. Such a request does not opt into relocation of old Terminal windows. Version-dependent negative numeric prefixes and out-of-range IDs also disable existing-window relocation without injecting a native hint; the reserved name `new` is case-sensitive. Ambiguous or unrecognized leading global options also disable existing-window relocation; native hints are never injected into ambiguous requests. Global options are inspected across semicolon-separated Terminal commands, including separators attached to an argument; escaped semicolons remain literal. An explicitly supplied position is kept in the startup arguments; the configured monitor remains the best-effort relocation target. Task Manager and other applications use the generic relocation path. See [Terminal command-line options](https://learn.microsoft.com/en-us/windows/terminal/command-line-arguments). No application-specific guarantee is made before manual verification.
+Enable **Move existing window if already running** for commands that activate an existing single-instance app. Reborn correlates candidates using process identity, creation time, child relationships, window handles, foreground activation and known app-broker identities. In-process launches of the same application supersede older pending relocation requests according to invocation order (including slow path/Explorer preparation); separately elevated helper processes retain best-effort correlation. If monitor capture or snapshot creation fails, launch still proceeds without relocation. Ambiguous matches are skipped rather than guessing. Concurrent activation of another window belonging to the very same application can still be ambiguous; the design is deliberately best effort. Window discovery is bounded to approximately eight seconds. Explorer COM discovery runs on a separate STA thread and falls back after two seconds. On Windows 11 the Shell API may not identify the active tab of a multi-tab Explorer window. For the standard Windows Terminal app execution alias, an explicit `-w new`, `--window=new`, or negative signed 32-bit window ID among recognized leading global options receives the native `--pos` option when the caller has not already specified a position; the generic relocation logic remains available. Such a request does not opt into relocation of old Terminal windows. Version-dependent negative numeric prefixes and out-of-range IDs also disable existing-window relocation without injecting a native hint; the reserved name `new` is case-sensitive. Ambiguous or unrecognized leading global options also disable existing-window relocation; native hints are never injected into ambiguous requests. Global options are inspected across semicolon-separated Terminal commands, including separators attached to an argument; escaped semicolons remain literal. An explicitly supplied position is kept in the startup arguments; the configured monitor remains the best-effort relocation target. Task Manager and other applications use the generic relocation path. See [Terminal command-line options](https://learn.microsoft.com/en-us/windows/terminal/command-line-arguments). Placement remains best effort across Windows configurations.
+
+#### Task Manager opens on the wrong monitor
+
+For ordinary Task Manager (`taskmgr.exe`, **Run as Administrator** off), Windows may activate or reuse an existing Task Manager window instead of creating a new one. In that case the default new-window-only behavior deliberately does not move it.
+
+1. Edit the Task Manager command (for example, `d`).
+2. Set **Window Placement** to **Same monitor as Flow Launcher**.
+3. Enable **Move existing window if already running**, then Save.
+4. Call Flow on a different monitor and run the command again.
+
+This configuration was confirmed working by the owner on v3.0.1, without explicitly elevating Flow or the command. If placement still fails, close Task Manager completely and retry; check Flow logs. Some Windows configurations can self-elevate or restrict access to its window. Use an explicit administrator command only if needed; Reborn never silently elevates a normal command.
 
 ### Administrator execution
 
@@ -137,27 +148,27 @@ Choose Automatic, Custom or Default icon. Browse accepts PNG, ICO and EXE. Image
 
 ## Troubleshooting
 
-- Wrong monitor: select the desired placement mode, refresh display selection, and enable existing-window relocation if appropriate. Check Flow's logs for placement diagnostics.
+- Wrong monitor: imported legacy commands retain System default unless you explicitly select **Same monitor as Flow Launcher** and Save. Refresh display selection and enable existing-window relocation if appropriate. Check Flow's logs for placement diagnostics.
 - No window moved: verify the command starts a visible desktop app; protected/ambiguous/brokered windows may be skipped.
-- Task Manager or elevated Terminal: test both ordinary and explicit administrator commands; do not bypass UAC.
+- Ordinary Task Manager opens on the wrong monitor: enable **Move existing window if already running**, select **Same monitor as Flow Launcher**, and Save. See [Task Manager setup](#task-manager-opens-on-the-wrong-monitor). For elevated Task Manager or Terminal, use the explicit administrator command when needed; do not bypass UAC.
 - Missing executable: check the resolved path and PATH; for Windows Terminal ensure the app execution alias is enabled.
 - Old and new commands both appear: disable the original Runner or give the plugins different action keywords.
 - Command does not launch: check the argument template, working directory and Windows error shown by the launcher.
 
 ## Testing
 
-The [automated Windows report](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46747359248) measured the production plugin and helper separately.
+The [v3.0.2 Windows diagnostic run](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197) tested source `4df46b852b5a65865138e9963c1325153e326d88`. Both assemblies built successfully and all 5,270 checks passed.
 
 | Metric | Plugin | Placement Helper |
 | --- | ---: | ---: |
-| Lines | 2,594 / 2,594 (100%) | 1,241 / 1,241 (100%) |
-| Branches | 2,726 / 2,726 (100%) | 1,568 / 1,568 (100%) |
-| Reported methods | 486 / 486 (100%) | 217 / 217 (100%) |
-| Passing xUnit tests | 3,184 | 1,762 |
+| Lines | 2,615 / 2,615 (100%) | 1,241 / 1,241 (100%) |
+| Branches | 2,749 / 2,749 (100%) | 1,568 / 1,568 (100%) |
+| Reported methods | 490 / 490 (100%) | 217 / 217 (100%) |
+| Passing xUnit tests | 3,211 | 1,762 |
 
-Additionally, 297 PowerShell contract checks passed. There were no failed or skipped xUnit tests. Coverage is not proof of correct behavior on every desktop configuration.
+Additionally, 297 PowerShell contract checks passed. There were no failed or skipped xUnit tests, and both coverage-gap reports were empty. Only the WPF-generated reflection bridge is explicitly excluded. See [coverage history](docs/coverage-gap-followup.md). Coverage is not proof of correct behavior on every desktop configuration.
 
-For local acceptance, first verify installation and migration, then try Terminal (`t`, `ta`), Task Manager (`d`, `da`), Happ and existing-window relocation across your monitors. Test all five placement modes, UAC cancellation, arguments, console hiding, icons and settings persistence. See the [complete manual checklist](docs/manual-testing.md) and [coverage history](docs/coverage-gap-followup.md).
+**Owner acceptance on v3.0.1:** same-monitor placement worked for ordinary and administrator commands, including ordinary Task Manager with existing-window relocation enabled. The v3.0.2 selector chevron fix passed automated right-column geometry tests at both tested widths; physical-desktop recheck remains pending. See the [complete manual checklist](docs/manual-testing.md).
 
 ## Development and release
 
@@ -189,3 +200,5 @@ Both ordinary and elevated launches add optional native Terminal coordinates onl
 MIT licensed; see [License.txt](License.txt). Independent fork maintained by [@lgg](https://github.com/lgg).
 
 This project is derived from Jesse Barocio's [original Wox Runner](https://github.com/jessebarocio/Wox.Plugin.Runner), Serge Baranov's [fork](https://github.com/CrazyCoder/Wox.Plugin.Runner), and jjw24's [Flow Launcher port](https://github.com/jjw24/Wox.Plugin.Runner). Thanks to @mars888, @slav, @nachmore, @stefnotch, @Nxtmaster10 and other upstream contributors. Upstream PRs [58](https://github.com/jjw24/Wox.Plugin.Runner/pull/58), [60](https://github.com/jjw24/Wox.Plugin.Runner/pull/60), [61](https://github.com/jjw24/Wox.Plugin.Runner/pull/61) and [62](https://github.com/jjw24/Wox.Plugin.Runner/pull/62) were reviewed and their ideas adapted independently in this fork. Original MIT copyright and Git history are retained.
+
+

@@ -12,6 +12,38 @@ public class CaptureIdentityTests
     private static IntPtr H(int value)=>new(value);
 
     [Theory]
+    [InlineData(0,false,0,false,false)]
+    [InlineData(-1,false,0,false,false)]
+    [InlineData(10,false,10,false,false)]
+    [InlineData(10,true,20,false,false)]
+    [InlineData(10,true,10,false,false)]
+    [InlineData(10,true,10,true,false)]
+    [InlineData(10,true,10,true,true)]
+    public void VisibleFlowCaptureRequiresOwnedVisibleForegroundWindowAndUsesExactDevice(
+        int flow,bool visible,int foreground,bool monitor,bool readable)
+    {
+        int monitorReads=0,infoReads=0;
+        var target=CaptureVisibleFlowTargetCore(()=>H(flow),_=>visible,()=>H(foreground),
+            hwnd=>{Assert.Equal(H(flow),hwnd);monitorReads++;return monitor?H(22):IntPtr.Zero;},
+            (IntPtr handle,out MonitorInfo info)=>
+            {
+                Assert.Equal(H(22),handle);infoReads++;
+                info=new MonitorInfo{Device=@"\\.\DISPLAY3"};
+                return readable;
+            },_=>IntPtr.Zero);
+        bool eligible=flow==10&&visible&&foreground==10;
+        Assert.Equal(eligible?1:0,monitorReads);
+        Assert.Equal(eligible&&monitor?1:0,infoReads);
+        if(eligible&&monitor&&readable)
+        {
+            Assert.NotNull(target);
+            Assert.Equal(@"\\.\DISPLAY3",target!.Device);
+            Assert.Equal(H(10),target.FlowWindow);
+        }
+        else Assert.Null(target);
+    }
+
+    [Theory]
     [InlineData(PlacementMode.SystemDefault)]
     [InlineData((PlacementMode)999)]
     public void DefaultAndInvalidCaptureModesNeverInvokeNativeAdapters(PlacementMode mode)

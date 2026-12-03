@@ -68,9 +68,39 @@ internal static class WindowPlacementService
         return result.OrderBy(d=>d.Label,StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    public static Target? Capture(Command command) =>
-        CaptureCore(command,GetFlowWindow,hwnd=>MonitorFromWindow(hwnd,Nearest),CursorMonitor,
+    public static Target? Capture(Command command)
+    {
+        if (command.WindowPlacement==PlacementMode.FlowLauncher)
+        {
+            // An invocation target is ephemeral, not a saved display preference.
+            // Use the exact GDI device name so a duplicated/ambiguous interface
+            // identifier cannot redirect the launch to the first display.
+            // If Flow cannot be identified, use cursor as a best-effort fallback,
+            // not an unconditional primary-monitor default.
+            return CaptureCore(command,GetFlowWindow,hwnd=>MonitorFromWindow(hwnd,0),CursorMonitor,
+                FindMonitor,CursorMonitor,TryInfo,device=>device,SetThreadDpiAwarenessContext);
+        }
+        return CaptureCore(command,GetFlowWindow,hwnd=>MonitorFromWindow(hwnd,Nearest),CursorMonitor,
             FindMonitor,()=>MonitorFromPoint(default,Primary),TryInfo,DisplayId,SetThreadDpiAwarenessContext);
+    }
+
+    // Reuse a single immutable adapter set across queries. Explicit delegate
+    // construction avoids the compiler's lazy method-group cache check on
+    // every capture; the actual native observations remain per invocation.
+    private static readonly Func<IntPtr> VisibleFlowWindowReader = new Func<IntPtr>(GetFlowWindow);
+
+    internal static Target? CaptureVisibleFlowTarget() =>
+        CaptureVisibleFlowTargetCore(VisibleFlowWindowReader,IsWindowVisible,GetForegroundWindow,
+            hwnd=>MonitorFromWindow(hwnd,0),TryInfo,SetThreadDpiAwarenessContext);
+
+    internal static Target? CaptureVisibleFlowTargetCore(Func<IntPtr> flowWindow,Func<IntPtr,bool> visible,
+        Func<IntPtr> foreground,Func<IntPtr,IntPtr> fromWindow,ReadMonitorInfo read,Func<IntPtr,IntPtr> setDpi)
+    {
+        var handle=flowWindow();
+        if (!MonitorSelection.IsValidHandle(handle) || !visible(handle) || foreground()!=handle) return null;
+        return CaptureCore(new Command{WindowPlacement=PlacementMode.FlowLauncher},()=>handle,fromWindow,
+            ()=>IntPtr.Zero,_=>IntPtr.Zero,()=>IntPtr.Zero,read,device=>device,setDpi);
+    }
 
     internal static Target? CaptureCore(Command command,Func<IntPtr> flowWindow,Func<IntPtr,IntPtr> fromWindow,
         Func<IntPtr> cursor,Func<string?,IntPtr> find,Func<IntPtr> primary,
