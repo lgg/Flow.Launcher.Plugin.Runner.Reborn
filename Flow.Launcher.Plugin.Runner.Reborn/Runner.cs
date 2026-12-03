@@ -123,7 +123,7 @@ public class Runner : IPlugin, ISettingProvider
             try
             {
                 // Prefer the actual visible window at selection time (including a
-                // monitor change after query creation), then this result batch\u0027s
+                // monitor change after query creation), then this result batch's
                 // snapshot. Never apply the Flow snapshot to another mode.
                 target=command.WindowPlacement==PlacementMode.FlowLauncher
                     ? TryCaptureVisibleFlowTarget() ?? queryTarget ?? CaptureTarget(command)

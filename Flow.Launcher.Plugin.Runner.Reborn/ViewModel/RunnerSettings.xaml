@@ -380,7 +380,7 @@
                         <CheckBox Margin="0,8,0,0" Content="Move existing window if already running" IsChecked="{Binding SelectedCommand.MoveExistingWindow, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             IsEnabled="{Binding SelectedCommand.CanMoveExisting}" Style="{StaticResource FluentCheckBox}" />
                         <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Color04B}"
-                            Text="Choose where to open the application window. If a display is unavailable, the primary display is used. Some brokered or protected windows may refuse movement." />
+                            Text="System default leaves placement to Windows (including imported commands). Choose Same monitor as Flow Launcher to follow the launcher. A missing specific display falls back to primary; protected windows may refuse movement." />
                     </StackPanel>
                 </GroupBox>
                 <GroupBox Header="Command Icon" Style="{StaticResource FluentGroupBox}">

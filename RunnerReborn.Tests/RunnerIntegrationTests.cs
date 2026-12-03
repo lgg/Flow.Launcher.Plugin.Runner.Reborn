@@ -58,6 +58,34 @@ public class RunnerIntegrationTests
         else Assert.Equal(expected,received);
     }
 
+    [Theory]
+    [InlineData(PlacementMode.SystemDefault)]
+    [InlineData(PlacementMode.MouseCursor)]
+    [InlineData(PlacementMode.PrimaryMonitor)]
+    [InlineData(PlacementMode.SpecificMonitor)]
+    public async Task NonFlowModesNeverReuseOtherResultMonitor(PlacementMode mode)
+    {
+        using var f=new FlowHostFixture();
+        var flow=Cmd(f.FileTarget("flow.exe"),"same");
+        flow.WindowPlacement=PlacementMode.FlowLauncher;
+        var other=Cmd(f.FileTarget("other.exe"),"same");
+        other.WindowPlacement=mode;
+        f.Publish(flow,other);
+        var flowTarget=new WindowPlacementService.Target("flow",new IntPtr(10));
+        var selectedTarget=mode==PlacementMode.SystemDefault?null:new WindowPlacementService.Target("chosen",IntPtr.Zero);
+        int reads=0;
+        f.Runner.CaptureVisibleFlowTarget=()=>{reads++;return flowTarget;};
+        f.Runner.CaptureTarget=command=>{Assert.Equal(mode,command.WindowPlacement);return selectedTarget;};
+        WindowPlacementService.Target? received=null;
+        f.Runner.CaptureSnapshot=target=>{received=target;return Snapshot(target);};
+        f.Runner.RelocateWindow=(_,_,_,_,_,lease)=>{lease!.Dispose();return Task.CompletedTask;};
+        var results=f.Runner.Query(FlowHostFixture.QueryFor("same"));
+        Assert.Equal(2,results.Count);
+        Assert.True(await results[1].AsyncAction(null!));
+        Assert.Equal(1,reads);
+        Assert.Equal(selectedTarget,received);
+    }
+
     [Fact] public void InitNormalizesAndDropsNullLegacyRecords()
     {
         var command=Cmd("wt.exe");
