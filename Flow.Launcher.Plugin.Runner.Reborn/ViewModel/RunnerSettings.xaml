@@ -24,11 +24,11 @@
             <infra:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
         </ResourceDictionary>
     </UserControl.Resources>
-    <Grid Margin="16" Background="{StaticResource BackgroundBrush}">
+    <Grid Margin="16" VerticalAlignment="Top" Background="{StaticResource BackgroundBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- Header Section -->
@@ -63,15 +63,15 @@
             </Grid.ColumnDefinitions>
 
             <!-- Left Panel: Command List -->
-            <Grid Grid.Column="0">
+            <Grid Grid.Column="0" VerticalAlignment="Top">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <!-- Search Box -->
-                <Grid Grid.Row="0" Margin="0,0,0,8">
+                <Grid x:Name="CommandSearchRow" Grid.Row="0" Margin="0,0,0,8">
                     <TextBox
                         x:Name="SearchBox"
                         AutomationProperties.Name="Search commands"
@@ -101,6 +101,7 @@
                     x:Name="LbxCommands"
                     Grid.Row="1"
                     MaxHeight="500"
+                    VerticalAlignment="Top"
                     ScrollViewer.CanContentScroll="True"
                     VirtualizingPanel.IsVirtualizing="True"
                     VirtualizingPanel.VirtualizationMode="Recycling"
@@ -153,6 +154,7 @@
 
                 <!-- Action Buttons -->
                 <WrapPanel
+                    x:Name="CommandActions"
                     Grid.Row="2"
                     Margin="0,12,0,0"
                     Orientation="Horizontal">
@@ -180,8 +182,16 @@
             </Grid>
 
             <!-- Right Panel: Command Details -->
-            <ScrollViewer Grid.Column="2" Margin="4" VerticalScrollBarVisibility="Auto"
-                Visibility="{Binding SelectedCommand, Converter={StaticResource NullToVisibilityConverter}}">
+            <ScrollViewer x:Name="CommandEditor" Grid.Column="2" Margin="4" VerticalAlignment="Top" MaxHeight="650" VerticalScrollBarVisibility="Auto">
+                <ScrollViewer.Style>
+                    <Style TargetType="ScrollViewer">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding SelectedCommand}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ScrollViewer.Style>
             <StackPanel>
                 <!-- Basic Information Section -->
                 <GroupBox Header="Basic Information" Style="{StaticResource FluentGroupBox}">

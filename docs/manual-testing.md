@@ -84,3 +84,8 @@ Use the owner-authorized, successfully built test package for local acceptance. 
 - [ ] Verify missing quoted path segments, adjacent quoted spans with missing arguments and explicitly empty values against a controlled argv fixture. Confirm a failed window snapshot does not retain an injected Terminal position hint.
 
 - [ ] Verify ordinary and elevated Terminal new-window launches, explicit caller positions, failed snapshot fallback and optional hint length limits. Verify rapid overlapping invocations before UAC; distinguish already-issued UAC requests from requests still being prepared in the plugin.
+
+## Desktop acceptance regressions
+
+- [ ] With no selected command and with an editor open, verify the list starts directly below search and the buttons immediately follow the list; repeat with a long list and a filtered list.
+- [ ] Select Same monitor as Flow Launcher and Save for each test command. Query on a secondary display, select a result as Flow hides, and verify both ordinary and elevated launches retain the intended display. Repeat after changing monitors with a retained result, and with the cursor on another display.

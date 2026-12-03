@@ -37,6 +37,44 @@ public class SettingsBindingTests
             .Select(property=>(element,property))));
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(25)]
+    public void SettingsLayoutKeepsSearchListAndButtonsAdjacentWithOrWithoutEditor(int count)
+    {
+        FlowHostFixture.Sta(()=>
+        {
+            using var f=new FlowHostFixture(Enumerable.Range(0,count).Select(i=>new Command
+            {Shortcut="cmd"+i,Path="https://example.com",IconMode=CommandIconMode.Default}).ToArray());
+            var panel=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
+            var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
+            using var visual=new SettingsVisualHost(panel);
+            var search=Assert.IsType<Grid>(panel.FindName("CommandSearchRow"));
+            var list=Assert.IsType<ListBox>(panel.FindName("LbxCommands"));
+            var buttons=Assert.IsType<WrapPanel>(panel.FindName("CommandActions"));
+            var editor=Assert.IsType<ScrollViewer>(panel.FindName("CommandEditor"));
+            double Top(FrameworkElement element)=>element.TranslatePoint(new Point(0,0),panel).Y;
+            void CheckGaps()
+            {
+                Assert.InRange(Top(list)-Top(search)-search.ActualHeight,7d,9d);
+                Assert.InRange(Top(buttons)-Top(list)-list.ActualHeight,11d,13d);
+                Assert.InRange(list.ActualHeight,1d,500d);
+            }
+            Assert.Equal(Visibility.Collapsed,editor.Visibility);
+            CheckGaps();
+            double before=Top(list);
+            vm.SelectedCommand=vm.Commands![0];
+            visual.Synchronize();
+            Assert.Equal(Visibility.Visible,editor.Visibility);
+            CheckGaps();
+            Assert.InRange(Top(list)-before,-1d,1d);
+            vm.SelectedCommand=null;
+            visual.Synchronize();
+            Assert.Equal(Visibility.Collapsed,editor.Visibility);
+            CheckGaps();
+        });
+    }
+
     // Exercise the real XAML bindings rather than only the viewmodel setters.
     // Attach to a hidden HWND and drain the dispatcher so WPF actually
     // activates the inherited DataContext and selector bindings.

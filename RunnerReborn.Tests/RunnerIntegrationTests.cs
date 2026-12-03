@@ -23,6 +23,41 @@ public class RunnerIntegrationTests
     private static WindowPlacementService.LaunchSnapshot Snapshot(WindowPlacementService.Target target) =>
         new(target,new Dictionary<IntPtr,WindowPlacementService.Window>(),IntPtr.Zero);
 
+    [Theory]
+    [InlineData(false,false,false)]
+    [InlineData(false,true,false)]
+    [InlineData(true,false,false)]
+    [InlineData(true,true,false)]
+    [InlineData(false,false,true)]
+    [InlineData(false,true,true)]
+    [InlineData(true,false,true)]
+    [InlineData(true,true,true)]
+    public async Task FlowMonitorAtSelectionOrQuerySurvivesHiddenLauncher(bool live,bool queried,bool elevated)
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("tool.exe"));
+        c.WindowPlacement=PlacementMode.FlowLauncher;c.RunAsAdministrator=elevated;
+        f.Publish(c);
+        var query=new WindowPlacementService.Target("query-display",new IntPtr(10));
+        var selection=new WindowPlacementService.Target("selection-display",new IntPtr(10));
+        var fallback=new WindowPlacementService.Target("fallback-display",IntPtr.Zero);
+        int reads=0;
+        f.Runner.CaptureVisibleFlowTarget=()=>++reads==1?(queried?query:null):(live?selection:null);
+        f.Runner.CaptureTarget=_=>fallback;
+        f.Runner.HelperExists=_=>elevated;
+        WindowPlacementService.Target? received=null;
+        f.Runner.CaptureSnapshot=target=>{received=target;return Snapshot(target);};
+        f.Runner.RelocateWindow=(_,_,_,_,_,lease)=>{lease!.Dispose();return Task.CompletedTask;};
+        Assert.True(await Invoke(f));
+        var expected=live?selection:queried?query:fallback;
+        Assert.Equal(2,reads);
+        if(elevated)
+        {
+            Assert.Contains(expected.Device,Assert.Single(f.Starts).ArgumentList);
+        }
+        else Assert.Equal(expected,received);
+    }
+
     [Fact] public void InitNormalizesAndDropsNullLegacyRecords()
     {
         var command=Cmd("wt.exe");

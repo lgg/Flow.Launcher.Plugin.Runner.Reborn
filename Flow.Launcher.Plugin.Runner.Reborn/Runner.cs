@@ -26,6 +26,7 @@ public class Runner : IPlugin, ISettingProvider
     // starting external applications, displaying UAC or moving foreign windows.
     internal Func<ProcessStartInfo,Process?> StartProcess {get;set;} = Process.Start;
     internal Func<Command,WindowPlacementService.Target?> CaptureTarget {get;set;} = WindowPlacementService.Capture;
+    internal Func<WindowPlacementService.Target?> CaptureVisibleFlowTarget {get;set;} = WindowPlacementService.CaptureVisibleFlowTarget;
     internal Func<WindowPlacementService.Target,WindowPlacementService.LaunchSnapshot> CaptureSnapshot {get;set;} = WindowPlacementService.BeforeLaunch;
     internal Func<WindowPlacementService.LaunchSnapshot,Process?,string,bool,Action<string>,PlacementCoordinator.Lease?,Task> RelocateWindow {get;set;} = WindowPlacementService.PlaceAsync;
     internal Func<Task<string?>> ExplorerDirectory {get;set;} = ExplorerPathsService.GetForemostPathAsync;
@@ -54,6 +55,10 @@ public class Runner : IPlugin, ISettingProvider
     {
         var matches = CommandSearch.Find(Volatile.Read(ref _activeCommands),query.Search,
             (shortcut, alias) => Context.API.FuzzySearch(shortcut, alias).Score);
+        // Capture once for this result batch while Flow is still visible. A retained
+        // result can outlive the window being hidden during action invocation.
+        var queryTarget = matches.Any(m=>m.Command.WindowPlacement==PlacementMode.FlowLauncher)
+            ? TryCaptureVisibleFlowTarget() : null;
         return matches.Select(m =>
         {
             var command = m.Command.Snapshot();
@@ -67,7 +72,7 @@ public class Runner : IPlugin, ISettingProvider
                     ? $"[{command.Shortcut}] Run with arguments: {string.Join(" ", m.Terms)}"
                     : $"[{command.Shortcut}] {GetPathPreview(command.Path)}",
                 AutoCompleteText = CommandSearch.AutoComplete(query.ActionKeyword,command,m.Terms),
-                AsyncAction = _ => RunCommandAsync(command, m.Terms),
+                AsyncAction = _ => RunCommandAsync(command, m.Terms, queryTarget),
                 IcoPath = CommandIconService.Resolve(command)
             };
         }).ToList();
@@ -96,7 +101,13 @@ public class Runner : IPlugin, ISettingProvider
         return false;
     }
 
-    private async ValueTask<bool> RunCommandAsync(Command command, IEnumerable<string>? terms = null)
+    private WindowPlacementService.Target? TryCaptureVisibleFlowTarget()
+    {
+        try { return CaptureVisibleFlowTarget(); }
+        catch (Exception ex) { Warn(Context,"Visible Flow monitor capture failed: "+ex.Message); return null; }
+    }
+
+    private async ValueTask<bool> RunCommandAsync(Command command, IEnumerable<string>? terms, WindowPlacementService.Target? queryTarget)
     {
         // Register invocation order and capture the monitor before any async preparation.
         if (!EnsureCurrent(command)) return false;
@@ -109,7 +120,17 @@ public class Runner : IPlugin, ISettingProvider
         try
         {
             WindowPlacementService.Target? target=null;
-            try { target=CaptureTarget(command); }
+            try
+            {
+                // Prefer the actual visible window at selection time (including a
+                // monitor change after query creation), then this result batch\u0027s
+                // snapshot. Never apply the Flow snapshot to another mode.
+                target=command.WindowPlacement==PlacementMode.FlowLauncher
+                    ? TryCaptureVisibleFlowTarget() ?? queryTarget ?? CaptureTarget(command)
+                    : CaptureTarget(command);
+                if (command.WindowPlacement==PlacementMode.FlowLauncher && target==null)
+                    Warn(Context,"Flow monitor unavailable; using system placement.");
+            }
             catch (Exception ex) { Warn(Context,"Monitor capture failed; launching with system placement: "+ex.Message); }
             // Capture the directory template once. In particular, do not
             // expand it again after asynchronous Explorer discovery, where a
