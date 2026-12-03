@@ -355,3 +355,7 @@ The raw Coverlet JSON from artifact 15708725540 pinpoints the remaining branch i
 ## Confirmed v3.0.2 coverage and package
 
 [Hosted run 47091388197](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197) tested source `4df46b852b5a65865138e9963c1325153e326d88`. Plugin: 3211/3211 tests, 2615/2615 lines, 2749/2749 branches, 490/490 reported methods. Helper: 1762/1762 tests, 1241/1241 lines, 1568/1568 branches, 217/217 reported methods. Both gap reports empty. All 297 PowerShell checks passed, total 5270; zero xUnit failures/skips. The explicit cached delegate removed the reported gap without any new coverage exclusions. [Verified test package](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197/artifacts/15710953699), inner ZIP SHA-256 `CDBFC8AA9DF0184C84DCA60355BBE06EEA6145893445A232C45A7AD8A65851C9`. This follow-up updates documentation only after the measured source; production code, tests, build and package scripts and metadata are unchanged. Final physical-desktop recheck and dedicated-runner public release validation remain pending.
+
+## Owner acceptance (2026-12-03)
+
+The owner reported that the final v3.0.2 build works and looks correct after desktop testing. No outstanding code defect was reported. This completes the owner's desktop-feedback scope, not every exhaustive compatibility combination. Remaining public release and Store work: [#5](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/issues/5). Historical validation figures and coverage scope above are unchanged.

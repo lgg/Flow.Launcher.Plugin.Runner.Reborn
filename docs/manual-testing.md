@@ -1,4 +1,6 @@
-# Manual verification checklist (pending)
+# Manual verification and compatibility checklist
+
+**Current status (2026-12-03):** The owner accepted v3.0.2 on the tested desktop and reported that it works and looks correct. The ordinary/elevated same-monitor behavior and the Task Manager existing-window option were also explicitly confirmed during v3.0.1 testing. The desktop feedback issue is complete for the owner's scope. The remaining exhaustive compatibility combinations are not individually claimed as tested; retain this checklist for release validation in [#5](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/issues/5).
 
 Use the owner-authorized, successfully built test package for local acceptance. This does not substitute for the dedicated-runner release validation. See [installation](../README.md#installation). Test on Windows 10 22H2 x64 and Windows 11 x64 with Flow Launcher 2.1.4 or later. Record OS/Flow/plugin versions, monitor topology and actual results.
 
@@ -92,4 +94,4 @@ Use the owner-authorized, successfully built test package for local acceptance. 
 
 - [ ] Switch Flow between dark and light themes while Reborn settings are open. Open all three selectors (placement, target display, icon mode); verify readable labels, closed control, popup, hover, selection, keyboard navigation, disabled target-display state and persistence.
 
-Latest verified test package: [v3.0.2](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197/artifacts/15710953699), [CI run 47091388197](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197). Automated selector geometry and all other 5,270 checks passed. The manual chevron and update checks remain open until observed on the owner's desktop.
+Latest verified test package: [v3.0.2](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197/artifacts/15710953699), [CI run 47091388197](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197). Automated selector geometry and all other 5,270 checks passed. The owner subsequently accepted the final desktop build. Individual checklist combinations not explicitly reported remain available for release validation; do not infer them from coverage.

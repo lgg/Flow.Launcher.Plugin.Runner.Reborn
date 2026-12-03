@@ -26,7 +26,7 @@ Maintained by [@lgg](https://github.com/lgg).
 
 ---
 
-> **v3.0.2 — verified test package.** [Windows diagnostic run](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197) passed all 5,270 checks with 100% measured line, branch and reported-method coverage in both assemblies. The owner confirmed same-monitor launches on v3.0.1, including ordinary Task Manager after enabling existing-window relocation. The v3.0.2 arrow fix passed automated geometry checks; final physical-desktop recheck, dedicated-runner release validation, public release and Plugin Store submission remain pending.
+> **v3.0.2 — verified test package.** [Windows diagnostic run](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197) passed all 5,270 checks with 100% measured line, branch and reported-method coverage in both assemblies. The owner confirmed same-monitor launches on v3.0.1, including ordinary Task Manager after enabling existing-window relocation. The v3.0.2 arrow fix passed automated geometry checks, and the owner subsequently accepted the final desktop build. Dedicated-runner release validation, any remaining compatibility checks, public release and Plugin Store submission are tracked in [#5](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/issues/5).
 
 ## Features
 
@@ -168,7 +168,7 @@ The [v3.0.2 Windows diagnostic run](https://github.com/lgg/Flow.Launcher.Plugin.
 
 Additionally, 297 PowerShell contract checks passed. There were no failed or skipped xUnit tests, and both coverage-gap reports were empty. Only the WPF-generated reflection bridge is explicitly excluded. See [coverage history](docs/coverage-gap-followup.md). Coverage is not proof of correct behavior on every desktop configuration.
 
-**Owner acceptance on v3.0.1:** same-monitor placement worked for ordinary and administrator commands, including ordinary Task Manager with existing-window relocation enabled. The v3.0.2 selector chevron fix passed automated right-column geometry tests at both tested widths; physical-desktop recheck remains pending. See the [complete manual checklist](docs/manual-testing.md).
+**Owner acceptance on v3.0.1:** same-monitor placement worked for ordinary and administrator commands, including ordinary Task Manager with existing-window relocation enabled. The v3.0.2 selector chevron fix passed automated right-column geometry tests at both tested widths. The owner subsequently reported the final build works and looks correct on the tested desktop. This is owner acceptance, not independent confirmation of every Windows 10/11, DPI or UAC combination. See the [complete manual checklist](docs/manual-testing.md).
 
 ## Development and release
 

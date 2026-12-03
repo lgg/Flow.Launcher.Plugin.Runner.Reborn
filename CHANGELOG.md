@@ -5,7 +5,7 @@
 - Fix selector chevrons overlapping the selected text: reserve a right-hand column independent of the host ToggleButton style, with a full-width clickable area.
 - Add layout regression checks for all three selectors at narrow and wide sizes.
 - Document ordinary Task Manager's existing-window option, safe in-place updates and actual v3.0.1 verification results.
-- Keep the existing plugin ID, settings format and launch behavior unchanged. [Windows diagnostic run 47091388197](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197) passed all 5,270 checks and measured 100% lines, branches and reported methods in both assemblies. [Test ZIP](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197/artifacts/15710953699) verified; final desktop recheck and public release remain pending.
+- Keep the existing plugin ID, settings format and launch behavior unchanged. [Windows diagnostic run 47091388197](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197) passed all 5,270 checks and measured 100% lines, branches and reported methods in both assemblies. [Test ZIP](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197/artifacts/15710953699) verified; owner accepted the final desktop build; release validation and public publication remain tracked in [#5](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/issues/5).
 
 ## 3.0.1 (verified test build)
 
@@ -15,7 +15,7 @@
 - Preserve the independent plugin ID and existing settings.
 - [Windows diagnostic run 47084239976](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47084239976) passed 5,268 checks; both assemblies have 100% lines and methods, with plugin branches 2,750/2,751 and helper branches 1,568/1,568. The owner confirmed ordinary/elevated same-monitor placement and Task Manager with the existing-window option.
 
-## 3.0.0 (unreleased)
+## 3.0.0 (historical test build)
 
 - Independent Plugin Runner Reborn identity maintained by @lgg; original MIT license and contributor credits retained.
 - Case-insensitive shortcuts, Windows command-line tokenization and optional positional parameters (upstream #36, #31, #30; adapted from PRs #58, #60, #61).
@@ -45,4 +45,4 @@ Final pre-CI regression audit: resolved branch conflicts, corrected adjacent arg
 
 Additional deep audit: argument quoting/limits and native argv fixtures, batch-value separation, repeated-launch cancellation, robust settings verification, icon decode bounds and network-aware query caching, Terminal global option/package detection, graceful fallback for placement failures, exact validated assembly/ZIP and workflow attempt provenance.
 
-Automated Windows verification: [run 46747359248](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46747359248) passed 3,184 plugin tests, 1,762 helper tests and 297 PowerShell contract checks. Both production assemblies achieved 100% measured lines, branches and reported methods (only the generated WPF reflection bridge is excluded). Manual desktop acceptance, dedicated-runner release validation and publication remain pending.
+Automated Windows verification: [run 46747359248](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46747359248) passed 3,184 plugin tests, 1,762 helper tests and 297 PowerShell contract checks. Both production assemblies achieved 100% measured lines, branches and reported methods (only the generated WPF reflection bridge is excluded). At that historical baseline, manual desktop acceptance and public release were still pending; see v3.0.2 for current status.
