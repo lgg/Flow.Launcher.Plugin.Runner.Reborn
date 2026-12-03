@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.0.2 (verified test build)
+## 3.0.2 (stable release)
 
 - Fix selector chevrons overlapping the selected text: reserve a right-hand column independent of the host ToggleButton style, with a full-width clickable area.
 - Add layout regression checks for all three selectors at narrow and wide sizes.
@@ -46,3 +46,5 @@ Final pre-CI regression audit: resolved branch conflicts, corrected adjacent arg
 Additional deep audit: argument quoting/limits and native argv fixtures, batch-value separation, repeated-launch cancellation, robust settings verification, icon decode bounds and network-aware query caching, Terminal global option/package detection, graceful fallback for placement failures, exact validated assembly/ZIP and workflow attempt provenance.
 
 Automated Windows verification: [run 46747359248](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46747359248) passed 3,184 plugin tests, 1,762 helper tests and 297 PowerShell contract checks. Both production assemblies achieved 100% measured lines, branches and reported methods (only the generated WPF reflection bridge is excluded). At that historical baseline, manual desktop acceptance and public release were still pending; see v3.0.2 for current status.
+
+Public v3.0.2 release: [GitHub Release](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/releases/tag/v3.0.2) / [ZIP](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/releases/download/v3.0.2/Flow.Launcher.Plugin.Runner.Reborn.zip) / [successful hosted publication workflow](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47095200114). Exact owner-tested archive promoted with unchanged SHA-256. Plugin Store approval pending.

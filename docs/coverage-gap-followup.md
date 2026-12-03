@@ -359,3 +359,7 @@ The raw Coverlet JSON from artifact 15708725540 pinpoints the remaining branch i
 ## Owner acceptance (2026-12-03)
 
 The owner reported that the final v3.0.2 build works and looks correct after desktop testing. No outstanding code defect was reported. This completes the owner's desktop-feedback scope, not every exhaustive compatibility combination. Remaining public release and Store work: [#5](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/issues/5). Historical validation figures and coverage scope above are unchanged.
+
+## Public release promotion (2026-12-03)
+
+[Hosted publication run 47095200114](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47095200114) verified provenance, archive integrity and SHA-256 and published [stable v3.0.2](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/releases/tag/v3.0.2). The public asset digest matches the original tested ZIP (CDBFC8AA9DF0184C84DCA60355BBE06EEA6145893445A232C45A7AD8A65851C9). No source or binary rebuild; workflow and documentation changes only. The former self-hosted-only release policy is superseded by GitHub-hosted validation and publication.

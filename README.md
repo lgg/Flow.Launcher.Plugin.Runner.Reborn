@@ -11,7 +11,7 @@ Choose exactly how they start — and which display they should open on.
 
 Maintained by [@lgg](https://github.com/lgg).
 
-[![Try the test build](https://img.shields.io/badge/TRY%20THE%20TEST%20BUILD-6254d9?style=for-the-badge)](#installation)
+[![Download v3.0.2](https://img.shields.io/badge/DOWNLOAD%20v3.0.2-6254d9?style=for-the-badge)](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/releases/download/v3.0.2/Flow.Launcher.Plugin.Runner.Reborn.zip)
 
 [![Version v3.0.2](https://img.shields.io/badge/version-v3.0.2-6254d9)](CHANGELOG.md)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](License.txt)
@@ -26,7 +26,7 @@ Maintained by [@lgg](https://github.com/lgg).
 
 ---
 
-> **v3.0.2 — verified test package.** [Windows diagnostic run](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197) passed all 5,270 checks with 100% measured line, branch and reported-method coverage in both assemblies. The owner confirmed same-monitor launches on v3.0.1, including ordinary Task Manager after enabling existing-window relocation. The v3.0.2 arrow fix passed automated geometry checks, and the owner subsequently accepted the final desktop build. GitHub-hosted release publication of the exact owner-tested ZIP, any remaining compatibility checks and Plugin Store submission are tracked in [#5](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/issues/5).
+> **v3.0.2 — stable release available.** [Download the verified ZIP](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/releases/tag/v3.0.2). All 5,270 checks passed with 100% measured lines, branches and reported methods in both assemblies; the owner accepted the final desktop build. The [publication workflow](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47095200114) promoted the exact tested ZIP without rebuilding. Official Plugin Store submission and any additional compatibility verification are tracked in [#5](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/issues/5).
 
 ## Features
 
@@ -48,20 +48,18 @@ Target: Flow Launcher **2.1.4 or later**, Windows 10/11 x64. The plugin aligns w
 
 ## Installation
 
-### Test build (before public release)
+### Install or update from GitHub Releases
 
-1. Download the latest verified [v3.0.2 test package](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197/artifacts/15710953699) (GitHub sign-in required). For newer packages, check [GitHub Actions](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions) for a successful **Hosted test package** run; do not install a failed run's test-results archive.
-2. Extract the **outer artifact ZIP** to a local folder. Keep the inner `Flow.Launcher.Plugin.Runner.Reborn.zip` intact. The artifact includes SHA-256 metadata.
-3. For a first installation, type `pm install C:\Temp\Flow.Launcher.Plugin.Runner.Reborn.zip` in Flow Launcher, using the actual local path of the inner ZIP. For an existing Reborn installation, use `pm update C:\Temp\Flow.Launcher.Plugin.Runner.Reborn.zip` instead. Confirm the update and restart Flow when prompted.
-4. Open Settings → Plugins → **Plugin Runner Reborn**. Confirm that the installed version matches the downloaded package, author **lgg (@lgg)** and your action keyword (default `r`). Do not uninstall the existing Reborn plugin to update it; its independent ID and settings are retained. Back up Settings.json and Icons before updating.
-5. For first-time migration, import existing commands if desired, then disable the original Runner only after checking Reborn's settings. See [migration](#migrate-from-plugin-runner) and [manual testing](#testing).
+1. Download [Flow.Launcher.Plugin.Runner.Reborn.zip](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/releases/download/v3.0.2/Flow.Launcher.Plugin.Runner.Reborn.zip) from the [stable v3.0.2 release](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/releases/tag/v3.0.2). No GitHub login is needed for the public asset. Keep the ZIP intact.
+2. First installation: type `pm install C:\Temp\Flow.Launcher.Plugin.Runner.Reborn.zip` in Flow Launcher, using the actual local ZIP path. You can also use `pm install` followed by the public download URL.
+3. Existing Reborn installation: back up Settings.json and Icons, then use `pm update C:\Temp\Flow.Launcher.Plugin.Runner.Reborn.zip` for newer versions. Confirm and restart Flow when prompted. Do not uninstall Reborn to update it.
+4. Open Settings → Plugins → **Plugin Runner Reborn**, verify version **3.0.2**, author **lgg (@lgg)** and your action keyword (default `r`). First-time migration is described below.
 
-The test package is the verified owner-tested artifact. The first public release promotes its exact inner ZIP without rebuilding; the publication workflow verifies provenance, SHA-256, archive contents and manifest.
+SHA-256 of the public v3.0.2 ZIP: `CDBFC8AA9DF0184C84DCA60355BBE06EEA6145893445A232C45A7AD8A65851C9`. This is the exact inner ZIP from the owner-tested CI package. No rebuild or repackaging was performed. The embedded historical documentation may precede the publication workflow change; this repository README is current.
 
-### Public installation (after release)
+### Plugin Store (after approval)
 
-- After Plugin Store approval: `pm install Plugin Runner Reborn`.
-- Before store approval, when a public release exists: `pm install <URL or local path to Flow.Launcher.Plugin.Runner.Reborn.zip>` from [Releases](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/releases).
+After the official listing is approved, install using `pm install Plugin Runner Reborn`. Until then use the public GitHub release above. Follow [#5](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/issues/5) for submission status.
 
 ## Migrate from Plugin Runner
 

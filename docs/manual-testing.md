@@ -95,3 +95,5 @@ Use the owner-authorized, successfully built test package for local acceptance. 
 - [ ] Switch Flow between dark and light themes while Reborn settings are open. Open all three selectors (placement, target display, icon mode); verify readable labels, closed control, popup, hover, selection, keyboard navigation, disabled target-display state and persistence.
 
 Latest verified test package: [v3.0.2](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197/artifacts/15710953699), [CI run 47091388197](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197). Automated selector geometry and all other 5,270 checks passed. The owner subsequently accepted the final desktop build. Individual checklist combinations not explicitly reported remain available for release validation; do not infer them from coverage.
+
+Public release now available: [v3.0.2](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/releases/tag/v3.0.2). It contains exactly the previously accepted ZIP; no new application code or binary was introduced. Store installation remains pending external approval.
