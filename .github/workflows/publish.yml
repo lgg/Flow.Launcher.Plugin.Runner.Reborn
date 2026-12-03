@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       validation_run_id:
-        description: Successful validation run ID for the exact source tree
+        description: Successful Validate Reborn run ID
         required: true
         type: string
       version:
@@ -11,94 +11,157 @@ on:
         required: true
         type: string
         default: "3.0.2"
+  # A release request is an explicit opt-in commit, not a build on every push.
+  push:
+    branches: [master]
+    paths:
+      - '.github/release-request.json'
 
 permissions:
   contents: read
 
 concurrency:
-  group: runner-reborn-dedicated-windows
+  group: runner-reborn-publication
   cancel-in-progress: false
 
 jobs:
   publish:
-    if: ${{ vars.REBORN_CI_AUTHORIZED == 'true' && vars.REBORN_WINDOWS_RUNNER_LABEL != '' && vars.REBORN_WINDOWS_RUNNER_NAME != '' && vars.REBORN_RELEASE_AUTHORIZED == 'true' && github.ref == 'refs/heads/master' }}
-    runs-on: [self-hosted, Windows, X64, "${{ vars.REBORN_WINDOWS_RUNNER_LABEL }}"]
+    if: ${{ github.ref == 'refs/heads/master' }}
+    runs-on: windows-2025
     timeout-minutes: 15
     permissions:
       contents: write
       actions: read
     steps:
-      - name: Verify authorized dedicated runner
-        shell: pwsh
-        env:
-          EXPECTED_RUNNER_NAME: ${{ vars.REBORN_WINDOWS_RUNNER_NAME }}
-          ACTUAL_RUNNER_NAME: ${{ runner.name }}
-          ACTUAL_RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: |
-          if ($env:ACTUAL_RUNNER_ENVIRONMENT -ne 'self-hosted' -or
-              [string]::IsNullOrWhiteSpace($env:EXPECTED_RUNNER_NAME) -or
-              $env:ACTUAL_RUNNER_NAME -cne $env:EXPECTED_RUNNER_NAME) { throw 'Unexpected validation runner' }
-      - name: Check successful validation and identical source tree
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check approved validation, source and artifact provenance
         id: validation
         uses: actions/github-script@v7
         env:
           VALIDATION_RUN_ID: ${{ inputs.validation_run_id }}
           VERSION: ${{ inputs.version }}
-          EXPECTED_RUNNER_NAME: ${{ vars.REBORN_WINDOWS_RUNNER_NAME }}
-          EXPECTED_RUNNER_LABEL: ${{ vars.REBORN_WINDOWS_RUNNER_LABEL }}
         with:
           script: |
-            const id = Number(process.env.VALIDATION_RUN_ID);
-            const version = process.env.VERSION;
+            const fs = require('fs');
+            const request = context.eventName === 'push'
+              ? JSON.parse(fs.readFileSync('.github/release-request.json','utf8'))
+              : {validation_run_id:process.env.VALIDATION_RUN_ID,version:process.env.VERSION};
+            const id = Number(request.validation_run_id);
+            const version = request.version;
             if (!Number.isSafeInteger(id) || id <= 0 || !/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid release input');
+            const manifest = JSON.parse(fs.readFileSync('Flow.Launcher.Plugin.Runner.Reborn/plugin.json','utf8').replace(/^\uFEFF/,''));
+            if (manifest.Version !== version) throw new Error('Release version differs from plugin manifest');
             const repo = context.repo;
             const run = (await github.rest.actions.getWorkflowRun({...repo, run_id:id})).data;
-            if (run.conclusion !== 'success' || run.event !== 'workflow_dispatch' ||
-                !['reborn-v3','master'].includes(run.head_branch) || run.path.split('@')[0] !== '.github/workflows/build.yml' ||
-                run.head_repository?.full_name !== repo.owner + '/' + repo.repo) throw new Error('Validation run is not an approved successful Reborn build');
-            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt, {...repo, run_id:id, attempt_number:run.run_attempt, per_page:100});
-            const validation = jobs.filter(job => job.name === 'validate');
-            const required = ['self-hosted','windows','x64',process.env.EXPECTED_RUNNER_LABEL.toLowerCase()];
-            if (validation.length !== 1 || validation[0].conclusion !== 'success' ||
-                validation[0].runner_name !== process.env.EXPECTED_RUNNER_NAME ||
-                !required.every(label => (validation[0].labels ?? []).some(actual => actual.toLowerCase() === label))) {
-              throw new Error('Validation did not run on the authorized dedicated Windows runner');
+            if (run.conclusion !== 'success' || run.head_repository?.full_name !== repo.owner + '/' + repo.repo) throw new Error('Validation run is not successful or belongs to another repository');
+            // Narrow migration exception: promote the exact owner-tested v3.0.2
+            // hosted artifact. No other isolated workflow or arbitrary ZIP is eligible.
+            const initial = id === 47091388197 && version === '3.0.2';
+            let testedSha, artifactName, expectedHash, jobName, artifactId;
+            if (initial) {
+              if (run.event !== 'push' || run.head_branch !== 'ci/hosted-test-package-4df46b8' ||
+                  run.path.split('@')[0] !== '.github/workflows/hosted-test-package-4df46b8.yml' ||
+                  run.head_sha !== '7d01882518dbc0f8e7676189256e7cedefc3350c' || run.run_attempt !== 1)
+                throw new Error('Unexpected first-release validation provenance');
+              testedSha = '4df46b852b5a65865138e9963c1325153e326d88';
+              artifactName = 'runner-reborn-test-package';
+              artifactId = 15710953699;
+              expectedHash = 'CDBFC8AA9DF0184C84DCA60355BBE06EEA6145893445A232C45A7AD8A65851C9';
+              jobName = 'coverage';
+              const comparison = (await github.rest.repos.compareCommitsWithBasehead({...repo,basehead:testedSha+'...'+context.sha})).data;
+              const allowed = new Set(['README.md','CHANGELOG.md','docs/coverage-gap-followup.md','docs/development.md','docs/manual-testing.md',
+                '.github/workflows/build.yml','.github/workflows/publish.yml','.github/release-request.json']);
+              if (comparison.behind_by !== 0 || comparison.merge_base_commit.sha !== testedSha || !Array.isArray(comparison.files) ||
+                  comparison.files.length >= 300 || comparison.files.some(file=>!allowed.has(file.filename)||file.status==='renamed'))
+                throw new Error('First-release source contains unvalidated product changes');
+            } else {
+              if (run.event !== 'workflow_dispatch' || run.head_branch !== 'master' || run.path.split('@')[0] !== '.github/workflows/build.yml')
+                throw new Error('Use a successful Validate Reborn run on master');
+              testedSha = run.head_sha;
+              artifactName = 'runner-reborn-validated-package-attempt-'+run.run_attempt;
+              jobName = 'validate';
+              const verified = (await github.rest.repos.getCommit({...repo,ref:testedSha})).data;
+              const current = (await github.rest.repos.getCommit({...repo,ref:context.sha})).data;
+              if (verified.commit.tree.sha !== current.commit.tree.sha) {
+                const comparison = (await github.rest.repos.compareCommitsWithBasehead({...repo,basehead:testedSha+'...'+context.sha})).data;
+                if (comparison.behind_by !== 0 || comparison.merge_base_commit.sha !== testedSha || !Array.isArray(comparison.files) ||
+                    comparison.files.length !== 1 || comparison.files[0].filename !== '.github/release-request.json' ||
+                    comparison.files[0].status === 'renamed')
+                  throw new Error('Master differs from validated source; validate the current master');
+              }
             }
-            const verified = (await github.rest.repos.getCommit({...repo, ref:run.head_sha})).data;
-            const current = (await github.rest.repos.getCommit({...repo, ref:context.sha})).data;
-            if (verified.commit.tree.sha !== current.commit.tree.sha) throw new Error('Master tree differs from validated source');
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt,{...repo,run_id:id,attempt_number:run.run_attempt,per_page:100});
+            const validation = jobs.filter(job=>job.name===jobName);
+            const required = ['Test and coverage','Test actual helper assembly and release entry point','Verify that the tested outputs were not replaced',
+              'Summarize plugin coverage and test count','Summarize helper coverage and test count','Validate PowerShell report and packaging contracts'];
+            if (!initial) required[5]='Validate report and release-gate contracts';
+            required.push(initial?'Package exact verified binaries for local acceptance':'Package only after successful tests');
+            if (validation.length!==1 || validation[0].conclusion!=='success' ||
+                !required.every(name=>validation[0].steps?.some(step=>step.name===name&&step.conclusion==='success')))
+              throw new Error('Validation did not complete all required checks');
+            const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts,{...repo,run_id:id,per_page:100});
+            const matches=artifacts.filter(a=>a.name===artifactName&&!a.expired);
+            if(matches.length!==1||(initial&&matches[0].id!==artifactId)) throw new Error('Expected verified artifact unavailable');
             try {
-              await github.rest.repos.getReleaseByTag({...repo, tag:'v'+version});
+              await github.rest.repos.getReleaseByTag({...repo,tag:'v'+version});
               throw new Error('Release already exists');
-            } catch (error) { if (error.status !== 404) throw error; }
+            } catch(error) { if(error.status!==404) throw error; }
             try {
-              await github.rest.git.getRef({...repo, ref:'tags/v'+version});
+              await github.rest.git.getRef({...repo,ref:'tags/v'+version});
               throw new Error('Tag already exists; review it before publishing');
-            } catch (error) { if (error.status !== 404) throw error; }
-            core.setOutput('sha', run.head_sha);
+            } catch(error) { if(error.status!==404) throw error; }
+            core.setOutput('sha',testedSha);
+            core.setOutput('run_id',String(id));
             core.setOutput('attempt',String(run.run_attempt));
+            core.setOutput('version',version);
+            core.setOutput('artifact_name',artifactName);
+            core.setOutput('expected_hash',expectedHash??'');
       - uses: actions/download-artifact@v4
         with:
-          name: runner-reborn-validated-package-attempt-${{ steps.validation.outputs.attempt }}
-          run-id: ${{ inputs.validation_run_id }}
+          name: ${{ steps.validation.outputs.artifact_name }}
+          run-id: ${{ steps.validation.outputs.run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/reborn-validated-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Verify artifact integrity
         shell: pwsh
         env:
           VERIFIED_SHA: ${{ steps.validation.outputs.sha }}
-          RELEASE_VERSION: ${{ inputs.version }}
-          VERIFIED_RUN_ID: ${{ inputs.validation_run_id }}
+          RELEASE_VERSION: ${{ steps.validation.outputs.version }}
+          VERIFIED_RUN_ID: ${{ steps.validation.outputs.run_id }}
           VERIFIED_ATTEMPT: ${{ steps.validation.outputs.attempt }}
+          EXPECTED_HASH: ${{ steps.validation.outputs.expected_hash }}
           ARTIFACT_DIRECTORY: ${{ runner.temp }}/reborn-validated-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
+          $ErrorActionPreference = 'Stop'
           $metadata = Get-Content (Join-Path $env:ARTIFACT_DIRECTORY 'artifact-metadata.json') -Raw | ConvertFrom-Json
-          if ($metadata.commit -ne $env:VERIFIED_SHA -or $metadata.version -ne $env:RELEASE_VERSION -or $metadata.runId -ne $env:VERIFIED_RUN_ID -or $metadata.runAttempt -ne $env:VERIFIED_ATTEMPT) { throw "Artifact source/version mismatch" }
-          $hash = (Get-FileHash (Join-Path $env:ARTIFACT_DIRECTORY 'Flow.Launcher.Plugin.Runner.Reborn.zip') -Algorithm SHA256).Hash
-          if ($hash -ne $metadata.sha256) { throw "Artifact SHA256 mismatch" }
+          if ($metadata.commit -cne $env:VERIFIED_SHA -or $metadata.version -cne $env:RELEASE_VERSION -or $metadata.runId -ne $env:VERIFIED_RUN_ID -or $metadata.runAttempt -ne $env:VERIFIED_ATTEMPT) { throw 'Artifact source/version mismatch' }
+          $zip = Join-Path $env:ARTIFACT_DIRECTORY 'Flow.Launcher.Plugin.Runner.Reborn.zip'
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
+          if ($hash -ne $metadata.sha256 -or ($env:EXPECTED_HASH -and $hash -ne $env:EXPECTED_HASH)) { throw 'Artifact SHA256 mismatch' }
+          . ./scripts/validate-package.ps1
+          $manifest = Get-Content 'Flow.Launcher.Plugin.Runner.Reborn/plugin.json' -Raw | ConvertFrom-Json
+          $expectedHashes = [ordered]@{}
+          $expectedHashes[[string]$manifest.ExecuteFileName] = $metadata.pluginDllSha256
+          $expectedHashes['PlacementHelper/RunnerReborn.PlacementHelper.dll'] = $metadata.helperDllSha256
+          $expectedHashes['PlacementHelper/RunnerReborn.PlacementHelper.exe'] = $metadata.helperExeSha256
+          Assert-RebornPackageArchive -Path $zip -RequiredEntries @('plugin.json',$manifest.ExecuteFileName,$manifest.IcoPath,
+            'Images/globe.png','PlacementHelper/RunnerReborn.PlacementHelper.exe','PlacementHelper/RunnerReborn.PlacementHelper.dll',
+            'PlacementHelper/RunnerReborn.PlacementHelper.runtimeconfig.json','PlacementHelper/RunnerReborn.PlacementHelper.deps.json',
+            'PlacementHelper/coreclr.dll','PlacementHelper/hostfxr.dll','PlacementHelper/hostpolicy.dll','License.txt') -ExpectedHashes $expectedHashes
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            $reader = [System.IO.StreamReader]::new($archive.GetEntry('plugin.json').Open())
+            try { $packed = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+            foreach ($field in @('ID','Name','Description','Author','Version','Language','Website','MinimumAppVersion','ExecuteFileName','IcoPath')) {
+              if ($packed.$field -cne $manifest.$field) { throw "Packaged plugin manifest mismatch: $field" }
+            }
+          } finally { $archive.Dispose() }
+          Write-Host "Verified exact tested ZIP: $hash"
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ inputs.version }}
+          tag_name: v${{ steps.validation.outputs.version }}
           target_commitish: ${{ github.sha }}
           files: ${{ runner.temp }}/reborn-validated-${{ github.run_id }}-${{ github.run_attempt }}/Flow.Launcher.Plugin.Runner.Reborn.zip
           fail_on_unmatched_files: true

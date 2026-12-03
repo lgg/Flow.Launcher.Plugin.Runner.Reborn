@@ -1,5 +1,5 @@
 name: Validate Reborn
-run-name: Validate Reborn on dedicated Windows (${{ github.ref_name }})
+run-name: Validate Reborn on GitHub-hosted Windows (${{ github.ref_name }})
 on:
   workflow_dispatch:
 
@@ -7,25 +7,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: runner-reborn-dedicated-windows
+  group: runner-reborn-windows-validation
   cancel-in-progress: false
 
 jobs:
   validate:
-    if: ${{ github.event_name == 'workflow_dispatch' && vars.REBORN_CI_AUTHORIZED == 'true' && vars.REBORN_WINDOWS_RUNNER_LABEL != '' && vars.REBORN_WINDOWS_RUNNER_NAME != '' && (github.ref == 'refs/heads/reborn-v3' || github.ref == 'refs/heads/master') }}
-    runs-on: [self-hosted, Windows, X64, "${{ vars.REBORN_WINDOWS_RUNNER_LABEL }}"]
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' }}
+    runs-on: windows-2025
     timeout-minutes: 45
     steps:
-      - name: Verify authorized dedicated runner
-        shell: pwsh
-        env:
-          EXPECTED_RUNNER_NAME: ${{ vars.REBORN_WINDOWS_RUNNER_NAME }}
-          ACTUAL_RUNNER_NAME: ${{ runner.name }}
-          ACTUAL_RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: |
-          if ($env:ACTUAL_RUNNER_ENVIRONMENT -ne 'self-hosted' -or
-              [string]::IsNullOrWhiteSpace($env:EXPECTED_RUNNER_NAME) -or
-              $env:ACTUAL_RUNNER_NAME -cne $env:EXPECTED_RUNNER_NAME) { throw 'Unexpected validation runner' }
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -35,18 +25,11 @@ jobs:
           foreach ($dir in @('TestResults','HelperTestResults')) {
             if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
           }
-      - name: Verify preinstalled SDKs and Windows Desktop runtime
-        shell: pwsh
-        run: |
-          $sdks = @(dotnet --list-sdks)
-          if ($LASTEXITCODE -ne 0) { throw 'dotnet SDK command failed' }
-          if (!($sdks -match '^9\.') -or !($sdks -match '^10\.')) { throw 'The dedicated runner must include .NET 9 and 10 SDKs' }
-          $runtimes = @(dotnet --list-runtimes)
-          if ($LASTEXITCODE -ne 0) { throw 'dotnet runtime command failed' }
-          if (!($runtimes -match '^Microsoft.WindowsDesktop.App 9\.')) { throw '.NET 9 Windows Desktop runtime is required' }
-          if (!($runtimes -match '^Microsoft.NETCore.App 10\.')) { throw '.NET 10 runtime is required for helper tests' }
-          dotnet --info
-          if ($LASTEXITCODE -ne 0) { throw 'dotnet environment check failed' }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            9.0.x
+            10.0.x
       - name: Validate report and release-gate contracts
         shell: pwsh
         run: |

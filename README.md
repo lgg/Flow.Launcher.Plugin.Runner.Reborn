@@ -26,7 +26,7 @@ Maintained by [@lgg](https://github.com/lgg).
 
 ---
 
-> **v3.0.2 — verified test package.** [Windows diagnostic run](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197) passed all 5,270 checks with 100% measured line, branch and reported-method coverage in both assemblies. The owner confirmed same-monitor launches on v3.0.1, including ordinary Task Manager after enabling existing-window relocation. The v3.0.2 arrow fix passed automated geometry checks, and the owner subsequently accepted the final desktop build. Dedicated-runner release validation, any remaining compatibility checks, public release and Plugin Store submission are tracked in [#5](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/issues/5).
+> **v3.0.2 — verified test package.** [Windows diagnostic run](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197) passed all 5,270 checks with 100% measured line, branch and reported-method coverage in both assemblies. The owner confirmed same-monitor launches on v3.0.1, including ordinary Task Manager after enabling existing-window relocation. The v3.0.2 arrow fix passed automated geometry checks, and the owner subsequently accepted the final desktop build. GitHub-hosted release publication of the exact owner-tested ZIP, any remaining compatibility checks and Plugin Store submission are tracked in [#5](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/issues/5).
 
 ## Features
 
@@ -56,7 +56,7 @@ Target: Flow Launcher **2.1.4 or later**, Windows 10/11 x64. The plugin aligns w
 4. Open Settings → Plugins → **Plugin Runner Reborn**. Confirm that the installed version matches the downloaded package, author **lgg (@lgg)** and your action keyword (default `r`). Do not uninstall the existing Reborn plugin to update it; its independent ID and settings are retained. Back up Settings.json and Icons before updating.
 5. For first-time migration, import existing commands if desired, then disable the original Runner only after checking Reborn's settings. See [migration](#migrate-from-plugin-runner) and [manual testing](#testing).
 
-The test package is for local acceptance, not a public release. The diagnostic runner does not satisfy the dedicated-runner release gate.
+The test package is the verified owner-tested artifact. The first public release promotes its exact inner ZIP without rebuilding; the publication workflow verifies provenance, SHA-256, archive contents and manifest.
 
 ### Public installation (after release)
 
@@ -172,7 +172,7 @@ Additionally, 297 PowerShell contract checks passed. There were no failed or ski
 
 ## Development and release
 
-See [boundary and regression audit](docs/pre-ci-boundary-audit.md), [final pre-CI regression audit](docs/final-pre-ci-audit.md), [deep code audit](docs/deep-code-audit.md), [pre-CI implementation audit](docs/pre-ci-audit.md), [development and release gates](docs/development.md), [manual verification](docs/manual-testing.md), [changelog](CHANGELOG.md) and [Plugin Store submission draft](docs/plugin-store-manifest.json). GitHub Actions are manually dispatched and restricted to an explicitly authorized dedicated Windows self-hosted runner. No automatic builds or publications from pushes or pull requests; both workflows require the dedicated runner name and label and explicit authorization. There is no GitHub-hosted fallback in the release-validation workflow. Separately authorized, isolated hosted diagnostics may measure coverage or produce a test package; they never authorize publication.
+See [boundary and regression audit](docs/pre-ci-boundary-audit.md), [final pre-CI regression audit](docs/final-pre-ci-audit.md), [deep code audit](docs/deep-code-audit.md), [pre-CI implementation audit](docs/pre-ci-audit.md), [development and release gates](docs/development.md), [manual verification](docs/manual-testing.md), [changelog](CHANGELOG.md) and [Plugin Store submission draft](docs/plugin-store-manifest.json). Validation and publication run on GitHub-hosted Windows 2025 runners, without runner configuration variables. Validation is manually dispatched on master; publication is explicitly requested via workflow dispatch or a change to `.github/release-request.json` on master. Ordinary pushes and pull requests do not publish. The workflow verifies a successful validation run, artifact provenance and ZIP integrity before publishing the exact tested binaries.
 
 <details>
 <summary>Additional implementation details and edge cases</summary>

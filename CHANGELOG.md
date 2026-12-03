@@ -5,7 +5,7 @@
 - Fix selector chevrons overlapping the selected text: reserve a right-hand column independent of the host ToggleButton style, with a full-width clickable area.
 - Add layout regression checks for all three selectors at narrow and wide sizes.
 - Document ordinary Task Manager's existing-window option, safe in-place updates and actual v3.0.1 verification results.
-- Keep the existing plugin ID, settings format and launch behavior unchanged. [Windows diagnostic run 47091388197](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197) passed all 5,270 checks and measured 100% lines, branches and reported methods in both assemblies. [Test ZIP](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197/artifacts/15710953699) verified; owner accepted the final desktop build; release validation and public publication remain tracked in [#5](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/issues/5).
+- Keep the existing plugin ID, settings format and launch behavior unchanged. [Windows diagnostic run 47091388197](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197) passed all 5,270 checks and measured 100% lines, branches and reported methods in both assemblies. [Test ZIP](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197/artifacts/15710953699) verified; owner accepted the final desktop build; GitHub-hosted release publication and Store submission remain tracked in [#5](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/issues/5).
 
 ## 3.0.1 (verified test build)
 

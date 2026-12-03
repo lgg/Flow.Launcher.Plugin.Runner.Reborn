@@ -2,7 +2,7 @@
 
 **Current status (2026-12-03):** The owner accepted v3.0.2 on the tested desktop and reported that it works and looks correct. The ordinary/elevated same-monitor behavior and the Task Manager existing-window option were also explicitly confirmed during v3.0.1 testing. The desktop feedback issue is complete for the owner's scope. The remaining exhaustive compatibility combinations are not individually claimed as tested; retain this checklist for release validation in [#5](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/issues/5).
 
-Use the owner-authorized, successfully built test package for local acceptance. This does not substitute for the dedicated-runner release validation. See [installation](../README.md#installation). Test on Windows 10 22H2 x64 and Windows 11 x64 with Flow Launcher 2.1.4 or later. Record OS/Flow/plugin versions, monitor topology and actual results.
+Use the owner-authorized, successfully built test package for local acceptance. The owner-authorized v3.0.2 hosted artifact is eligible for the first public release; future releases use the hosted validation workflow. See [installation](../README.md#installation). Test on Windows 10 22H2 x64 and Windows 11 x64 with Flow Launcher 2.1.4 or later. Record OS/Flow/plugin versions, monitor topology and actual results.
 
 ## Migration and settings
 
