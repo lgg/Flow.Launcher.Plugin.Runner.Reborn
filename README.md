@@ -17,8 +17,8 @@ Maintained by [@lgg](https://github.com/lgg).
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](License.txt)
 ![Platform Windows](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078d4)
 ![Flow Launcher 2.1.4+](https://img.shields.io/badge/Flow%20Launcher-2.1.4%2B-6254d9)
-[![v3.0.1 coverage](https://img.shields.io/badge/v3.0.1%20coverage-100%25%20lines%20%2F%2099.96%25%20branches-brightgreen)](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47084239976)
-[![v3.0.1 checks 5268 passed](https://img.shields.io/badge/v3.0.1%20checks-5268%20passed-brightgreen)](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47084239976)
+[![Coverage 100%](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197)
+[![Checks 5270 passed](https://img.shields.io/badge/checks-5270%20passed-brightgreen)](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197)
 
 [Features](#features) · [Installation](#installation) · [Migration](#migrate-from-plugin-runner) · [Configuration](#configure-commands) · [Window placement](#window-placement) · [Testing](#testing) · [Development](#development-and-release)
 
@@ -26,7 +26,7 @@ Maintained by [@lgg](https://github.com/lgg).
 
 ---
 
-> **v3.0.2 — selector arrow fix in development.** The latest verified test package is [v3.0.1](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47084239976), with 5,268 passing checks. The owner confirmed same-monitor launches for ordinary and administrator commands, including ordinary Task Manager after enabling existing-window relocation. The new arrow layout still requires fresh Windows validation. Public release and Plugin Store submission remain pending.
+> **v3.0.2 — verified test package.** [Windows diagnostic run](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197) passed all 5,270 checks with 100% measured line, branch and reported-method coverage in both assemblies. The owner confirmed same-monitor launches on v3.0.1, including ordinary Task Manager after enabling existing-window relocation. The v3.0.2 arrow fix passed automated geometry checks; final physical-desktop recheck, dedicated-runner release validation, public release and Plugin Store submission remain pending.
 
 ## Features
 
@@ -50,7 +50,7 @@ Target: Flow Launcher **2.1.4 or later**, Windows 10/11 x64. The plugin aligns w
 
 ### Test build (before public release)
 
-1. Download the latest verified [v3.0.1 test package](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47084239976/artifacts/15708555866) (GitHub sign-in required). For newer packages, check [GitHub Actions](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions) for a successful **Hosted test package** run; do not install a failed run's test-results archive. v3.0.2 is not packaged yet.
+1. Download the latest verified [v3.0.2 test package](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197/artifacts/15710953699) (GitHub sign-in required). For newer packages, check [GitHub Actions](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions) for a successful **Hosted test package** run; do not install a failed run's test-results archive.
 2. Extract the **outer artifact ZIP** to a local folder. Keep the inner `Flow.Launcher.Plugin.Runner.Reborn.zip` intact. The artifact includes SHA-256 metadata.
 3. For a first installation, type `pm install C:\Temp\Flow.Launcher.Plugin.Runner.Reborn.zip` in Flow Launcher, using the actual local path of the inner ZIP. For an existing Reborn installation, use `pm update C:\Temp\Flow.Launcher.Plugin.Runner.Reborn.zip` instead. Confirm the update and restart Flow when prompted.
 4. Open Settings → Plugins → **Plugin Runner Reborn**. Confirm that the installed version matches the downloaded package, author **lgg (@lgg)** and your action keyword (default `r`). Do not uninstall the existing Reborn plugin to update it; its independent ID and settings are retained. Back up Settings.json and Icons before updating.
@@ -157,18 +157,18 @@ Choose Automatic, Custom or Default icon. Browse accepts PNG, ICO and EXE. Image
 
 ## Testing
 
-The latest measured [v3.0.1 Windows run](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47084239976) (source `a56c791`) passed all 5,268 checks. The current v3.0.2 source includes two additional selector-geometry test cases and has not been built or measured yet.
+The [v3.0.2 Windows diagnostic run](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197) tested source `4df46b852b5a65865138e9963c1325153e326d88`. Both assemblies built successfully and all 5,270 checks passed.
 
 | Metric | Plugin | Placement Helper |
 | --- | ---: | ---: |
-| Lines | 2,614 / 2,614 (100%) | 1,241 / 1,241 (100%) |
-| Branches | 2,750 / 2,751 (99.96%) | 1,568 / 1,568 (100%) |
+| Lines | 2,615 / 2,615 (100%) | 1,241 / 1,241 (100%) |
+| Branches | 2,749 / 2,749 (100%) | 1,568 / 1,568 (100%) |
 | Reported methods | 490 / 490 (100%) | 217 / 217 (100%) |
-| Passing xUnit tests | 3,209 | 1,762 |
+| Passing xUnit tests | 3,211 | 1,762 |
 
-Additionally, 297 PowerShell contract checks passed. There were no failed or skipped xUnit tests. One plugin branch remains uncovered in WindowPlacementService.cs. Only the WPF-generated reflection bridge is explicitly excluded. The earlier v3.0.0 baseline had 100% in all six metrics; see [coverage history](docs/coverage-gap-followup.md). Coverage is not proof of correct behavior on every desktop configuration.
+Additionally, 297 PowerShell contract checks passed. There were no failed or skipped xUnit tests, and both coverage-gap reports were empty. Only the WPF-generated reflection bridge is explicitly excluded. See [coverage history](docs/coverage-gap-followup.md). Coverage is not proof of correct behavior on every desktop configuration.
 
-**Owner acceptance on v3.0.1:** same-monitor placement worked for ordinary and administrator commands, including ordinary Task Manager with existing-window relocation enabled. The selector chevron was reported on the wrong side; corrected in v3.0.2 source, awaiting verification. For full acceptance, test all five placement modes, theme changes, UAC cancellation, arguments, console hiding, icons and settings persistence. See the [complete manual checklist](docs/manual-testing.md).
+**Owner acceptance on v3.0.1:** same-monitor placement worked for ordinary and administrator commands, including ordinary Task Manager with existing-window relocation enabled. The v3.0.2 selector chevron fix passed automated right-column geometry tests at both tested widths; physical-desktop recheck remains pending. See the [complete manual checklist](docs/manual-testing.md).
 
 ## Development and release
 

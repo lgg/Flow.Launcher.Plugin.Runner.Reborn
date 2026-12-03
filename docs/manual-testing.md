@@ -91,3 +91,5 @@ Use the owner-authorized, successfully built test package for local acceptance. 
 - [ ] Select Same monitor as Flow Launcher and Save for each test command. Query on a secondary display, select a result as Flow hides, and verify both ordinary and elevated launches retain the intended display. Repeat after changing monitors with a retained result, and with the cursor on another display.
 
 - [ ] Switch Flow between dark and light themes while Reborn settings are open. Open all three selectors (placement, target display, icon mode); verify readable labels, closed control, popup, hover, selection, keyboard navigation, disabled target-display state and persistence.
+
+Latest verified test package: [v3.0.2](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197/artifacts/15710953699), [CI run 47091388197](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197). Automated selector geometry and all other 5,270 checks passed. The manual chevron and update checks remain open until observed on the owner's desktop.
