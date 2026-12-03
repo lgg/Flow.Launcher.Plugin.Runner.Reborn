@@ -51,6 +51,14 @@ public sealed class WpfApplicationLifetimeTests
                 Assert.Equal(IntPtr.Zero,new WindowInteropHelper(pending).Handle);
                 Assert.Equal(handle,WindowPlacementService.GetFlowWindow());
 
+                // An initialized, non-foreground Flow window must not be used
+                // as a live visible origin; the native fallback may still use
+                // its last HWND geometry (or the cursor if it is off-screen).
+                Assert.Null(WindowPlacementService.CaptureVisibleFlowTarget());
+                var target=WindowPlacementService.Capture(new global::Flow.Launcher.Plugin.Runner.Reborn.Command
+                {WindowPlacement=global::Flow.Launcher.Plugin.Runner.Reborn.PlacementMode.FlowLauncher});
+                if(target!=null)Assert.Equal(handle,target.FlowWindow);
+
                 // The worker must enumerate Application.Windows on its owner
                 // dispatcher rather than accessing the collection directly.
                 var frame=new DispatcherFrame();

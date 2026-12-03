@@ -315,8 +315,19 @@ public class NativeWindowSnapshotTests
             if(System.Windows.Application.Current==null)
             {
                 var flow=WindowPlacementService.Capture(new Command{WindowPlacement=PlacementMode.FlowLauncher});
-                Assert.Equal(primary?.Device,flow?.Device);
-                if(flow!=null)Assert.Equal(IntPtr.Zero,flow.FlowWindow);
+                // Without a Flow HWND, the new policy uses the cursor's monitor,
+                // or no placement when the cursor cannot be observed. Its
+                // transient GDI name must resolve to an enumerated display.
+                Assert.Null(WindowPlacementService.CaptureVisibleFlowTarget());
+                if(flow!=null)
+                {
+                    Assert.Equal(IntPtr.Zero,flow.FlowWindow);
+                    Assert.Contains(displays,d=>d.Label.StartsWith(flow.Device.StartsWith(@"\\.\",StringComparison.Ordinal)
+                        ? flow.Device[4..]+" " : flow.Device+" ",StringComparison.OrdinalIgnoreCase));
+                    var resolved=WindowPlacementService.Capture(new Command{WindowPlacement=PlacementMode.SpecificMonitor,MonitorDevice=flow.Device});
+                    Assert.NotNull(resolved);
+                    Assert.Contains(displays,d=>string.Equals(d.Id,resolved!.Device,StringComparison.OrdinalIgnoreCase));
+                }
             }
             var missing=WindowPlacementService.Capture(new Command{WindowPlacement=PlacementMode.SpecificMonitor,MonitorDevice="missing-"+Guid.NewGuid()});
             Assert.Equal(primary?.Device,missing?.Device);

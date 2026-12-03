@@ -86,6 +86,24 @@ public class RunnerIntegrationTests
         Assert.Equal(selectedTarget,received);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FailedVisibleFlowObservationFallsBackWithoutPreventingLaunch(bool throws)
+    {
+        using var f=new FlowHostFixture();
+        var c=Cmd(f.FileTarget("tool.exe"));
+        c.WindowPlacement=PlacementMode.FlowLauncher;
+        f.Publish(c);
+        f.Runner.CaptureVisibleFlowTarget=()=>throws?throw new IOException("fixture capture"):null;
+        f.Runner.CaptureTarget=_=>null;
+        f.Runner.CaptureSnapshot=_=>throw new InvalidOperationException("No target");
+        Assert.True(await Invoke(f));
+        Assert.Single(f.Starts);
+        Assert.Contains(f.Host.Warnings,w=>w.Contains("Flow monitor unavailable"));
+        Assert.Equal(throws?2:0,f.Host.Warnings.Count(w=>w.Contains("Visible Flow monitor capture failed")));
+    }
+
     [Fact] public void InitNormalizesAndDropsNullLegacyRecords()
     {
         var command=Cmd("wt.exe");
