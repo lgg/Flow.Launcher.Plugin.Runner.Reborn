@@ -4,6 +4,8 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32.SafeHandles;
 using Windows.ApplicationModel;
@@ -16,6 +18,7 @@ internal static class AppExecutionAliasIcon
     internal const uint AliasTag = 0x8000001B;
     private const int MaxReparseBytes = 16 * 1024;
     private const int MaxLogoBytes = 16 * 1024 * 1024;
+    internal const int IconSize = 64;
     private const uint FsctlGetReparsePoint = 0x000900A8;
     private const uint OpenReparsePoint = 0x00200000;
 
@@ -86,7 +89,7 @@ internal static class AppExecutionAliasIcon
                 var app = AppInfo.GetFromAppUserModelId(aumid);
                 if (app == null || !string.Equals(app.AppUserModelId, aumid, StringComparison.OrdinalIgnoreCase))
                     return null;
-                using var random = await app.DisplayInfo.GetLogo(new Windows.Foundation.Size(64, 64)).OpenReadAsync();
+                using var random = await app.DisplayInfo.GetLogo(new Windows.Foundation.Size(128, 128)).OpenReadAsync();
                 if (random.Size == 0 || random.Size > MaxLogoBytes) return null;
                 using var stream = random.AsStreamForRead();
                 return EncodeLogo(stream);
@@ -104,12 +107,8 @@ internal static class AppExecutionAliasIcon
             var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnDemand);
             int best = CommandIconService.SelectBestFrame(decoder.Frames, frame => (frame.PixelWidth, frame.PixelHeight));
             if (best < 0) return null;
-            var frame = decoder.Frames[best];
-            // Normalize to a bounded PNG so both the Flow host and WPF preview
-            // receive the same icon, independent of the original asset format.
-            double scale = Math.Min(1d, 64d / Math.Max(frame.PixelWidth, frame.PixelHeight));
-            BitmapSource bitmap = scale < 1d
-                ? new TransformedBitmap(frame, new System.Windows.Media.ScaleTransform(scale, scale)) : frame;
+            var bitmap = NormalizeLogo(decoder.Frames[best]);
+            if (bitmap == null) return null;
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using var png = new MemoryStream();
@@ -118,6 +117,63 @@ internal static class AppExecutionAliasIcon
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException or
             InvalidOperationException or FormatException or COMException) { return null; }
+    }
+
+    internal static BitmapSource? NormalizeLogo(BitmapSource source)
+    {
+        int width = source.PixelWidth, height = source.PixelHeight;
+        if (!CommandIconService.ValidSize(width, height)) return null;
+
+        var converted = source.Format == PixelFormats.Bgra32 ? source :
+            new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+        int stride = checked(width * 4);
+        var pixels = new byte[checked(stride * height)];
+        converted.CopyPixels(pixels, stride, 0);
+
+        int left = width, top = height, right = -1, bottom = -1;
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                if (pixels[y * stride + x * 4 + 3] == 0) continue;
+                left = Math.Min(left, x);
+                top = Math.Min(top, y);
+                right = Math.Max(right, x);
+                bottom = Math.Max(bottom, y);
+            }
+        }
+        if (right < 0) return null;
+
+        // Work in 96-DPI pixels, not the package asset's physical size.
+        // Flow's result Image uses DownOnly, so even small source assets
+        // must occupy the normal logical icon size before reaching the host.
+        var canonical = BitmapSource.Create(width, height, 96, 96,
+            PixelFormats.Bgra32, null, pixels, stride);
+        int contentWidth = right - left + 1, contentHeight = bottom - top + 1;
+        BitmapSource content = new CroppedBitmap(canonical,
+            new Int32Rect(left, top, contentWidth, contentHeight));
+        double scale = (double)IconSize / Math.Max(contentWidth, contentHeight);
+        if (scale != 1d)
+        {
+            // Keep each axis proportional, allowing a one-pixel minimum for
+            // extremely narrow artwork rather than producing a zero-size image.
+            int targetWidth = Math.Max(1, (int)Math.Round(contentWidth * scale));
+            int targetHeight = Math.Max(1, (int)Math.Round(contentHeight * scale));
+            content = new TransformedBitmap(content, new ScaleTransform(
+                (double)targetWidth / contentWidth, (double)targetHeight / contentHeight));
+        }
+
+        // Detach pixels and write canonical DPI explicitly; PNG metadata must
+        // never reintroduce the source's physical dimensions in the host.
+        var output = content.Format == PixelFormats.Bgra32 ? content :
+            new FormatConvertedBitmap(content, PixelFormats.Bgra32, null, 0);
+        int outputStride = checked(output.PixelWidth * 4);
+        var data = new byte[checked(outputStride * output.PixelHeight)];
+        output.CopyPixels(data, outputStride, 0);
+        var bitmap = BitmapSource.Create(output.PixelWidth, output.PixelHeight,
+            96, 96, PixelFormats.Bgra32, null, data, outputStride);
+        bitmap.Freeze();
+        return bitmap;
     }
 
     internal static BitmapSource? DecodeLogo(string uri)
