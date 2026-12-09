@@ -91,7 +91,8 @@ internal static class CommandIconService
         // Search results must not wait on offline UNC paths or network PATH entries.
         // Actual command execution always resolves again with remote access allowed.
         return AutomaticCache.Resolve(command,Environment.TickCount64,
-            (path,directory)=>ExecutablePathResolver.Resolve(path,directory,allowRemote:false));
+            (path,directory)=>ExecutablePathResolver.Resolve(path,directory,allowRemote:false),
+            AppExecutionAliasIcon.Resolve);
     }
 
     internal sealed class AutomaticIconCache
@@ -106,7 +107,7 @@ internal static class CommandIconService
             lock (_gate) { _generation++; _entries.Clear(); }
         }
 
-        internal string Resolve(Command command,long now,Func<string?,string?,string?> resolve)
+        internal string Resolve(Command command,long now,Func<string?,string?,string?> resolve,Func<string,string>? localIcon=null)
         {
             var configuredPath=command.Path;
             var configuredDirectory=command.WorkingDirectory;
@@ -120,7 +121,8 @@ internal static class CommandIconService
             }
             // Resolve the same captured text used to form the cache key.
             var path=resolve(configuredPath,configuredDirectory);
-            string icon=path==null ? DefaultIcon : ExecutablePathResolver.IsUrl(path) ? "Images/globe.png" : path;
+            string icon=path==null ? DefaultIcon : ExecutablePathResolver.IsUrl(path) ? "Images/globe.png" :
+                localIcon?.Invoke(path) ?? path;
             lock (_gate)
             {
                 if (generation==_generation &&
@@ -333,6 +335,8 @@ internal static class CommandIconService
     internal static ImageSource? PreviewCore(string path,string pluginDirectory,Func<string,ImageSource?> load)
     {
         string fallback=Path.Combine(pluginDirectory,DefaultIcon);
+        if (path.StartsWith(AppExecutionAliasIcon.DataPrefix,StringComparison.Ordinal))
+            return AppExecutionAliasIcon.DecodeLogo(path) ?? load(fallback);
         if (!Path.IsPathFullyQualified(path)) path=Path.Combine(pluginDirectory,path);
         var image=load(path);
         // Missing or damaged default assets need only one decode attempt.

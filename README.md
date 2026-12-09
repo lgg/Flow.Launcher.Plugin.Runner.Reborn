@@ -102,7 +102,7 @@ For troubleshooting and application-specific tips, see the [window placement gui
 - **Arguments:** use `{0}`, `{1}` and so on for individual parameters, or `{*}` to forward the remaining query.
 - **Working directory:** use a fixed directory or `{explorer}` to follow the foremost File Explorer window.
 - **Run as Administrator:** elevate only the selected command. A bundled helper handles elevated placement and batch launches when needed; it does not run as a background service.
-- **Command Icon:** use automatic detection, a custom PNG/ICO/EXE icon or the default icon.
+- **Command Icon:** use automatic detection (including registered MSIX application execution aliases such as Windows Terminal), a custom PNG/ICO/EXE icon or the default icon.
 
 See the [full configuration guide](docs/usage.md) for examples and limitations.
 
