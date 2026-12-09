@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.4
+
+- Fix undersized MSIX application icons in Flow Launcher results and settings. Request a higher-resolution logo, remove fully transparent outer padding, preserve proportions and internal transparency, and normalize the visible artwork to a 64-pixel longest edge at 96 DPI, including small source images.
+- Reject fully transparent and oversized logos instead of displaying an invisible or unsafe image. Existing EXE, custom icon and URL behavior is unchanged.
+- Add regression cases for source DPI, small and padded artwork, aspect ratio, transparency and the encoded PNG's logical dimensions.
+
 ## 3.0.3
 
 - Resolve registered MSIX app execution aliases to their actual application identity and request the logo from Windows; support Windows Terminal and other registered apps without app-specific paths or bundled icons.
