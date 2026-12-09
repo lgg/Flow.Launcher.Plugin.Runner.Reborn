@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.3
+
+- Resolve registered MSIX app execution aliases to their actual application identity and request the logo from Windows; support Windows Terminal and other registered apps without app-specific paths or bundled icons.
+- Share a normalized, bounded icon between Flow search results and settings previews; refresh through the existing automatic icon cache and preserve ordinary executable, URL and custom icon behavior.
+- Add regression cases for ambiguous alias names, malformed reparse metadata, unavailable logos, cache refresh and image normalization.
+
 ## 3.0.2 (stable release)
 
 - Fix selector chevrons overlapping the selected text: reserve a right-hand column independent of the host ToggleButton style, with a full-width clickable area.

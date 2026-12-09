@@ -48,6 +48,8 @@ Placement preserves window state and size where practical and fits oversized win
 
 #### Windows Terminal
 
+Automatic icons use the registered application identity of a Windows app execution alias, rather than treating its zero-byte file as an executable. Switching the active alias is reflected after the short automatic icon cache expires. If the registration or logo is unavailable, the default icon is used; launch behavior is unchanged.
+
 If you want a new Terminal window rather than reusing an existing one, use `wt.exe` with `-w new`. This is optional; use the arguments appropriate to your own workflow.
 
 For recognized explicit new-window requests, Reborn can add native startup positioning when no explicit position was supplied. It does not deliberately move an old Terminal window in that case. Ambiguous Terminal options are handled conservatively.
