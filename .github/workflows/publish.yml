@@ -10,7 +10,12 @@ on:
         description: Version to publish (without v)
         required: true
         type: string
-        default: "3.0.2"
+        default: "3.0.3"
+  # An explicitly requested validation push may promote only its successful exact artifact.
+  workflow_run:
+    workflows: ['Validate Reborn']
+    branches: [master]
+    types: [completed]
   # A release request is an explicit opt-in commit, not a build on every push.
   push:
     branches: [master]
@@ -26,7 +31,7 @@ concurrency:
 
 jobs:
   publish:
-    if: ${{ github.ref == 'refs/heads/master' }}
+    if: ${{ github.ref == 'refs/heads/master' && (github.event_name != 'workflow_run' || (github.repository == 'lgg/Flow.Launcher.Plugin.Runner.Reborn' && github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.head_repository.full_name == github.repository)) }}
     runs-on: windows-2025
     timeout-minutes: 15
     permissions:
@@ -45,9 +50,12 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const request = context.eventName === 'push'
-              ? JSON.parse(fs.readFileSync('.github/release-request.json','utf8'))
-              : {validation_run_id:process.env.VALIDATION_RUN_ID,version:process.env.VERSION};
+            const automatic = context.eventName === 'workflow_run';
+            const request = automatic
+              ? {validation_run_id:context.payload.workflow_run.id,version:JSON.parse(fs.readFileSync('.github/validate-release-request.json','utf8')).version}
+              : context.eventName === 'push'
+                ? JSON.parse(fs.readFileSync('.github/release-request.json','utf8'))
+                : {validation_run_id:process.env.VALIDATION_RUN_ID,version:process.env.VERSION};
             const id = Number(request.validation_run_id);
             const version = request.version;
             if (!Number.isSafeInteger(id) || id <= 0 || !/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid release input');
@@ -77,14 +85,22 @@ jobs:
                   comparison.files.length >= 300 || comparison.files.some(file=>!allowed.has(file.filename)||file.status==='renamed'))
                 throw new Error('First-release source contains unvalidated product changes');
             } else {
-              if (run.event !== 'workflow_dispatch' || run.head_branch !== 'master' || run.path.split('@')[0] !== '.github/workflows/build.yml')
+              if (!['workflow_dispatch','push'].includes(run.event) || run.head_branch !== 'master' || run.path.split('@')[0] !== '.github/workflows/build.yml')
                 throw new Error('Use a successful Validate Reborn run on master');
               testedSha = run.head_sha;
+              if (automatic && (run.event !== 'push' || testedSha !== context.payload.workflow_run.head_sha))
+                throw new Error('Automatic publication requires the exact explicit validation event');
+              if (run.event === 'push') {
+                const requested = (await github.rest.repos.getContent({...repo,path:'.github/validate-release-request.json',ref:testedSha})).data;
+                if (requested.type !== 'file' || JSON.parse(Buffer.from(requested.content,'base64').toString('utf8')).version !== version)
+                  throw new Error('Validation request does not match the release version');
+              }
               artifactName = 'runner-reborn-validated-package-attempt-'+run.run_attempt;
               jobName = 'validate';
               const verified = (await github.rest.repos.getCommit({...repo,ref:testedSha})).data;
               const current = (await github.rest.repos.getCommit({...repo,ref:context.sha})).data;
               if (verified.commit.tree.sha !== current.commit.tree.sha) {
+                if (automatic) throw new Error('Master changed after explicit validation; review before publishing');
                 const comparison = (await github.rest.repos.compareCommitsWithBasehead({...repo,basehead:testedSha+'...'+context.sha})).data;
                 if (comparison.behind_by !== 0 || comparison.merge_base_commit.sha !== testedSha || !Array.isArray(comparison.files) ||
                     comparison.files.length !== 1 || comparison.files[0].filename !== '.github/release-request.json' ||
@@ -97,6 +113,7 @@ jobs:
             const required = ['Test and coverage','Test actual helper assembly and release entry point','Verify that the tested outputs were not replaced',
               'Summarize plugin coverage and test count','Summarize helper coverage and test count','Validate PowerShell report and packaging contracts'];
             if (!initial) required[5]='Validate report and release-gate contracts';
+            if (run.event === 'push' && !initial) required.push('Verify explicit release validation request');
             required.push(initial?'Package exact verified binaries for local acceptance':'Package only after successful tests');
             if (validation.length!==1 || validation[0].conclusion!=='success' ||
                 !required.every(name=>validation[0].steps?.some(step=>step.name===name&&step.conclusion==='success')))
