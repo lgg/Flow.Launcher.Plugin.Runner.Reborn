@@ -1,10 +1,20 @@
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.ComponentModel;
+using System.Text.Json.Serialization;
 
 namespace Flow.Launcher.Plugin.Runner.Reborn.WebSearch;
 
-public sealed class SearchSource
+public sealed class SearchSource : INotifyPropertyChanged
 {
+    private string? _previewPath;
+    [JsonIgnore]
+    public string? PreviewPath
+    {
+        get => _previewPath;
+        set { if(_previewPath==value)return;_previewPath=value;PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(PreviewPath))); }
+    }
+    public event PropertyChangedEventHandler? PropertyChanged;
     public string Title { get; set; } = "";
     public string ActionKeyword { get; set; } = "";
     public string Url { get; set; } = "";
@@ -12,7 +22,7 @@ public sealed class SearchSource
     public bool CustomIcon { get; set; }
     public bool IsPrivateMode { get; set; }
     public bool Enabled { get; set; } = true;
-    internal SearchSource Copy() => (SearchSource)MemberwiseClone();
+    internal SearchSource Copy() => new(){Title=Title,ActionKeyword=ActionKeyword,Url=Url,Icon=Icon,CustomIcon=CustomIcon,IsPrivateMode=IsPrivateMode,Enabled=Enabled};
 }
 
 public sealed class WebSettings

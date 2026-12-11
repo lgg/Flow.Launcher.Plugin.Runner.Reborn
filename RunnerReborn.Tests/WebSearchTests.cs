@@ -107,7 +107,7 @@ public class WebSearchTests
         Assert.Empty(f.Host.SuggestionRequests);
         var result=Assert.Single(results.Where(x=>x.Title=="private terms"));
         Assert.True(result.Action(null!));
-        Assert.True(Assert.Single(f.Host.WebLaunches).Private);
+        Assert.Equal(true,Assert.Single(f.Host.WebLaunches).Private);
     }
 
     [Fact]

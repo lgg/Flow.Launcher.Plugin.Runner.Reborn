@@ -55,7 +55,9 @@ try {
     $expectedHashes['PlacementHelper/RunnerReborn.PlacementHelper.dll'] = $provenance.helperDllSha256
     $expectedHashes['PlacementHelper/RunnerReborn.PlacementHelper.exe'] = $provenance.helperExeSha256
     Assert-RebornPackageArchive -Path $zip -RequiredEntries @('plugin.json',$manifest.ExecuteFileName,$manifest.IcoPath,
-        'Images/globe.png','PlacementHelper/RunnerReborn.PlacementHelper.exe','PlacementHelper/RunnerReborn.PlacementHelper.dll',
+        'Images/globe.png',
+        'Images/WebSearch/google.png','Images/WebSearch/wiki.png','Images/WebSearch/pictures.png','Images/WebSearch/facebook.png','Images/WebSearch/twitter.png','Images/WebSearch/google_maps.png','Images/WebSearch/google_translate.png','Images/WebSearch/duckduckgo.png','Images/WebSearch/github.png','Images/WebSearch/gist.png','Images/WebSearch/gmail.png','Images/WebSearch/google_drive.png','Images/WebSearch/wolframalpha.png','Images/WebSearch/stackoverflow.png','Images/WebSearch/youtube.png','Images/WebSearch/bing.png','Images/WebSearch/yahoo.png','Images/WebSearch/baidu.png','Images/WebSearch/web_search.png','Images/WebSearch/copylink.png',
+        'PlacementHelper/RunnerReborn.PlacementHelper.exe','PlacementHelper/RunnerReborn.PlacementHelper.dll',
         'PlacementHelper/RunnerReborn.PlacementHelper.runtimeconfig.json','PlacementHelper/RunnerReborn.PlacementHelper.deps.json',
         'PlacementHelper/coreclr.dll','PlacementHelper/hostfxr.dll','PlacementHelper/hostpolicy.dll','License.txt') -ExpectedHashes $expectedHashes
     $hash = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash

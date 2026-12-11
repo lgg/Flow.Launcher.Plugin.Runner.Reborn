@@ -18,6 +18,9 @@ internal sealed class WebSearchEngine
     private readonly string _file;
     private WebSettings _active=new();
     private bool _loadFailed;
+    private WebSettings? _pendingDraft;
+    internal WebSettings EditDraft() => (_pendingDraft ?? Volatile.Read(ref _active)).Copy();
+    internal void RememberDraft(WebSettings? draft) => _pendingDraft=draft?.Copy();
     internal WebSearchEngine(PluginInitContext context)
     {
         _context=context;
@@ -148,6 +151,7 @@ internal sealed class WebSearchEngine
             File.Move(temp,_file,true);
             Volatile.Write(ref _active,confirmed);
             _loadFailed=false;
+            _pendingDraft=null;
         }
         finally { if(File.Exists(temp)) File.Delete(temp); }
         try { _context.API.ReQuery(); } catch(Exception ex) { Warn("Saved web search settings but could not refresh: "+ex.Message); }
@@ -187,7 +191,8 @@ internal sealed class WebSearchEngine
     {
         if(source.CustomIcon) return CommandIconService.ResolveCustom("Icons/"+source.Icon) ?? "Images/globe.png";
         var relative="Images/WebSearch/"+source.Icon;
-        return File.Exists(Path.Combine(_context.CurrentPluginMetadata.PluginDirectory??"",relative))?relative:"Images/globe.png";
+        var directory=_context.CurrentPluginMetadata.PluginDirectory;
+        return !string.IsNullOrWhiteSpace(directory) && File.Exists(Path.Combine(directory,relative))?relative:"Images/globe.png";
     }
 
     private sealed record LinkData(string Url);
@@ -241,6 +246,7 @@ internal sealed class WebSearchEngine
         if(groups.Length==0) return results;
         token.ThrowIfCancellationRequested();
         update?.Invoke(new List<Result>(results));
+        await Task.Delay(300,token).ConfigureAwait(false);
         foreach(var group in groups)
         {
             token.ThrowIfCancellationRequested();

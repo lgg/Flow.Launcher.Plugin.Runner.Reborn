@@ -18,6 +18,7 @@
       CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" MaxHeight="350" MinHeight="130"
       HeadersVisibility="Column" IsReadOnly="False" SelectionChanged="SourceChanged" AllowDrop="True" PreviewMouseLeftButtonDown="SourceDragStart" PreviewMouseMove="SourceDragMove" Drop="SourceDrop">
     <DataGrid.Columns>
+     <DataGridTemplateColumn Header="Icon" Width="42" IsReadOnly="True" CanUserSort="False"><DataGridTemplateColumn.CellTemplate><DataTemplate><Image Source="{Binding PreviewPath}" Width="20" Height="20"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
      <DataGridCheckBoxColumn Header="Enabled" Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" Width="Auto"/>
      <DataGridTextColumn Header="Keyword" Binding="{Binding ActionKeyword, UpdateSourceTrigger=PropertyChanged}" Width="90"/>
      <DataGridTextColumn Header="Title" Binding="{Binding Title, UpdateSourceTrigger=PropertyChanged}" Width="*"/>

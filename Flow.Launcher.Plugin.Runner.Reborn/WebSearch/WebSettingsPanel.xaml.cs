@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -20,23 +21,26 @@ public partial class WebSettingsPanel : UserControl
     internal WebSettingsPanel(WebSearchEngine engine)
     {
         _engine=engine;
-        _draft=engine.Draft();
+        _draft=engine.EditDraft();
         InitializeComponent();
         Provider.ItemsSource=WebSearchEngine.Providers;
         SetDraft(_draft);
         if(engine.LoadFailed) Status.Text="Saved settings could not be read. Saving creates a recovery copy of the previous file.";
+        Unloaded+=OnPanelUnloaded;
     }
 
     private void SetDraft(WebSettings settings)
     {
-        _draft=settings;DataContext=settings;
+        _draft=settings;
+        foreach(var source in settings.SearchSources)UpdateIconPath(source);
+        DataContext=settings;
         if(settings.SearchSources.Count>0) Sources.SelectedIndex=0;
     }
 
     private void Add_Click(object sender,RoutedEventArgs e)
     {
         var source=new SearchSource{Title="New search",ActionKeyword="search",Url="https://example.com/?q={q}"};
-        _draft.SearchSources.Add(source);Sources.SelectedItem=source;Sources.ScrollIntoView(source);
+        UpdateIconPath(source);_draft.SearchSources.Add(source);Sources.SelectedItem=source;Sources.ScrollIntoView(source);
     }
 
     private void Delete_Click(object sender,RoutedEventArgs e)
@@ -59,6 +63,7 @@ public partial class WebSettingsPanel : UserControl
             var dialog=new OpenFileDialog{Filter="Web search settings|*.json"};
             if(_engine.BuiltInSettings is string path) {dialog.InitialDirectory=Path.GetDirectoryName(path);dialog.FileName=Path.GetFileName(path);}
             if(dialog.ShowDialog()!=true)return;
+            if(!ConfirmReplace())return;
             SetDraft(_engine.Import(dialog.FileName));
             Status.Text="Imported settings into the draft. Save to enable them; the original file was not modified.";
         }
@@ -66,9 +71,9 @@ public partial class WebSettingsPanel : UserControl
     }
 
     private void Defaults_Click(object sender,RoutedEventArgs e)
-    { SetDraft(new WebSettings{Enabled=_draft.Enabled});Status.Text="Defaults loaded into the draft. Save to apply."; }
+    { if(!ConfirmReplace())return;SetDraft(new WebSettings{Enabled=_draft.Enabled});Status.Text="Defaults loaded into the draft. Save to apply."; }
     private void Discard_Click(object sender,RoutedEventArgs e)
-    { SetDraft(_engine.Draft());Status.Text="Unsaved changes discarded."; }
+    { if(!ConfirmReplace())return;_engine.RememberDraft(null);SetDraft(_engine.Draft());Status.Text="Unsaved changes discarded."; }
     private void Icon_Click(object sender,RoutedEventArgs e)
     {
         if(Sources.SelectedItem is not SearchSource s)return;
@@ -83,7 +88,28 @@ public partial class WebSettingsPanel : UserControl
     private void ResetIcon_Click(object sender,RoutedEventArgs e)
     { if(Sources.SelectedItem is SearchSource s){s.Icon="web_search.png";s.CustomIcon=false;RefreshSelection(s);} }
     private void RefreshSelection(SearchSource s)
-    { Sources.SelectedItem=null;Sources.SelectedItem=s; }
+    { UpdateIconPath(s);Sources.SelectedItem=null;Sources.SelectedItem=s; }
+
+    private void UpdateIconPath(SearchSource source)
+    {
+        var path=_engine.IconFor(source);
+        if(!Path.IsPathFullyQualified(path))
+            path=Path.Combine(Path.GetDirectoryName(typeof(WebSettingsPanel).Assembly.Location)!,path);
+        source.PreviewPath=File.Exists(path)?path:null;
+    }
+
+    private bool IsDirty()=>JsonSerializer.Serialize(_draft)!=JsonSerializer.Serialize(_engine.Draft()) || Validation.GetHasError(Limit);
+    private bool ConfirmReplace()=>!IsDirty() || MessageBox.Show("Replace the current unsaved web search settings?","Web Search",MessageBoxButton.YesNo,MessageBoxImage.Question)==MessageBoxResult.Yes;
+
+    private void OnPanelUnloaded(object sender,RoutedEventArgs e)
+    {
+        if(!IsDirty())return;
+        if(MessageBox.Show("Save your web search changes?","Web Search",MessageBoxButton.YesNo,MessageBoxImage.Question)==MessageBoxResult.Yes)
+        {
+            if(!TrySave())_engine.RememberDraft(_draft);
+        }
+        else _engine.RememberDraft(null);
+    }
 
     private void SourceChanged(object sender,SelectionChangedEventArgs e)
     {
@@ -143,7 +169,9 @@ public partial class WebSettingsPanel : UserControl
         _draft.SearchSources.Move(oldIndex,newIndex);Sources.SelectedItem=from;e.Effects=DragDropEffects.Move;
     }
 
-    private void Save_Click(object sender,RoutedEventArgs e)
+    private void Save_Click(object sender,RoutedEventArgs e)=>TrySave();
+
+    private bool TrySave()
     {
         try
         {
@@ -151,7 +179,8 @@ public partial class WebSettingsPanel : UserControl
                 throw new InvalidDataException("Correct the invalid settings before saving.");
             _engine.Save(_draft);
             Status.Text="Web search settings saved.";
+            return true;
         }
-        catch(Exception ex){Status.Text="Could not save: "+ex.Message;}
+        catch(Exception ex){Status.Text="Could not save: "+ex.Message;return false;}
     }
 }
