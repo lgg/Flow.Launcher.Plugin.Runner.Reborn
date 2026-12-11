@@ -21,6 +21,7 @@ public class Runner : IPlugin, ISettingProvider, IContextMenu, IResultUpdated
     internal static Settings Settings = null!;
     private RunnerSettingsViewModel? _viewModel;
     private WebSearchEngine? _webSearch;
+    internal WebSearchEngine WebSearch => _webSearch!;
     public event ResultUpdatedEventHandler? ResultsUpdated;
     private sealed record ActiveConfiguration(Command[] Commands,bool IncludeKeywordMatch,bool PrioritizeExactShortcuts);
     private static ActiveConfiguration _activeConfiguration = new(Array.Empty<Command>(),true,true);
@@ -86,6 +87,8 @@ public class Runner : IPlugin, ISettingProvider, IContextMenu, IResultUpdated
             };
         }).ToList();
     }
+
+    Task<List<Result>> IAsyncPlugin.QueryAsync(Query query,CancellationToken token) => QueryAsync(query,token);
 
     public async Task<List<Result>> QueryAsync(Query query,CancellationToken token)
     {

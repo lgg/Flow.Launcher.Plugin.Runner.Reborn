@@ -122,7 +122,7 @@ The default action keyword is `r`. For example, a command with the shortcut `edi
 r editor
 ```
 
-You can change the action keyword in Flow Launcher, including making shortcuts available globally. The Shortcut behavior settings can prioritize exact shortcuts and matching commands in Runner's own keyword list. Flow Launcher routes keywords assigned to other plugins exclusively; Runner cannot add results to those queries. See [shortcut behavior](docs/usage.md#shortcut-behavior).
+You can change the action keyword in Flow Launcher, including making shortcuts available globally. The Shortcut behavior settings can prioritize exact shortcuts and matching commands in Runner's own keyword list. Flow Launcher routes keywords assigned to other plugins exclusively; Runner cannot add results to those queries. See [shortcut behavior](docs/usage.md#shortcut-behavior). The optional **Web Search** settings tab combines web searches and command shortcuts in the same plugin. Import existing Web Searches settings, enable the module and disable the built-in plugin; see [migration and configuration](docs/usage.md#integrated-web-search).
 
 ### Example commands
 

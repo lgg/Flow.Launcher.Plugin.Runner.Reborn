@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.1.0
+
+- Add an optional integrated Web Search module with its own settings tab, standard sources, configurable search URLs, icons, private mode, global search, copy URL and four autocomplete providers.
+- Import built-in Web Searches settings and preserve the original file. Combine exact command matches and web search entries without competing for the host's exclusive keyword registration.
+- Keep command settings independent and preserve the existing plugin identity.
+- Add regression fixtures for mixed queries, provider parsing, private mode, URL encoding and migration.
+
 ## 3.0.5
 
 - Recognize a shortcut matching Runner's own action keyword while retaining the complete command list.

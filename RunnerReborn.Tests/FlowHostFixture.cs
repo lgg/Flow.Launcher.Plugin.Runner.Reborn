@@ -22,6 +22,11 @@ public class FakeFlowApi : DispatchProxy
     internal List<string> Warnings {get;} = new();
     internal List<Exception> Exceptions {get;} = new();
     internal Func<string,string,int> Fuzzy {get;set;} = (_,_)=>0;
+    internal List<(string Url,bool? Private)> WebLaunches {get;} = new();
+    internal List<string> CopiedUrls {get;} = new();
+    internal List<string> ChangedQueries {get;} = new();
+    internal List<string> SuggestionRequests {get;} = new();
+    internal Func<string,System.Threading.CancellationToken,System.Threading.Tasks.Task<string>> WebResponse {get;set;} = (_,_)=>System.Threading.Tasks.Task.FromResult("[]");
     internal bool SkipSave {get;set;}
     internal bool FailSave {get;set;}
     internal Action? BeforeSave {get;set;}
@@ -70,6 +75,17 @@ public class FakeFlowApi : DispatchProxy
                 RequeryCalls++;
                 if (FailRequery) throw new InvalidOperationException("fixture requery failed");
                 return null;
+            case "OpenWebUrl":
+                WebLaunches.Add((args![0]!.ToString()!, (bool?)args[1]));
+                return null;
+            case "CopyToClipboard":
+                CopiedUrls.Add((string)args![0]!);return null;
+            case "ChangeQuery":
+                ChangedQueries.Add((string)args![0]!);return null;
+            case "HttpGetStringAsync":
+                var request=(string)args![0]!;
+                SuggestionRequests.Add(request);
+                return WebResponse(request,(System.Threading.CancellationToken)args[1]!);
             case "FuzzySearch":
                 FuzzyCalls++;
                 return new MatchResult(true,SearchPrecisionScore.None){RawScore=Fuzzy((string)args![0]!,(string)args[1]!)};

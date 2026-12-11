@@ -32,6 +32,20 @@ Open Flow Launcher Settings → Plugins → Plugin Runner Reborn. Add or select 
 
 The default action keyword is `r`. Use `r <shortcut>`, or configure a different or global action keyword in Flow Launcher. Aliases are case-insensitive; distinct commands may share an alias. Invalid records remain editable but are excluded from search, and unresolved or offline paths remain available for later use.
 
+## Integrated Web Search
+
+The **Web Search** tab is independent of **Commands**. To migrate:
+
+1. Open Web Search, select **Import settings**, and choose the built-in Web Searches Settings.json (the default location is suggested). Or use the bundled defaults.
+2. Review sources, keywords, URL templates with `{q}`, private mode and autocomplete options. Enable the module and Save.
+3. Disable the built-in Web Searches plugin in Flow Launcher. Keep Reborn's global `*` action keyword alongside its existing explicit keyword. Restart Flow if needed.
+
+A bare web keyword can now show both the matching command and web search entry. **Prefer exact web searches over commands** controls their relative scores. Typing additional search text after a web keyword in global search shows web search results; use the explicit Runner prefix for command arguments. Global sources (`*`) provide ordinary web search. Other plugins owning an explicit keyword can still intercept it; this module does not take over host keyword registration.
+
+Sources can be added, edited, enabled, removed, sorted by column, reordered, and assigned custom icons (PNG, ICO, EXE, JPEG, GIF, BMP). The context menu copies the generated URL. Autocomplete is optional, supports Google, Baidu, Bing and DuckDuckGo, and does not send queries for private sources. The provider receives typed text when enabled. Web settings are stored separately in WebSearch.json; custom icons use the existing Icons directory. Import is a replacement of the web draft only, not the command configuration or original source file. Review and save to apply. Missing or unsupported imported custom icons use the default icon.
+
+Based on the MIT-licensed Flow Launcher Web Searches v2.1.4; see License.txt for attribution.
+
 ## Shortcut behavior
 
 Open the plugin settings and use the **Shortcut behavior** section. Both options are enabled by default and take effect after Save:
