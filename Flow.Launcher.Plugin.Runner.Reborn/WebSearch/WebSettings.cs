@@ -27,6 +27,7 @@ public sealed class SearchSource : INotifyPropertyChanged
 
 public sealed class WebSettings
 {
+    [JsonIgnore] internal long? Revision { get; set; }
     public bool Enabled { get; set; }
     public bool EnableSuggestion { get; set; }
     public bool PreferExplicitSearch { get; set; } = true;
@@ -206,7 +207,7 @@ public sealed class WebSettings
 
     internal WebSettings Copy() => new()
     {
-        Enabled=Enabled, EnableSuggestion=EnableSuggestion, PreferExplicitSearch=PreferExplicitSearch, MaxSuggestions=MaxSuggestions,
+        Revision=Revision, Enabled=Enabled, EnableSuggestion=EnableSuggestion, PreferExplicitSearch=PreferExplicitSearch, MaxSuggestions=MaxSuggestions,
         Suggestion=Suggestion, SearchSources=new ObservableCollection<SearchSource>(SearchSources.Select(s=>s.Copy()))
     };
 }

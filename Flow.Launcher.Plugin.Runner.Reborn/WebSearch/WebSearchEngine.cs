@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text;
+using System.Security.Cryptography;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Flow.Launcher.Plugin;
@@ -16,7 +19,10 @@ internal sealed class WebSearchEngine
     private const int MaxSettingsBytes=8*1024*1024;
     private readonly PluginInitContext _context;
     private readonly string _file;
-    private WebSettings _active=new();
+    private static readonly object SaveGate=new();
+    private WebSettings _active=new(){Revision=0};
+    private CancellationTokenSource _generation=new();
+    private string? _fileFingerprint;
     private bool _loadFailed;
     private WebSettings? _pendingDraft;
     internal WebSettings EditDraft() => (_pendingDraft ?? Volatile.Read(ref _active)).Copy();
@@ -26,7 +32,7 @@ internal sealed class WebSearchEngine
         _context=context;
         _file=Path.Combine(context.CurrentPluginMetadata.PluginSettingsDirectoryPath,"WebSearch.json");
         if (!File.Exists(_file)) return;
-        try { _active=Read(_file,false); }
+        try { _fileFingerprint=Fingerprint(_file); _active=Read(_file,false); _active.Revision=0; }
         catch (Exception ex) { _loadFailed=true; Warn("Web search settings could not be loaded: "+ex.Message); }
     }
 
@@ -50,19 +56,44 @@ internal sealed class WebSearchEngine
         }
     }
 
-    internal static bool ValidUrl(string? value) =>
-        !string.IsNullOrWhiteSpace(value) &&
-        !value.Any(char.IsControl) &&
-        Uri.TryCreate(value.Replace("{q}","query"),UriKind.Absolute,out var uri) &&
-        (uri.Scheme==Uri.UriSchemeHttp || uri.Scheme==Uri.UriSchemeHttps) && !string.IsNullOrWhiteSpace(uri.Host);
+    private static bool ValidText(string? value)
+    {
+        if(value==null)return false;
+        try { new UTF8Encoding(false,true).GetByteCount(value);return true; }
+        catch(EncoderFallbackException){return false;}
+    }
+
+    private static bool TryHttpUrl(string value,out Uri? uri) =>
+        Uri.TryCreate(value,UriKind.Absolute,out uri) &&
+        (uri.Scheme==Uri.UriSchemeHttp || uri.Scheme==Uri.UriSchemeHttps) &&
+        !string.IsNullOrWhiteSpace(uri.Host) && string.IsNullOrEmpty(uri.UserInfo) &&
+        !value.Any(char.IsControl);
+
+    internal static bool ValidUrl(string? value)
+    {
+        if(string.IsNullOrWhiteSpace(value) || !ValidText(value))return false;
+        if(!TryHttpUrl(value.Replace("{q}","reborn-query-marker"),out var first) ||
+            !TryHttpUrl(value.Replace("{q}","another-query-marker"),out var second))return false;
+        return first!.Scheme==second!.Scheme && first.IdnHost==second.IdnHost && first.Port==second.Port;
+    }
+
+    internal static bool TryExpand(string template,string text,out string url)
+    {
+        url="";
+        if(!ValidUrl(template) || !ValidText(text))return false;
+        var candidate=template.Replace("{q}",Uri.EscapeDataString(text),StringComparison.Ordinal);
+        if(!TryHttpUrl(candidate,out var target) || !TryHttpUrl(template.Replace("{q}","reborn-query-marker"),out var baseline))return false;
+        if(target!.Scheme!=baseline!.Scheme || target.IdnHost!=baseline.IdnHost || target.Port!=baseline.Port)return false;
+        url=candidate;return true;
+    }
 
     internal static bool ValidSource(SearchSource? source) =>
-        source!=null && !string.IsNullOrWhiteSpace(source.Title) &&
+        source!=null && ValidText(source.Title) && ValidText(source.ActionKeyword) && !string.IsNullOrWhiteSpace(source.Title) &&
         !string.IsNullOrWhiteSpace(source.ActionKeyword) &&
         !source.ActionKeyword.Any(c=>char.IsWhiteSpace(c)||char.IsControl(c)||c=='"') &&
         ValidUrl(source.Url);
 
-    internal static string Expand(string template,string text) => template.Replace("{q}",Uri.EscapeDataString(text),StringComparison.Ordinal);
+    internal static string Expand(string template,string text) => TryExpand(template,text,out var url) ? url : throw new InvalidDataException("Invalid expanded web URL.");
 
     internal static void Validate(WebSettings settings)
     {
@@ -72,10 +103,35 @@ internal sealed class WebSearchEngine
             throw new InvalidDataException("Choose a supported suggestion provider and a limit between 1 and 1000.");
         foreach(var source in settings.SearchSources)
         {
-            if (string.IsNullOrWhiteSpace(source.Icon) || Path.GetFileName(source.Icon)!=source.Icon || source.Icon.Contains(':') ||
+            if (!ValidText(source.Icon) || string.IsNullOrWhiteSpace(source.Icon) || Path.GetFileName(source.Icon)!=source.Icon || source.Icon.Contains(':') ||
                 source.Icon=="." || source.Icon==".." || source.Icon.Any(char.IsControl))
                 throw new InvalidDataException("Invalid icon name.");
         }
+    }
+
+    private static string? Fingerprint(string path)
+    {
+        if(!File.Exists(path))return null;
+        using var stream=File.OpenRead(path);
+        if(stream.Length>MaxSettingsBytes)throw new InvalidDataException("Web search settings exceed 8 MB.");
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    private static void ValidateJson(JsonElement node)
+    {
+        if(node.ValueKind==JsonValueKind.Object)
+        {
+            var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var property in node.EnumerateObject())
+            {
+                if(!ValidText(property.Name) || !names.Add(property.Name))throw new InvalidDataException("Duplicate or invalid JSON property.");
+                ValidateJson(property.Value);
+            }
+        }
+        else if(node.ValueKind==JsonValueKind.Array)
+            foreach(var item in node.EnumerateArray())ValidateJson(item);
+        else if(node.ValueKind==JsonValueKind.String && !ValidText(node.GetString()))
+            throw new InvalidDataException("Invalid Unicode in web search settings.");
     }
 
     internal static WebSettings Read(string path,bool import)
@@ -83,6 +139,7 @@ internal sealed class WebSearchEngine
         using var stream=File.OpenRead(path);
         if (stream.Length>MaxSettingsBytes) throw new InvalidDataException("Web search settings exceed 8 MB.");
         using var doc=JsonDocument.Parse(stream);
+        ValidateJson(doc.RootElement);
         if (doc.RootElement.ValueKind!=JsonValueKind.Object || !doc.RootElement.TryGetProperty("SearchSources",out var sources) ||
             sources.ValueKind!=JsonValueKind.Array) throw new InvalidDataException("This is not a Web Searches settings file.");
         var loaded=doc.RootElement.Deserialize<WebSettings>() ?? throw new InvalidDataException("Empty settings.");
@@ -94,6 +151,7 @@ internal sealed class WebSearchEngine
     internal WebSettings Import(string path)
     {
         var settings=Read(path,true);
+        settings.Revision=Volatile.Read(ref _active).Revision;
         foreach(var source in settings.SearchSources.Where(s=>s.CustomIcon))
         {
             var name=Path.GetFileName(source.Icon);
@@ -138,11 +196,19 @@ internal sealed class WebSearchEngine
 
     internal void Save(WebSettings settings)
     {
+        CancellationTokenSource previous;
+        lock(SaveGate)
+        {
         Validate(settings);
+        if(settings.Revision.HasValue && settings.Revision!=_active.Revision)
+            throw new InvalidOperationException("Settings changed in another editor. Reload before saving.");
         var confirmed=settings.Copy();
         var data=JsonSerializer.SerializeToUtf8Bytes(confirmed,new JsonSerializerOptions{WriteIndented=true});
         if(data.Length>MaxSettingsBytes) throw new InvalidDataException("Web search settings exceed 8 MB.");
         Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
+        using var lease=new FileStream(_file+".lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+        if(Fingerprint(_file)!=_fileFingerprint)throw new InvalidOperationException("Settings changed on disk. Reopen the plugin before saving.");
+        confirmed.Revision=checked((_active.Revision??0)+1);
         if(_loadFailed && File.Exists(_file)) File.Copy(_file,_file+".recovery-"+Guid.NewGuid().ToString("N"));
         var temp=_file+"."+Guid.NewGuid().ToString("N")+".tmp";
         try
@@ -150,11 +216,17 @@ internal sealed class WebSearchEngine
             using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
             { output.Write(data); output.Flush(true); }
             File.Move(temp,_file,true);
+            _fileFingerprint=Convert.ToHexString(SHA256.HashData(data));
+            previous=_generation;
+            _generation=new CancellationTokenSource();
             Volatile.Write(ref _active,confirmed);
+            settings.Revision=confirmed.Revision;
             _loadFailed=false;
             _pendingDraft=null;
         }
         finally { if(File.Exists(temp)) File.Delete(temp); }
+        }
+        try { previous.Cancel(); } finally { previous.Dispose(); }
         try { _context.API.ReQuery(); } catch(Exception ex) { Warn("Saved web search settings but could not refresh: "+ex.Message); }
     }
 
@@ -164,7 +236,7 @@ internal sealed class WebSearchEngine
         var matches=new List<Match>();
         if(!settings.Enabled) return matches;
         search=(search??"").Trim();
-        if(search.Length>32767 || search.Any(c=>c=='\0'))return matches;
+        if(search.Length>32767 || !ValidText(search) || search.Any(c=>c=='\0'))return matches;
         actionKeyword=actionKeyword??"";
         var firstSpace=search.IndexOfAny(new[]{' ','\t'});
         var first=firstSpace<0?search:search[..firstSpace];
@@ -204,7 +276,7 @@ internal sealed class WebSearchEngine
             x.ActionKeyword==s.ActionKeyword && x.Url==s.Url && x.IsPrivateMode==s.IsPrivateMode);
     }
 
-    private Result Build(Match match,string text,bool suggestion,bool preferExplicit)
+    private Result? Build(Match match,string text,bool suggestion,bool preferExplicit)
     {
         var s=match.Source;
         var prefix=match.Prefix;
@@ -215,7 +287,7 @@ internal sealed class WebSearchEngine
                 Title="Search "+s.Title, IcoPath=IconFor(s), Score=score,
                 AutoCompleteText=prefix+" ", Action=_=>{if(Current(s))_context.API.ChangeQuery(prefix+" ");return false;}
             };
-        var url=Expand(s.Url,text);
+        if(!TryExpand(s.Url,text,out var url))return null;
         return new Result
         {
             Title=text,SubTitle="Search "+s.Title,IcoPath=IconFor(s),Score=score,
@@ -237,9 +309,21 @@ internal sealed class WebSearchEngine
     internal async Task<List<Result>> SearchAsync(WebSettings settings,Query query,List<Result> commandResults,Action<List<Result>>? update,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        CancellationTokenSource linked;
+        lock(SaveGate)
+        {
+            if(!ReferenceEquals(settings,_active))return commandResults;
+            linked=CancellationTokenSource.CreateLinkedTokenSource(token,_generation.Token);
+        }
+        using var lifetime=linked;
+        var hostToken=token;
+        token=linked.Token;
+        try
+        {
         var matches=MatchSources(settings,query.Search,query.ActionKeyword);
         var results=new List<Result>(commandResults);
-        foreach(var m in matches) results.Add(Build(m,m.Text,false,settings.PreferExplicitSearch));
+        foreach(var m in matches) if(Build(m,m.Text,false,settings.PreferExplicitSearch) is Result result)results.Add(result);
+        token.ThrowIfCancellationRequested();
         if(!settings.EnableSuggestion || matches.Count==0 || matches.Any(m=>m.Explicit && m.Source.IsPrivateMode)) return results;
         var groups=matches.Where(m=>m.Text.Length>0 && !m.Source.IsPrivateMode)
             .GroupBy(m=>m.Text,StringComparer.Ordinal).ToArray();
@@ -253,10 +337,12 @@ internal sealed class WebSearchEngine
             var suggestions=await SuggestionsAsync(settings.Suggestion,group.Key,token).ConfigureAwait(false);
             foreach(var m in group)
                 foreach(var suggestion in suggestions.Where(x=>x!=m.Text).Take(settings.MaxSuggestions))
-                    results.Add(Build(m,suggestion,true,settings.PreferExplicitSearch));
+                    if(Build(m,suggestion,true,settings.PreferExplicitSearch) is Result result)results.Add(result);
         }
         token.ThrowIfCancellationRequested();
         return results;
+        }
+        catch(OperationCanceledException) when(!hostToken.IsCancellationRequested && linked.IsCancellationRequested) { return commandResults; }
     }
 
     internal static string SuggestionUrl(string provider,string text)
@@ -307,9 +393,18 @@ internal sealed class WebSearchEngine
         {
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(4));
-            var data=await _context.API.HttpGetStringAsync(SuggestionUrl(provider,text),timeout.Token).ConfigureAwait(false);
+            await using var stream=await _context.API.HttpGetStreamAsync(SuggestionUrl(provider,text),timeout.Token).ConfigureAwait(false);
+            using var buffer=new MemoryStream();
+            var chunk=new byte[8192];
+            while(true)
+            {
+                var count=await stream.ReadAsync(chunk.AsMemory(),timeout.Token).ConfigureAwait(false);
+                if(count==0)break;
+                if(buffer.Length+count>MaxSettingsBytes)return Array.Empty<string>();
+                buffer.Write(chunk,0,count);
+            }
             token.ThrowIfCancellationRequested();
-            return data.Length<=MaxSettingsBytes?ParseSuggestions(provider,data):Array.Empty<string>();
+            return ParseSuggestions(provider,new UTF8Encoding(false,true).GetString(buffer.ToArray()).TrimStart('\uFEFF'));
         }
         catch(OperationCanceledException) when(token.IsCancellationRequested) { throw; }
         catch(Exception ex)

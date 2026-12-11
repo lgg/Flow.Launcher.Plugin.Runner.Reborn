@@ -59,7 +59,9 @@ public class Runner : IPlugin, ISettingProvider, IContextMenu, IResultUpdated
         _webSearch = new WebSearchEngine(context);
     }
 
-    public List<Result> Query(Query query)
+    public List<Result> Query(Query query) => QueryCommands(query,false);
+
+    private List<Result> QueryCommands(Query query,bool exactOnly)
     {
         var active = Volatile.Read(ref _activeConfiguration);
         var matches = CommandSearch.Find(active.Commands,query.Search,
@@ -69,7 +71,7 @@ public class Runner : IPlugin, ISettingProvider, IContextMenu, IResultUpdated
         // result can outlive the window being hidden during action invocation.
         var queryTarget = matches.Any(m=>m.Command.WindowPlacement==PlacementMode.FlowLauncher)
             ? TryCaptureVisibleFlowTarget() : null;
-        return matches.Select(m =>
+        return matches.Where(m=>!exactOnly || m.Exact).Select(m =>
         {
             var command = m.Command.Snapshot();
             var description = string.IsNullOrWhiteSpace(command.Description) ? command.Shortcut : command.Description;
@@ -95,7 +97,7 @@ public class Runner : IPlugin, ISettingProvider, IContextMenu, IResultUpdated
         token.ThrowIfCancellationRequested();
         var web=_webSearch;
         var snapshot=web?.Snapshot();
-        var commands=snapshot!=null && WebSearchEngine.IsExplicitSearchWithTerms(snapshot,query) ? new List<Result>() : Query(query);
+        var commands=QueryCommands(query,snapshot!=null && WebSearchEngine.IsExplicitSearchWithTerms(snapshot,query));
         if(web==null || snapshot==null || !snapshot.Enabled) return commands;
         return await web.SearchAsync(snapshot,query,commands,results=>ResultsUpdated?.Invoke(this,
             new ResultUpdatedEventArgs{Results=results,Query=query,Token=token}),token).ConfigureAwait(false);
