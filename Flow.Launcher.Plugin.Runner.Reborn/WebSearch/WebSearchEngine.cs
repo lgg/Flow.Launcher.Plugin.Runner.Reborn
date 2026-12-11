@@ -39,6 +39,7 @@ internal sealed class WebSearchEngine
     internal WebSettings Draft() => Volatile.Read(ref _active).Copy();
     internal bool LoadFailed => _loadFailed;
     internal bool Enabled => Volatile.Read(ref _active).Enabled;
+    internal WebSettings Snapshot() => Volatile.Read(ref _active);
     internal string? BuiltInSettings
     {
         get
@@ -104,7 +105,7 @@ internal sealed class WebSearchEngine
                 else if (File.Exists(own)) source.Icon=StoreIcon(own);
                 else throw new FileNotFoundException("Imported icon unavailable.");
             }
-            catch(Exception ex) when(ex is IOException or ArgumentException or NotSupportedException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+            catch(Exception ex) when(ex is IOException or ArgumentException or NotSupportedException or UnauthorizedAccessException or FormatException or InvalidOperationException or System.Runtime.InteropServices.COMException)
             { source.Icon="web_search.png"; source.CustomIcon=false; Warn("Imported icon unavailable: "+name); }
         }
         return settings;
@@ -181,10 +182,10 @@ internal sealed class WebSearchEngine
         return matches;
     }
 
-    internal bool IsExplicitSearchWithTerms(Query query)
+    internal static bool IsExplicitSearchWithTerms(WebSettings settings,Query query)
     {
         if(!string.IsNullOrEmpty(query.ActionKeyword)) return false;
-        return MatchSources(Volatile.Read(ref _active),query.Search,query.ActionKeyword).Any(m=>m.Explicit && m.Text.Length>0);
+        return MatchSources(settings,query.Search,query.ActionKeyword).Any(m=>m.Explicit && m.Text.Length>0);
     }
 
     internal string IconFor(SearchSource source)
@@ -233,10 +234,9 @@ internal sealed class WebSearchEngine
             Action=_=>{_context.API.CopyToClipboard(data.Url);return true;}}};
     }
 
-    internal async Task<List<Result>> SearchAsync(Query query,List<Result> commandResults,Action<List<Result>>? update,CancellationToken token)
+    internal async Task<List<Result>> SearchAsync(WebSettings settings,Query query,List<Result> commandResults,Action<List<Result>>? update,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var settings=Volatile.Read(ref _active);
         var matches=MatchSources(settings,query.Search,query.ActionKeyword);
         var results=new List<Result>(commandResults);
         foreach(var m in matches) results.Add(Build(m,m.Text,false,settings.PreferExplicitSearch));

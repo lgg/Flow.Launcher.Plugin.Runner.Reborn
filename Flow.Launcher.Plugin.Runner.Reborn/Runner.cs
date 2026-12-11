@@ -94,9 +94,10 @@ public class Runner : IPlugin, ISettingProvider, IContextMenu, IResultUpdated
     {
         token.ThrowIfCancellationRequested();
         var web=_webSearch;
-        var commands=web?.IsExplicitSearchWithTerms(query)==true ? new List<Result>() : Query(query);
-        if(web==null || !web.Enabled) return commands;
-        return await web.SearchAsync(query,commands,results=>ResultsUpdated?.Invoke(this,
+        var snapshot=web?.Snapshot();
+        var commands=snapshot!=null && WebSearchEngine.IsExplicitSearchWithTerms(snapshot,query) ? new List<Result>() : Query(query);
+        if(web==null || snapshot==null || !snapshot.Enabled) return commands;
+        return await web.SearchAsync(snapshot,query,commands,results=>ResultsUpdated?.Invoke(this,
             new ResultUpdatedEventArgs{Results=results,Query=query,Token=token}),token).ConfigureAwait(false);
     }
 
