@@ -37,6 +37,9 @@
     <Content Include="Images\reborn.png">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
+    <Content Include="Images\WebSearch\*.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
     <Content Include="Images\globe.png">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>

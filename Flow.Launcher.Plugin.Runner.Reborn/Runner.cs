@@ -11,14 +11,17 @@ using Flow.Launcher.Plugin;
 using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 using Flow.Launcher.Plugin.Runner.Reborn.Services;
 using Flow.Launcher.Plugin.Runner.Reborn.ViewModel;
+using Flow.Launcher.Plugin.Runner.Reborn.WebSearch;
 
 namespace Flow.Launcher.Plugin.Runner.Reborn;
 
-public class Runner : IPlugin, ISettingProvider
+public class Runner : IPlugin, ISettingProvider, IContextMenu, IResultUpdated
 {
     internal static PluginInitContext Context = null!;
     internal static Settings Settings = null!;
     private RunnerSettingsViewModel? _viewModel;
+    private WebSearchEngine? _webSearch;
+    public event ResultUpdatedEventHandler? ResultsUpdated;
     private sealed record ActiveConfiguration(Command[] Commands,bool IncludeKeywordMatch,bool PrioritizeExactShortcuts);
     private static ActiveConfiguration _activeConfiguration = new(Array.Empty<Command>(),true,true);
 
@@ -52,6 +55,7 @@ public class Runner : IPlugin, ISettingProvider
         }
         PublishCommands(Settings.Commands);
         _viewModel = new RunnerSettingsViewModel(Context);
+        _webSearch = new WebSearchEngine(context);
     }
 
     public List<Result> Query(Query query)
@@ -83,7 +87,41 @@ public class Runner : IPlugin, ISettingProvider
         }).ToList();
     }
 
-    public Control CreateSettingPanel() => new RunnerSettings(_viewModel!);
+    public async Task<List<Result>> QueryAsync(Query query,CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var web=_webSearch;
+        var commands=web?.IsExplicitSearchWithTerms(query)==true ? new List<Result>() : Query(query);
+        if(web==null || !web.Enabled) return commands;
+        return await web.SearchAsync(query,commands,results=>ResultsUpdated?.Invoke(this,
+            new ResultUpdatedEventArgs{Results=results,Query=query,Token=token}),token).ConfigureAwait(false);
+    }
+
+    public List<Result> LoadContextMenus(Result selected) => _webSearch?.ContextMenus(selected) ?? new();
+
+    public Control CreateSettingPanel()
+    {
+        var panel=new UserControl();
+        var grid=new Grid();
+        grid.RowDefinitions.Add(new RowDefinition{Height=System.Windows.GridLength.Auto});
+        grid.RowDefinitions.Add(new RowDefinition());
+        var tabs=new TabControl{Height=40};
+        tabs.Items.Add(new TabItem{Header="Commands"});
+        tabs.Items.Add(new TabItem{Header="Web Search"});
+        var commands=new RunnerSettings(_viewModel!);
+        var web=new WebSettingsPanel(_webSearch!);
+        Grid.SetRow(commands,1);Grid.SetRow(web,1);
+        grid.Children.Add(tabs);grid.Children.Add(commands);grid.Children.Add(web);
+        void Select()
+        {
+            commands.Visibility=tabs.SelectedIndex==1?System.Windows.Visibility.Collapsed:System.Windows.Visibility.Visible;
+            web.Visibility=tabs.SelectedIndex==1?System.Windows.Visibility.Visible:System.Windows.Visibility.Collapsed;
+        }
+        tabs.SelectionChanged+=(sender,args)=>{if(ReferenceEquals(args.Source,tabs))Select();};
+        tabs.SelectedIndex=0;Select();
+        panel.Content=grid;
+        return panel;
+    }
 
     internal static string GetPathPreview(string? path)
     {
