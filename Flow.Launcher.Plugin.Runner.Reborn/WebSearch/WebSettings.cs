@@ -1,3 +1,4 @@
+using System;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.ComponentModel;
@@ -29,6 +30,7 @@ public sealed class WebSettings
 {
     [JsonIgnore] internal long? Revision { get; set; }
     [JsonIgnore] internal string? PendingLimit { get; set; }
+    [JsonIgnore] internal Guid EditorId { get; set; }
     public bool Enabled { get; set; }
     public bool EnableSuggestion { get; set; }
     public bool PreferExplicitSearch { get; set; } = true;
@@ -208,7 +210,7 @@ public sealed class WebSettings
 
     internal WebSettings Copy() => new()
     {
-        Revision=Revision, PendingLimit=PendingLimit, Enabled=Enabled, EnableSuggestion=EnableSuggestion, PreferExplicitSearch=PreferExplicitSearch, MaxSuggestions=MaxSuggestions,
+        Revision=Revision, PendingLimit=PendingLimit, EditorId=EditorId, Enabled=Enabled, EnableSuggestion=EnableSuggestion, PreferExplicitSearch=PreferExplicitSearch, MaxSuggestions=MaxSuggestions,
         Suggestion=Suggestion, SearchSources=new ObservableCollection<SearchSource>(SearchSources.Select(s=>s.Copy()))
     };
 }

@@ -27,6 +27,7 @@ public class FakeFlowApi : DispatchProxy
     internal List<string> ChangedQueries {get;} = new();
     internal List<string> SuggestionRequests {get;} = new();
     internal Func<string,System.Threading.CancellationToken,System.Threading.Tasks.Task<string>> WebResponse {get;set;} = (_,_)=>System.Threading.Tasks.Task.FromResult("[]");
+    internal Func<string,System.Threading.CancellationToken,System.Threading.Tasks.Task<Stream>>? WebStreamResponse {get;set;}
     internal bool SkipSave {get;set;}
     internal bool FailSave {get;set;}
     internal Action? BeforeSave {get;set;}
@@ -85,7 +86,8 @@ public class FakeFlowApi : DispatchProxy
             case "HttpGetStreamAsync":
                 var request=(string)args![0]!;
                 SuggestionRequests.Add(request);
-                return ToStream(WebResponse(request,(System.Threading.CancellationToken)args[1]!));
+                var cancellation=(System.Threading.CancellationToken)args[1]!;
+                return WebStreamResponse!=null?WebStreamResponse(request,cancellation):ToStream(WebResponse(request,cancellation));
             case "FuzzySearch":
                 FuzzyCalls++;
                 return new MatchResult(true,SearchPrecisionScore.None){RawScore=Fuzzy((string)args![0]!,(string)args[1]!)};

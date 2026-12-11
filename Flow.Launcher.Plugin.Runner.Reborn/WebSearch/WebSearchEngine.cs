@@ -23,9 +23,34 @@ internal sealed class WebSearchEngine
     private CancellationTokenSource _generation=new();
     private string? _fileFingerprint;
     private bool _loadFailed;
-    private WebSettings? _pendingDraft;
-    internal WebSettings EditDraft() { lock(SaveGate) return (_pendingDraft ?? _active).Copy(); }
-    internal void RememberDraft(WebSettings? draft) { lock(SaveGate) _pendingDraft=draft?.Copy(); }
+    private readonly List<WebSettings> _pendingDrafts=new();
+    internal WebSettings EditDraft()
+    {
+        lock(SaveGate)
+        {
+            if(_pendingDrafts.Count>0)
+            {
+                var draft=_pendingDrafts[^1];
+                _pendingDrafts.RemoveAt(_pendingDrafts.Count-1);
+                return draft.Copy();
+            }
+            var fresh=_active.Copy();fresh.EditorId=Guid.NewGuid();return fresh;
+        }
+    }
+
+    internal void RememberDraft(WebSettings draft)
+    {
+        lock(SaveGate)
+        {
+            _pendingDrafts.RemoveAll(x=>x.EditorId==draft.EditorId);
+            _pendingDrafts.Add(draft.Copy());
+        }
+    }
+
+    internal void ForgetDraft(Guid editorId)
+    {
+        lock(SaveGate) _pendingDrafts.RemoveAll(x=>x.EditorId==editorId);
+    }
     internal WebSearchEngine(PluginInitContext context)
     {
         _context=context;
@@ -209,6 +234,7 @@ internal sealed class WebSearchEngine
         if(Fingerprint(_file)!=_fileFingerprint)throw new InvalidOperationException("Settings changed on disk. Reopen the plugin before saving.");
         confirmed.Revision=checked((_active.Revision??0)+1);
         confirmed.PendingLimit=null;
+        confirmed.EditorId=Guid.Empty;
         if(_loadFailed && File.Exists(_file)) File.Copy(_file,_file+".recovery-"+Guid.NewGuid().ToString("N"));
         var temp=_file+"."+Guid.NewGuid().ToString("N")+".tmp";
         try
@@ -222,7 +248,7 @@ internal sealed class WebSearchEngine
             Volatile.Write(ref _active,confirmed);
             settings.Revision=confirmed.Revision;
             _loadFailed=false;
-            _pendingDraft=null;
+            _pendingDrafts.RemoveAll(x=>x.EditorId==settings.EditorId);
         }
         finally { if(File.Exists(temp)) File.Delete(temp); }
         }
@@ -337,7 +363,7 @@ internal sealed class WebSearchEngine
             var suggestions=await SuggestionsAsync(settings.Suggestion,group.Key,token).ConfigureAwait(false);
             foreach(var m in group)
                 foreach(var suggestion in suggestions.Where(x=>x!=m.Text).Take(settings.MaxSuggestions))
-                    if(Build(m,suggestion,true,settings.PreferExplicitSearch) is Result result)results.Add(result);
+                    if(Build(m,suggestion,true,settings.PreferExplicitSearch) is Result suggestionResult)results.Add(suggestionResult);
         }
         token.ThrowIfCancellationRequested();
         return results;

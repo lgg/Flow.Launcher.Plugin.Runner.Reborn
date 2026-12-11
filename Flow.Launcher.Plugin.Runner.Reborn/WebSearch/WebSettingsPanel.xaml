@@ -36,7 +36,7 @@
    <GroupBox Header="Selected source" Style="{StaticResource FluentGroupBox}" DataContext="{Binding SelectedItem, ElementName=Sources}">
     <StackPanel>
      <TextBlock Text="Search URL (use {q} for the query)" Foreground="{DynamicResource Color04B}"/>
-     <TextBox Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FluentTextBox}" Margin="0,4,0,8"/>
+     <TextBox x:Name="SourceUrl" Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FluentTextBox}" Margin="0,4,0,8"/>
      <TextBlock Text="Icon" Foreground="{DynamicResource Color04B}"/>
      <StackPanel Orientation="Horizontal" Margin="0,4,0,6"><Image x:Name="IconPreview" Width="28" Height="28" Margin="0,0,8,0"/><TextBlock Text="{Binding Icon}" TextWrapping="Wrap" Foreground="{DynamicResource Color05B}" VerticalAlignment="Center"/></StackPanel>
      <WrapPanel><Button Content="Choose icon" Click="Icon_Click" Style="{StaticResource FluentSecondaryButton}" Margin="0,0,6,4"/>
@@ -45,7 +45,7 @@
    </GroupBox>
    <GroupBox Header="Search suggestions" Style="{StaticResource FluentGroupBox}">
     <StackPanel>
-     <CheckBox Content="Use search query autocomplete" IsChecked="{Binding EnableSuggestion}" Style="{StaticResource FluentCheckBox}"/>
+     <CheckBox x:Name="Autocomplete" Content="Use search query autocomplete" IsChecked="{Binding EnableSuggestion}" Style="{StaticResource FluentCheckBox}"/>
      <TextBlock Text="Autocomplete provider" Margin="0,8,0,4" Foreground="{DynamicResource Color04B}"/>
      <ComboBox x:Name="Provider" IsEnabled="{Binding EnableSuggestion}" SelectedItem="{Binding Suggestion}" Style="{StaticResource FluentComboBox}"/>
      <TextBlock Text="Maximum suggestions per source (1–1000)" Margin="0,8,0,4" Foreground="{DynamicResource Color04B}"/>

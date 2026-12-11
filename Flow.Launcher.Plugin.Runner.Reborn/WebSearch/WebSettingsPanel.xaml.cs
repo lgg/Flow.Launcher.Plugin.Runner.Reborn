@@ -28,8 +28,10 @@ public partial class WebSettingsPanel : UserControl
         Provider.ItemsSource=WebSearchEngine.Providers;
         SetDraft(_draft);
         _baseline=JsonSerializer.Serialize(engine.Draft());
+        if(_draft.Revision!=engine.Draft().Revision)Status.Text="Recovered edits from an older revision. Review and discard or copy them before saving a fresh draft.";
         if(engine.LoadFailed) Status.Text="Saved settings could not be read. Saving creates a recovery copy of the previous file.";
         Unloaded+=OnPanelUnloaded;
+        Loaded+=(_,_)=>_engine.ForgetDraft(_draft.EditorId);
     }
 
     private void SetDraft(WebSettings settings)
@@ -70,6 +72,7 @@ public partial class WebSettingsPanel : UserControl
             if(!ConfirmReplace())return;
             var imported=_engine.Import(dialog.FileName);
             imported.Revision=_draft.Revision;
+            imported.EditorId=_draft.EditorId;
             SetDraft(imported);
             Status.Text="Imported settings into the draft. Save to enable them; the original file was not modified.";
         }
@@ -77,9 +80,9 @@ public partial class WebSettingsPanel : UserControl
     }
 
     private void Defaults_Click(object sender,RoutedEventArgs e)
-    { if(!ConfirmReplace())return;SetDraft(new WebSettings{Enabled=_draft.Enabled,Revision=_draft.Revision});Status.Text="Defaults loaded into the draft. Save to apply."; }
+    { if(!ConfirmReplace())return;SetDraft(new WebSettings{Enabled=_draft.Enabled,Revision=_draft.Revision,EditorId=_draft.EditorId});Status.Text="Defaults loaded into the draft. Save to apply."; }
     private void Discard_Click(object sender,RoutedEventArgs e)
-    { if(!ConfirmReplace())return;_engine.RememberDraft(null);SetDraft(_engine.Draft());_baseline=JsonSerializer.Serialize(_draft);Status.Text="Unsaved changes discarded."; }
+    { if(!ConfirmReplace())return;var id=_draft.EditorId;_engine.ForgetDraft(id);var current=_engine.Draft();current.EditorId=id;SetDraft(current);_baseline=JsonSerializer.Serialize(_draft);Status.Text="Unsaved changes discarded."; }
     private void Icon_Click(object sender,RoutedEventArgs e)
     {
         if(Sources.SelectedItem is not SearchSource s)return;
@@ -156,35 +159,48 @@ public partial class WebSettingsPanel : UserControl
     {
         _dragSource=null;
         if(e.ChangedButton!=MouseButton.Left)return;
-        _dragStart=e.GetPosition(Sources);
-        var source=RowAt(e.OriginalSource)?.Item as SearchSource;
-        if(source!=null && _draft.SearchSources.Contains(source))_dragSource=source;
+        try
+        {
+            _dragStart=e.GetPosition(Sources);
+            var source=RowAt(e.OriginalSource)?.Item as SearchSource;
+            if(source!=null && _draft.SearchSources.Contains(source))_dragSource=source;
+        }
+        catch(Exception ex) when(IsDragFailure(ex)){Status.Text="Drag unavailable: "+ex.Message;}
     }
     private void SourceDragMove(object sender,MouseEventArgs e)
     {
         if(e.LeftButton!=MouseButtonState.Pressed){_dragSource=null;return;}
         if(_dragSource==null || Sources.CurrentColumn==null)return;
         if(!_draft.SearchSources.Contains(_dragSource)){_dragSource=null;return;}
+        try
+        {
         if(Sources.CurrentCell.Item is SearchSource && Sources.CurrentColumn.IsReadOnly==false &&
             Sources.CurrentColumn.GetCellContent(Sources.CurrentCell.Item) is TextBox)return;
         var pos=e.GetPosition(Sources);
         if(Math.Abs(pos.X-_dragStart.X)<SystemParameters.MinimumHorizontalDragDistance &&
             Math.Abs(pos.Y-_dragStart.Y)<SystemParameters.MinimumVerticalDragDistance)return;
         var source=_dragSource;_dragSource=null;
-        try { DragDrop.DoDragDrop(Sources,source,DragDropEffects.Move); }
-        catch(Exception ex) when(IsDragFailure(ex)){Status.Text="Drag unavailable: "+ex.Message;}
+        DragDrop.DoDragDrop(Sources,source,DragDropEffects.Move);
+        }
+        catch(Exception ex) when(IsDragFailure(ex)){_dragSource=null;Status.Text="Drag unavailable: "+ex.Message;}
     }
     private void SourceDrop(object sender,DragEventArgs e)
     {
         e.Effects=DragDropEffects.None;e.Handled=true;
         if((e.AllowedEffects & DragDropEffects.Move)==0)return;
+        if(TryDropCore(()=>e.Data.GetDataPresent(typeof(SearchSource)),
+            ()=>e.Data.GetData(typeof(SearchSource)),()=>RowAt(e.OriginalSource)?.Item as SearchSource))e.Effects=DragDropEffects.Move;
+    }
+
+    internal bool TryDropCore(Func<bool> hasFormat,Func<object?> read,Func<SearchSource?> target)
+    {
         try
         {
-            if(!e.Data.GetDataPresent(typeof(SearchSource)) || e.Data.GetData(typeof(SearchSource)) is not SearchSource from ||
-                RowAt(e.OriginalSource)?.Item is not SearchSource to)return;
-            if(TryReorder(from,to))e.Effects=DragDropEffects.Move;
+            if(!hasFormat() || read() is not SearchSource from || !_draft.SearchSources.Contains(from) ||
+                target() is not SearchSource to)return false;
+            return TryReorder(from,to);
         }
-        catch(Exception ex) when(IsDragFailure(ex)){Status.Text="Drop unavailable: "+ex.Message;}
+        catch(Exception ex) when(IsDragFailure(ex)){Status.Text="Drop unavailable: "+ex.Message;return false;}
     }
 
     private static bool IsDragFailure(Exception ex)=>ex is ArgumentException or InvalidOperationException or NotSupportedException or System.Runtime.InteropServices.ExternalException or System.Security.SecurityException;
