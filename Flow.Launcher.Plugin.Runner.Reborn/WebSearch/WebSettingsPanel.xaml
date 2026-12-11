@@ -47,9 +47,9 @@
     <StackPanel>
      <CheckBox Content="Use search query autocomplete" IsChecked="{Binding EnableSuggestion}" Style="{StaticResource FluentCheckBox}"/>
      <TextBlock Text="Autocomplete provider" Margin="0,8,0,4" Foreground="{DynamicResource Color04B}"/>
-     <ComboBox x:Name="Provider" SelectedItem="{Binding Suggestion}" Style="{StaticResource FluentComboBox}"/>
+     <ComboBox x:Name="Provider" IsEnabled="{Binding EnableSuggestion}" SelectedItem="{Binding Suggestion}" Style="{StaticResource FluentComboBox}"/>
      <TextBlock Text="Maximum suggestions per source (1–1000)" Margin="0,8,0,4" Foreground="{DynamicResource Color04B}"/>
-     <TextBox x:Name="Limit" Text="{Binding MaxSuggestions, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True}" Style="{StaticResource FluentTextBox}"/>
+     <TextBox x:Name="Limit"  Style="{StaticResource FluentTextBox}"/>
      <TextBlock Text="Autocomplete sends the typed text to the selected provider. Private sources do not request suggestions." TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource Color04B}"/>
     </StackPanel>
    </GroupBox>

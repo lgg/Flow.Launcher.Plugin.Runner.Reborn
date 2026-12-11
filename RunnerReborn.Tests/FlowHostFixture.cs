@@ -82,10 +82,10 @@ public class FakeFlowApi : DispatchProxy
                 CopiedUrls.Add((string)args![0]!);return null;
             case "ChangeQuery":
                 ChangedQueries.Add((string)args![0]!);return null;
-            case "HttpGetStringAsync":
+            case "HttpGetStreamAsync":
                 var request=(string)args![0]!;
                 SuggestionRequests.Add(request);
-                return WebResponse(request,(System.Threading.CancellationToken)args[1]!);
+                return ToStream(WebResponse(request,(System.Threading.CancellationToken)args[1]!));
             case "FuzzySearch":
                 FuzzyCalls++;
                 return new MatchResult(true,SearchPrecisionScore.None){RawScore=Fuzzy((string)args![0]!,(string)args[1]!)};
@@ -102,6 +102,8 @@ public class FakeFlowApi : DispatchProxy
             throw;
         }
     }
+
+    private static async System.Threading.Tasks.Task<Stream> ToStream(System.Threading.Tasks.Task<string> response) => new MemoryStream(System.Text.Encoding.UTF8.GetBytes(await response));
 
     internal void VerifyCallbacks()
     {
@@ -138,6 +140,16 @@ internal sealed class FlowHostFixture : IDisposable
             ExplorerDirectory=()=>System.Threading.Tasks.Task.FromResult<string?>(null)
         };
         Runner.Init(Context);
+    }
+
+    internal Flow.Launcher.Plugin.Runner.Reborn.ViewModel.RunnerSettings CreateCommandsPanel()
+    {
+        var root=Assert.IsType<System.Windows.Controls.UserControl>(Runner.CreateSettingPanel());
+        var grid=Assert.IsType<System.Windows.Controls.Grid>(root.Content);
+        var commands=Assert.Single(grid.Children.OfType<Flow.Launcher.Plugin.Runner.Reborn.ViewModel.RunnerSettings>());
+        Assert.Equal(System.Windows.Visibility.Visible,commands.Visibility);
+        grid.Children.Remove(commands);
+        return commands;
     }
 
     internal static Query QueryFor(string search,string keyword="r")

@@ -20,7 +20,7 @@ public class SettingsPanelTests
     private static Command Cmd(string alias="t")=>new(){Shortcut=alias,Path="https://example.com",IconMode=CommandIconMode.Default};
     private static RunnerSettings Panel(FlowHostFixture fixture,out RunnerSettingsViewModel vm)
     {
-        var panel=Assert.IsType<RunnerSettings>(fixture.Runner.CreateSettingPanel());
+        var panel=fixture.CreateCommandsPanel();
         vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
         panel.Notify=(_,_)=>throw new InvalidOperationException("Unexpected modal notification");
         return panel;

@@ -46,7 +46,7 @@ public class SettingsBindingTests
         {
             using var f=new FlowHostFixture(Enumerable.Range(0,count).Select(i=>new Command
             {Shortcut="cmd"+i,Path="https://example.com",IconMode=CommandIconMode.Default}).ToArray());
-            var panel=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
+            var panel=f.CreateCommandsPanel();
             var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
             using var visual=new SettingsVisualHost(panel);
             var search=Assert.IsType<Grid>(panel.FindName("CommandSearchRow"));
@@ -84,7 +84,7 @@ public class SettingsBindingTests
         {
             using var f=new FlowHostFixture(new Command{Shortcut="theme",Path="https://example.com",
                 WindowPlacement=PlacementMode.SpecificMonitor,MonitorDevice="fixture",IconMode=CommandIconMode.Custom});
-            var panel=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
+            var panel=f.CreateCommandsPanel();
             var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
             vm.DisplayProvider=()=>new[]{new DisplayChoice("fixture","Fixture display")};
             vm.RefreshDisplays();
@@ -154,7 +154,7 @@ public class SettingsBindingTests
         {
             using var f=new FlowHostFixture(new Command{Shortcut="arrow",Path="https://example.com",
                 WindowPlacement=PlacementMode.SpecificMonitor,MonitorDevice="fixture",IconMode=CommandIconMode.Custom});
-            var panel=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
+            var panel=f.CreateCommandsPanel();
             var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
             vm.DisplayProvider=()=>new[]{new DisplayChoice("fixture","Fixture display with a long label")};
             vm.RefreshDisplays();
@@ -214,7 +214,7 @@ public class SettingsBindingTests
                 WindowPlacement=PlacementMode.SpecificMonitor,MonitorDevice="saved-display",
                 IconMode=CommandIconMode.Custom,CustomIconPath="missing-fixture.png"};
             using var f=new FlowHostFixture(original);
-            var panel=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
+            var panel=f.CreateCommandsPanel();
             var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
             vm.DisplayProvider=()=>new[]{new DisplayChoice("fixture-display","Fixture display")};
             vm.RefreshDisplays();
@@ -275,7 +275,7 @@ public class SettingsBindingTests
         FlowHostFixture.Sta(()=>
         {
             using var f=new FlowHostFixture(new Command{Shortcut="a",Path="https://example.com",IconMode=CommandIconMode.Default});
-            var panel=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
+            var panel=f.CreateCommandsPanel();
             var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
             using var visual = new SettingsVisualHost(panel);
             Button ButtonFor(string content)=>Assert.Single(Descendants(panel).OfType<Button>(),b=>Equals(b.Content,content));
@@ -317,7 +317,7 @@ public class SettingsBindingTests
             using var f=new FlowHostFixture(
                 new Command{Shortcut="a",Path="https://example.com",IconMode=CommandIconMode.Default},
                 new Command{Shortcut="b",Path="https://example.org",IconMode=CommandIconMode.Default});
-            var panel=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
+            var panel=f.CreateCommandsPanel();
             var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
             using var visual=new SettingsVisualHost(panel);
             var list=Assert.IsType<ListBox>(panel.FindName("LbxCommands"));
@@ -358,7 +358,7 @@ public class SettingsBindingTests
         FlowHostFixture.Sta(()=>
         {
             using var f=new FlowHostFixture(new Command{Shortcut="a",Path="https://example.com",IconMode=CommandIconMode.Default});
-            var panel=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
+            var panel=f.CreateCommandsPanel();
             var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
             using var visual=new SettingsVisualHost(panel);
             var list=Assert.IsType<ListBox>(panel.FindName("LbxCommands"));

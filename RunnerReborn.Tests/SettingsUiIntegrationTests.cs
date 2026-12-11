@@ -194,14 +194,14 @@ public class SettingsUiIntegrationTests
         FlowHostFixture.Sta(()=>
         {
             using var f=new FlowHostFixture(Cmd());
-            var panel=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
+            var panel=f.CreateCommandsPanel();
             var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
             var list=Assert.IsType<ListBox>(panel.FindName("LbxCommands"));
             Assert.True(list.AllowDrop);
             Assert.Single(vm.Commands!);
             vm.Add();
             Assert.True(vm.HasUnsavedChanges);
-            var second=Assert.IsType<RunnerSettings>(f.Runner.CreateSettingPanel());
+            var second=f.CreateCommandsPanel();
             Assert.Same(vm,second.DataContext);
             Assert.Equal(2,vm.Commands!.Count);
             Assert.Contains(second.InputBindings.Cast<InputBinding>(),b=>b is KeyBinding k && k.Key==Key.S && k.Modifiers==ModifierKeys.Control);

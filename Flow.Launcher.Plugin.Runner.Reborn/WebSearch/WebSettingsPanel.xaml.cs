@@ -18,6 +18,8 @@ public partial class WebSettingsPanel : UserControl
     private WebSettings _draft;
     private Point _dragStart;
     private SearchSource? _dragSource;
+    private string _baseline="";
+    internal Func<bool> ConfirmReplaceDraft {get;set;}=()=>MessageBox.Show("Replace the current unsaved web search settings?","Web Search",MessageBoxButton.YesNo,MessageBoxImage.Question)==MessageBoxResult.Yes;
     internal WebSettingsPanel(WebSearchEngine engine)
     {
         _engine=engine;
@@ -25,6 +27,7 @@ public partial class WebSettingsPanel : UserControl
         InitializeComponent();
         Provider.ItemsSource=WebSearchEngine.Providers;
         SetDraft(_draft);
+        _baseline=JsonSerializer.Serialize(engine.Draft());
         if(engine.LoadFailed) Status.Text="Saved settings could not be read. Saving creates a recovery copy of the previous file.";
         Unloaded+=OnPanelUnloaded;
     }
@@ -34,6 +37,7 @@ public partial class WebSettingsPanel : UserControl
         _draft=settings;
         foreach(var source in settings.SearchSources)UpdateIconPath(source);
         DataContext=settings;
+        Limit.Text=settings.PendingLimit ?? settings.MaxSuggestions.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if(settings.SearchSources.Count>0) Sources.SelectedIndex=0;
     }
 
@@ -71,16 +75,16 @@ public partial class WebSettingsPanel : UserControl
     }
 
     private void Defaults_Click(object sender,RoutedEventArgs e)
-    { if(!ConfirmReplace())return;SetDraft(new WebSettings{Enabled=_draft.Enabled});Status.Text="Defaults loaded into the draft. Save to apply."; }
+    { if(!ConfirmReplace())return;SetDraft(new WebSettings{Enabled=_draft.Enabled,Revision=_draft.Revision});Status.Text="Defaults loaded into the draft. Save to apply."; }
     private void Discard_Click(object sender,RoutedEventArgs e)
-    { if(!ConfirmReplace())return;_engine.RememberDraft(null);SetDraft(_engine.Draft());Status.Text="Unsaved changes discarded."; }
+    { if(!ConfirmReplace())return;_engine.RememberDraft(null);SetDraft(_engine.Draft());_baseline=JsonSerializer.Serialize(_draft);Status.Text="Unsaved changes discarded."; }
     private void Icon_Click(object sender,RoutedEventArgs e)
     {
         if(Sources.SelectedItem is not SearchSource s)return;
         try
         {
             var dialog=new OpenFileDialog{Filter="Images and executables|*.png;*.ico;*.exe;*.jpg;*.jpeg;*.gif;*.bmp"};
-            if(dialog.ShowDialog()!=true || !ReferenceEquals(Sources.SelectedItem,s))return;
+            if(dialog.ShowDialog()!=true || !ReferenceEquals(Sources.SelectedItem,s) || !_draft.SearchSources.Contains(s))return;
             s.Icon=WebSearchEngine.StoreIcon(dialog.FileName);s.CustomIcon=true;RefreshSelection(s);
         }
         catch(Exception ex){Status.Text="Icon import failed: "+ex.Message;}
@@ -98,17 +102,20 @@ public partial class WebSettingsPanel : UserControl
         source.PreviewPath=File.Exists(path)?path:null;
     }
 
-    private bool IsDirty()=>JsonSerializer.Serialize(_draft)!=JsonSerializer.Serialize(_engine.Draft()) || Validation.GetHasError(Limit);
-    private bool ConfirmReplace()=>!IsDirty() || MessageBox.Show("Replace the current unsaved web search settings?","Web Search",MessageBoxButton.YesNo,MessageBoxImage.Question)==MessageBoxResult.Yes;
+    private bool CommitEditors() => Sources.CommitEdit(DataGridEditingUnit.Cell,true) && Sources.CommitEdit(DataGridEditingUnit.Row,true);
+    private bool IsDirty()=>JsonSerializer.Serialize(_draft)!=_baseline || Limit.Text!=_draft.MaxSuggestions.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private bool ConfirmReplace()
+    {
+        CommitEditors();
+        return !IsDirty() || ConfirmReplaceDraft();
+    }
 
     private void OnPanelUnloaded(object sender,RoutedEventArgs e)
     {
+        CommitEditors();
         if(!IsDirty())return;
-        if(MessageBox.Show("Save your web search changes?","Web Search",MessageBoxButton.YesNo,MessageBoxImage.Question)==MessageBoxResult.Yes)
-        {
-            if(!TrySave())_engine.RememberDraft(_draft);
-        }
-        else _engine.RememberDraft(null);
+        _draft.PendingLimit=Limit.Text;
+        _engine.RememberDraft(_draft);
     }
 
     private void SourceChanged(object sender,SelectionChangedEventArgs e)
@@ -144,29 +151,47 @@ public partial class WebSettingsPanel : UserControl
     }
     private void SourceDragStart(object sender,MouseButtonEventArgs e)
     {
+        _dragSource=null;
+        if(e.ChangedButton!=MouseButton.Left)return;
         _dragStart=e.GetPosition(Sources);
-        _dragSource=RowAt(e.OriginalSource)?.Item as SearchSource;
+        var source=RowAt(e.OriginalSource)?.Item as SearchSource;
+        if(source!=null && _draft.SearchSources.Contains(source))_dragSource=source;
     }
     private void SourceDragMove(object sender,MouseEventArgs e)
     {
-        if(e.LeftButton!=MouseButtonState.Pressed || _dragSource==null || Sources.CurrentColumn==null)return;
+        if(e.LeftButton!=MouseButtonState.Pressed){_dragSource=null;return;}
+        if(_dragSource==null || Sources.CurrentColumn==null)return;
+        if(!_draft.SearchSources.Contains(_dragSource)){_dragSource=null;return;}
         if(Sources.CurrentCell.Item is SearchSource && Sources.CurrentColumn.IsReadOnly==false &&
             Sources.CurrentColumn.GetCellContent(Sources.CurrentCell.Item) is TextBox)return;
         var pos=e.GetPosition(Sources);
         if(Math.Abs(pos.X-_dragStart.X)<SystemParameters.MinimumHorizontalDragDistance &&
             Math.Abs(pos.Y-_dragStart.Y)<SystemParameters.MinimumVerticalDragDistance)return;
         var source=_dragSource;_dragSource=null;
-        DragDrop.DoDragDrop(Sources,source,DragDropEffects.Move);
+        try { DragDrop.DoDragDrop(Sources,source,DragDropEffects.Move); }
+        catch(Exception ex) when(IsDragFailure(ex)){Status.Text="Drag unavailable: "+ex.Message;}
     }
     private void SourceDrop(object sender,DragEventArgs e)
     {
         e.Effects=DragDropEffects.None;e.Handled=true;
-        if(e.Data.GetData(typeof(SearchSource)) is not SearchSource from ||
-            RowAt(e.OriginalSource)?.Item is not SearchSource to)return;
+        if((e.AllowedEffects & DragDropEffects.Move)==0)return;
+        try
+        {
+            if(!e.Data.GetDataPresent(typeof(SearchSource)) || e.Data.GetData(typeof(SearchSource)) is not SearchSource from ||
+                RowAt(e.OriginalSource)?.Item is not SearchSource to)return;
+            if(TryReorder(from,to))e.Effects=DragDropEffects.Move;
+        }
+        catch(Exception ex) when(IsDragFailure(ex)){Status.Text="Drop unavailable: "+ex.Message;}
+    }
+
+    private static bool IsDragFailure(Exception ex)=>ex is ArgumentException or InvalidOperationException or NotSupportedException or System.Runtime.InteropServices.ExternalException or System.Security.SecurityException;
+
+    internal bool TryReorder(SearchSource from,SearchSource to)
+    {
         int oldIndex=_draft.SearchSources.IndexOf(from),newIndex=_draft.SearchSources.IndexOf(to);
-        if(oldIndex<0 || newIndex<0 || oldIndex==newIndex)return;
+        if(oldIndex<0 || newIndex<0 || oldIndex==newIndex || !CommitEditors())return false;
         CollectionViewSource.GetDefaultView(_draft.SearchSources).SortDescriptions.Clear();
-        _draft.SearchSources.Move(oldIndex,newIndex);Sources.SelectedItem=from;e.Effects=DragDropEffects.Move;
+        _draft.SearchSources.Move(oldIndex,newIndex);Sources.SelectedItem=from;return true;
     }
 
     private void Save_Click(object sender,RoutedEventArgs e)=>TrySave();
@@ -175,9 +200,13 @@ public partial class WebSettingsPanel : UserControl
     {
         try
         {
-            if(!Sources.CommitEdit(DataGridEditingUnit.Cell,true) || !Sources.CommitEdit(DataGridEditingUnit.Row,true) || Validation.GetHasError(Limit))
+            if(!CommitEditors() || !int.TryParse(Limit.Text,System.Globalization.NumberStyles.Integer,System.Globalization.CultureInfo.InvariantCulture,out var maximum) || maximum<1 || maximum>1000)
                 throw new InvalidDataException("Correct the invalid settings before saving.");
+            _draft.MaxSuggestions=maximum;
             _engine.Save(_draft);
+            _draft.PendingLimit=null;
+            _baseline=JsonSerializer.Serialize(_draft);
+            Limit.Text=maximum.ToString(System.Globalization.CultureInfo.InvariantCulture);
             Status.Text="Web search settings saved.";
             return true;
         }

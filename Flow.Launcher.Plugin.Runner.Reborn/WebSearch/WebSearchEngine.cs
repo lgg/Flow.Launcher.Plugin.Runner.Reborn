@@ -25,8 +25,8 @@ internal sealed class WebSearchEngine
     private string? _fileFingerprint;
     private bool _loadFailed;
     private WebSettings? _pendingDraft;
-    internal WebSettings EditDraft() => (_pendingDraft ?? Volatile.Read(ref _active)).Copy();
-    internal void RememberDraft(WebSettings? draft) => _pendingDraft=draft?.Copy();
+    internal WebSettings EditDraft() { lock(SaveGate) return (_pendingDraft ?? _active).Copy(); }
+    internal void RememberDraft(WebSettings? draft) { lock(SaveGate) _pendingDraft=draft?.Copy(); }
     internal WebSearchEngine(PluginInitContext context)
     {
         _context=context;
@@ -209,6 +209,7 @@ internal sealed class WebSearchEngine
         using var lease=new FileStream(_file+".lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
         if(Fingerprint(_file)!=_fileFingerprint)throw new InvalidOperationException("Settings changed on disk. Reopen the plugin before saving.");
         confirmed.Revision=checked((_active.Revision??0)+1);
+        confirmed.PendingLimit=null;
         if(_loadFailed && File.Exists(_file)) File.Copy(_file,_file+".recovery-"+Guid.NewGuid().ToString("N"));
         var temp=_file+"."+Guid.NewGuid().ToString("N")+".tmp";
         try
@@ -226,7 +227,7 @@ internal sealed class WebSearchEngine
         }
         finally { if(File.Exists(temp)) File.Delete(temp); }
         }
-        try { previous.Cancel(); } finally { previous.Dispose(); }
+        try { previous.Cancel(); } catch(AggregateException ex) { Warn("Cancellation callback failed: "+ex.GetType().Name); } finally { previous.Dispose(); }
         try { _context.API.ReQuery(); } catch(Exception ex) { Warn("Saved web search settings but could not refresh: "+ex.Message); }
     }
 
