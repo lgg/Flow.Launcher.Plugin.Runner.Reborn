@@ -1,0 +1,109 @@
+using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Media;
+using Flow.Launcher.Plugin.Runner.Reborn;
+using Flow.Launcher.Plugin.Runner.Reborn.ViewModel;
+using Flow.Launcher.Plugin.Runner.Reborn.WebSearch;
+using Xunit;
+
+namespace RunnerReborn.Tests;
+
+public class WebSearchUiTests
+{
+    private static System.Collections.Generic.IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        yield return root;
+        for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+            foreach(var child in Descendants(VisualTreeHelper.GetChild(root,i)))yield return child;
+    }
+
+    private static (UserControl Root,TabControl Tabs,RunnerSettings Commands,WebSettingsPanel Web) Panel(FlowHostFixture fixture)
+    {
+        var root=Assert.IsType<UserControl>(fixture.Runner.CreateSettingPanel());
+        var grid=Assert.IsType<Grid>(root.Content);
+        return (root,Assert.Single(grid.Children.OfType<TabControl>()),
+            Assert.Single(grid.Children.OfType<RunnerSettings>()),Assert.Single(grid.Children.OfType<WebSettingsPanel>()));
+    }
+
+    private static T Named<T>(WebSettingsPanel web,string name) where T:class => Assert.IsType<T>(web.FindName(name));
+    private static void Click(WebSettingsPanel web,string content)
+    {
+        var button=Assert.Single(Descendants(web).OfType<Button>(),b=>Equals(b.Content,content));
+        button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+    }
+
+    [Fact]
+    public void TabsKeepRealEditorsAndPersistWebSettingsIndependently()
+    {
+        FlowHostFixture.Sta(()=>{
+            using var f=new FlowHostFixture(new Command{Shortcut="fixture",Path="https://example.org/",IconMode=CommandIconMode.Default});
+            var panel=Panel(f);
+            using var visual=new SettingsVisualHost(panel.Root);
+            Assert.Equal("Commands",Assert.IsType<TabItem>(panel.Tabs.Items[0]).Header);
+            Assert.Equal("Web Search",Assert.IsType<TabItem>(panel.Tabs.Items[1]).Header);
+            Assert.Equal(Visibility.Visible,panel.Commands.Visibility);
+            Assert.Equal(Visibility.Collapsed,panel.Web.Visibility);
+            var vm=Assert.IsType<RunnerSettingsViewModel>(panel.Commands.DataContext);
+            vm.Add();
+            panel.Commands.ConfirmUnsavedSave=()=>false;
+            panel.Tabs.SelectedIndex=1;visual.Synchronize();
+            Assert.Equal(Visibility.Collapsed,panel.Commands.Visibility);
+            Assert.Equal(Visibility.Visible,panel.Web.Visibility);
+            var grid=Named<DataGrid>(panel.Web,"Sources");
+            var settings=Assert.IsType<WebSettings>(panel.Web.DataContext);
+            Assert.Equal(21,grid.Items.Count);
+            var enable=Assert.Single(Descendants(panel.Web).OfType<CheckBox>(),b=>Equals(b.Content,"Enable integrated web search"));
+            enable.IsChecked=true;
+            enable.GetBindingExpression(ToggleButton.IsCheckedProperty)!.UpdateSource();
+            Click(panel.Web,"Add");visual.Synchronize();
+            Assert.Equal(22,settings.SearchSources.Count);
+            var added=Assert.IsType<SearchSource>(grid.SelectedItem);
+            added.ActionKeyword="fixture";added.Title="Fixture search";
+            Assert.True(panel.Web.TryReorder(added,settings.SearchSources[0]));
+            Assert.Same(added,settings.SearchSources[0]);
+            Assert.False(panel.Web.TryReorder(new SearchSource(),added));
+            var limit=Named<TextBox>(panel.Web,"Limit");limit.Text="3";
+            Click(panel.Web,"Save");visual.Synchronize();
+            Assert.True(f.Runner.WebSearch.Enabled);
+            Assert.Equal(3,f.Runner.WebSearch.Draft().MaxSuggestions);
+            Assert.Equal("fixture",f.Runner.WebSearch.Draft().SearchSources[0].ActionKeyword);
+            Assert.Single(f.Host.Settings.Commands);
+            Assert.True(vm.HasUnsavedChanges);
+            panel.Tabs.SelectedIndex=0;visual.Synchronize();
+            Assert.Equal(Visibility.Visible,panel.Commands.Visibility);
+            Assert.Same(vm,panel.Commands.DataContext);
+            vm.DiscardChanges();
+        });
+    }
+
+    [Fact]
+    public void InvalidLimitAndUnsavedSourcesSurviveRecreationWithoutActivating()
+    {
+        FlowHostFixture.Sta(()=>{
+            using var f=new FlowHostFixture();
+            var first=Panel(f);
+            using(var visual=new SettingsVisualHost(first.Root))
+            {
+                first.Tabs.SelectedIndex=1;visual.Synchronize();
+                Click(first.Web,"Add");visual.Synchronize();
+                Named<TextBox>(first.Web,"Limit").Text="invalid";
+                Click(first.Web,"Save");
+                Assert.Contains("Could not save",Named<TextBlock>(first.Web,"Status").Text);
+                Assert.Equal(21,f.Runner.WebSearch.Draft().SearchSources.Count);
+            }
+            var second=Panel(f);
+            using var host=new SettingsVisualHost(second.Root);
+            second.Tabs.SelectedIndex=1;host.Synchronize();
+            Assert.Equal("invalid",Named<TextBox>(second.Web,"Limit").Text);
+            Assert.Equal(22,Named<DataGrid>(second.Web,"Sources").Items.Count);
+            second.Web.ConfirmReplaceDraft=()=>true;
+            Click(second.Web,"Discard changes");host.Synchronize();
+            Assert.Equal("1",Named<TextBox>(second.Web,"Limit").Text);
+            Assert.Equal(21,Named<DataGrid>(second.Web,"Sources").Items.Count);
+        });
+    }
+}

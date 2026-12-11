@@ -12,12 +12,12 @@ namespace RunnerReborn.Tests;
 internal sealed class SettingsVisualHost : IDisposable
 {
     private readonly HwndSource _source;
-    private readonly RunnerSettings _panel;
+    private readonly FrameworkElement _panel;
 
-    internal SettingsVisualHost(RunnerSettings panel)
+    internal SettingsVisualHost(FrameworkElement panel)
     {
         _panel=panel;
-        _panel.ConfirmUnsavedSave=()=>false;
+        if(panel is RunnerSettings commands)commands.ConfirmUnsavedSave=()=>false;
         _source=new HwndSource(new HwndSourceParameters("Reborn settings fixture")
         {
             Width=1000,Height=800,WindowStyle=unchecked((int)0x80000000)

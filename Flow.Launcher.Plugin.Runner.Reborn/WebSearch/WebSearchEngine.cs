@@ -5,7 +5,6 @@ using System.Linq;
 using System.Text.Json;
 using System.Text;
 using System.Security.Cryptography;
-using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Flow.Launcher.Plugin;

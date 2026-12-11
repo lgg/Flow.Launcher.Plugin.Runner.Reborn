@@ -68,7 +68,9 @@ public partial class WebSettingsPanel : UserControl
             if(_engine.BuiltInSettings is string path) {dialog.InitialDirectory=Path.GetDirectoryName(path);dialog.FileName=Path.GetFileName(path);}
             if(dialog.ShowDialog()!=true)return;
             if(!ConfirmReplace())return;
-            SetDraft(_engine.Import(dialog.FileName));
+            var imported=_engine.Import(dialog.FileName);
+            imported.Revision=_draft.Revision;
+            SetDraft(imported);
             Status.Text="Imported settings into the draft. Save to enable them; the original file was not modified.";
         }
         catch(Exception ex){Status.Text="Import failed: "+ex.Message;}
@@ -112,7 +114,8 @@ public partial class WebSettingsPanel : UserControl
 
     private void OnPanelUnloaded(object sender,RoutedEventArgs e)
     {
-        CommitEditors();
+        try { CommitEditors(); }
+        catch(Exception ex) when(IsDragFailure(ex)) { Status.Text="Editor could not commit: "+ex.Message; }
         if(!IsDirty())return;
         _draft.PendingLimit=Limit.Text;
         _engine.RememberDraft(_draft);

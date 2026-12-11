@@ -89,7 +89,9 @@ public class WebSearchTests
         var prefixed=await plugin.QueryAsync(FlowHostFixture.QueryFor("a","r"),CancellationToken.None);
         Assert.Equal("Open page",Assert.Single(prefixed).Title);
         var search=await plugin.QueryAsync(FlowHostFixture.QueryFor("a words & more",""),CancellationToken.None);
-        var result=Assert.Single(search);
+        Assert.Equal(2,search.Count);
+        Assert.Contains(search,x=>x.Title=="Open page → words & more" && x.AsyncAction!=null);
+        var result=Assert.Single(search,x=>x.Title=="words & more");
         Assert.True(result.Action(null!));
         Assert.Equal(("https://example.com/?q=words%20%26%20more",(bool?)false),Assert.Single(f.Host.WebLaunches));
         Assert.True(Assert.Single(f.Runner.LoadContextMenus(result)).Action(null!));
@@ -147,6 +149,89 @@ public class WebSearchTests
         draft.SearchSources[0].Enabled=false;
         Assert.True(reopened.Draft().SearchSources[0].Enabled);
         Assert.True(engine.Draft().SearchSources[0].Enabled);
+    }
+
+    [Theory]
+    [InlineData("https://{q}.example.com/",false)]
+    [InlineData("https://example.com:{q}/",false)]
+    [InlineData("https://user@example.com/?q={q}",false)]
+    [InlineData("https://example.com/path/{q}",true)]
+    public void TemplateCannotChangeOrigin(string template,bool valid)
+    {
+        Assert.Equal(valid,WebSearchEngine.ValidUrl(template));
+        Assert.Equal(valid,WebSearchEngine.TryExpand(template,"a & b",out _));
+    }
+
+    [Fact]
+    public void MalformedUnicodeCannotBeExpanded()
+    {
+        Assert.False(WebSearchEngine.TryExpand("https://example.com/?q={q}","\ud800",out _));
+    }
+
+    [Theory]
+    [InlineData("{\"SearchSources\":[],\"SearchSources\":[]}")]
+    [InlineData("{\"SearchSources\":[],\"searchsources\":[]}")]
+    [InlineData("{\"SearchSources\":[],\"unknown\":\"\\uD800\"}")]
+    public void AmbiguousOrMalformedJsonCannotBeImported(string json)
+    {
+        using var f=new FlowHostFixture();
+        var path=Path.Combine(f.Folder.FullName,"import.json");
+        File.WriteAllText(path,json);
+        var exception=Record.Exception(()=>f.Runner.WebSearch.Import(path));
+        Assert.NotNull(exception);
+        Assert.True(exception is InvalidDataException or JsonException or InvalidOperationException);
+        Assert.False(f.Runner.WebSearch.Enabled);
+    }
+
+    [Fact]
+    public void StaleEditorAndStaleEngineCannotOverwriteConfirmedSettings()
+    {
+        using var f=new FlowHostFixture();
+        var engine=f.Runner.WebSearch;
+        engine.Save(Config(Source()));
+        var otherEngine=new WebSearchEngine(f.Context);
+        var first=engine.Draft();var second=engine.Draft();
+        first.MaxSuggestions=2;engine.Save(first);
+        second.MaxSuggestions=3;
+        Assert.Throws<InvalidOperationException>(()=>engine.Save(second));
+        var external=otherEngine.Draft();external.MaxSuggestions=4;
+        Assert.Throws<InvalidOperationException>(()=>otherEngine.Save(external));
+        Assert.Equal(2,new WebSearchEngine(f.Context).Draft().MaxSuggestions);
+    }
+
+    [Fact]
+    public async Task SettingsChangeCancelsOutstandingAutocomplete()
+    {
+        using var f=new FlowHostFixture();
+        var settings=Config(Source());settings.EnableSuggestion=true;
+        f.Runner.WebSearch.Save(settings);
+        var started=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopped=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Host.WebResponse=async (_,token)=>{
+            started.TrySetResult(true);
+            try { await Task.Delay(Timeout.Infinite,token);return "[]"; }
+            finally { stopped.TrySetResult(token.IsCancellationRequested); }
+        };
+        var running=f.Runner.QueryAsync(FlowHostFixture.QueryFor("a text",""),CancellationToken.None);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var disabled=f.Runner.WebSearch.Draft();disabled.Enabled=false;
+        f.Runner.WebSearch.Save(disabled);
+        Assert.True(await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Empty(await running.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public async Task OversizedOrMalformedSuggestionsDoNotRemoveThePrimaryResult()
+    {
+        using var f=new FlowHostFixture();
+        var settings=Config(Source());settings.EnableSuggestion=true;
+        f.Runner.WebSearch.Save(settings);
+        foreach(var payload in new[]{new string('x',8*1024*1024+1),"not json"})
+        {
+            f.Host.WebResponse=(_,_)=>Task.FromResult(payload);
+            var results=await f.Runner.QueryAsync(FlowHostFixture.QueryFor("a text",""),CancellationToken.None);
+            Assert.Equal("text",Assert.Single(results).Title);
+        }
     }
 
     [Fact]
