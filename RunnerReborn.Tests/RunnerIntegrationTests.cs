@@ -144,6 +144,36 @@ public class RunnerIntegrationTests
     [InlineData("short.exe","short.exe")]
     public void PathPreviewShortAndMissing(string? value,string expected)=>Assert.Equal(expected,Runner.GetPathPreview(value));
 
+    [Fact] public void OwnKeywordMatchAndSettingsSurviveConfirmedSave()
+    {
+        FlowHostFixture.Sta(() =>
+        {
+            using var f=new FlowHostFixture(Cmd("fixture.exe","other"),Cmd("fixture.exe","a"));
+            var vm=new Flow.Launcher.Plugin.Runner.Reborn.ViewModel.RunnerSettingsViewModel(f.Context);
+            vm.LoadCommands();
+            var results=f.Runner.Query(FlowHostFixture.QueryFor("","a"));
+            Assert.Equal(new[]{"a","other"},results.Select(r=>r.Title));
+            Assert.True(results[0].Score>results[1].Score);
+            vm.IncludeKeywordMatch=false;
+            vm.PrioritizeExactShortcuts=false;
+            Assert.True(vm.HasUnsavedChanges);
+            f.Host.SkipSave=true;
+            vm.SaveChanges();
+            Assert.True(vm.HasUnsavedChanges);
+            Assert.True(f.Host.Settings.IncludeKeywordMatch);
+            Assert.Equal("a",f.Runner.Query(FlowHostFixture.QueryFor("","a"))[0].Title);
+            f.Host.SkipSave=false;
+            vm.SaveChanges();
+            Assert.False(vm.HasUnsavedChanges);
+            Assert.False(f.Host.Settings.IncludeKeywordMatch);
+            Assert.False(f.Host.Settings.PrioritizeExactShortcuts);
+            Assert.Equal("other",f.Runner.Query(FlowHostFixture.QueryFor("","a"))[0].Title);
+            vm.LoadCommands();
+            Assert.False(vm.IncludeKeywordMatch);
+            Assert.False(vm.PrioritizeExactShortcuts);
+        });
+    }
+
     [Fact] public void PathPreviewPreservesBothEnds()
     {
         string path=new string('a',70)+new string('b',70);

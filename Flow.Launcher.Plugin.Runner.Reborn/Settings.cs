@@ -44,5 +44,7 @@ namespace Flow.Launcher.Plugin.Runner.Reborn
   public class Settings
     {
         public ObservableCollection<Command> Commands { get; set; } = new();
+        public bool IncludeKeywordMatch { get; set; } = true;
+        public bool PrioritizeExactShortcuts { get; set; } = true;
     }
 }

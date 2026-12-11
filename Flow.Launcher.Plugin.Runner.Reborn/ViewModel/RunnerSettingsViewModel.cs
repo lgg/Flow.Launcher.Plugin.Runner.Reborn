@@ -25,6 +25,33 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
     private bool _saving;
     private bool _reloadAfterSave;
     private IReadOnlyList<Command>? _confirmedBeforeSave;
+    private (bool Include,bool Prioritize)? _confirmedOptionsBeforeSave;
+    private bool _includeKeywordMatch=true;
+    private bool _prioritizeExactShortcuts=true;
+
+    public bool IncludeKeywordMatch
+    {
+        get => _includeKeywordMatch;
+        set
+        {
+            if (_includeKeywordMatch==value) return;
+            _includeKeywordMatch=value;
+            OnPropertyChanged();
+            if (_commands!=null) RefreshDirtyState();
+        }
+    }
+
+    public bool PrioritizeExactShortcuts
+    {
+        get => _prioritizeExactShortcuts;
+        set
+        {
+            if (_prioritizeExactShortcuts==value) return;
+            _prioritizeExactShortcuts=value;
+            OnPropertyChanged();
+            if (_commands!=null) RefreshDirtyState();
+        }
+    }
     private string _searchText = string.Empty;
     private CommandViewModel? _selectedCommand;
     private IReadOnlyList<DisplayChoice> _nativeDisplays = Array.Empty<DisplayChoice>();
@@ -190,6 +217,10 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         ReplaceCommands(new ObservableCollection<CommandViewModel>(
             Runner.Settings.Commands.Where(c => c != null).Select(c => new CommandViewModel(c))));
 
+        _includeKeywordMatch=Runner.Settings.IncludeKeywordMatch;
+        _prioritizeExactShortcuts=Runner.Settings.PrioritizeExactShortcuts;
+        OnPropertyChanged(nameof(IncludeKeywordMatch));
+        OnPropertyChanged(nameof(PrioritizeExactShortcuts));
         SelectedCommand = null;
         RefreshDisplays();
         HasUnsavedChanges = false;
@@ -249,7 +280,8 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         // a write. Dirty state must still compare against confirmed values.
         var saved = _confirmedBeforeSave ?? Runner.Settings.Commands;
         var current=_commands!;
-        HasUnsavedChanges = current.Count != saved.Count ||
+        var savedOptions = _confirmedOptionsBeforeSave ?? (Runner.Settings.IncludeKeywordMatch,Runner.Settings.PrioritizeExactShortcuts);
+        HasUnsavedChanges = (IncludeKeywordMatch,PrioritizeExactShortcuts)!=savedOptions || current.Count != saved.Count ||
             !current.Select(c => c.GetCommand()).Zip(saved, SettingsMigration.SameCommand).All(equal => equal);
     }
 
@@ -284,6 +316,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         finally
         {
             _confirmedBeforeSave=null;
+            _confirmedOptionsBeforeSave=null;
             _saving=false;
             if (_reloadAfterSave)
             {
@@ -321,11 +354,13 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             // Missing files are preserved for portable/offline configurations; execution and icons fall back safely.
         }
         var prior = Runner.Settings.Commands;
+        var priorOptions=(Runner.Settings.IncludeKeywordMatch,Runner.Settings.PrioritizeExactShortcuts);
+        var requestedOptions=(IncludeKeywordMatch,PrioritizeExactShortcuts);
         var drafts=commands.ToArray();
         var replacement = new ObservableCollection<Command>(drafts.Select(c => c.GetCommand()));
         try
         {
-            SettingsMigration.ValidateSavePayload(new Settings{Commands=replacement});
+            SettingsMigration.ValidateSavePayload(new Settings{Commands=replacement,IncludeKeywordMatch=requestedOptions.IncludeKeywordMatch,PrioritizeExactShortcuts=requestedOptions.PrioritizeExactShortcuts});
             // Capture and validate the host's destination before entering the
             // storage API. A changed or malformed profile path must not make
             // an unrelated cwd-relative Settings.json appear to confirm a save.
@@ -336,19 +371,27 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             var savedPath=Path.Combine(directory,"Settings.json");
             var expected=replacement.Select(c=>c.Snapshot()).ToArray();
             _confirmedBeforeSave=prior.Select(c=>c.Snapshot()).ToArray();
+            _confirmedOptionsBeforeSave=priorOptions;
             Runner.Settings.Commands=replacement;
+            Runner.Settings.IncludeKeywordMatch=requestedOptions.IncludeKeywordMatch;
+            Runner.Settings.PrioritizeExactShortcuts=requestedOptions.PrioritizeExactShortcuts;
             _context!.API.SaveSettingJsonStorage<Settings>();
             if (!string.Equals(directory,_context.CurrentPluginMetadata.PluginSettingsDirectoryPath,StringComparison.OrdinalIgnoreCase) ||
                 !ReferenceEquals(Runner.Settings.Commands,replacement) ||
                 replacement.Count!=expected.Length ||
                 !replacement.Zip(expected,SettingsMigration.SameCommand).All(equal=>equal) ||
-                !SettingsMigration.VerifySaved(savedPath,expected))
+                Runner.Settings.IncludeKeywordMatch!=requestedOptions.IncludeKeywordMatch ||
+                Runner.Settings.PrioritizeExactShortcuts!=requestedOptions.PrioritizeExactShortcuts ||
+                !SettingsMigration.VerifySaved(savedPath,expected,requestedOptions.IncludeKeywordMatch,requestedOptions.PrioritizeExactShortcuts))
                 throw new IOException("Flow Launcher did not confirm the saved settings file. Your draft is retained and the active configuration restored. Check the Flow logs and folder permissions before retrying.");
         }
         catch (Exception ex)
         {
             Runner.Settings.Commands = prior;
+            Runner.Settings.IncludeKeywordMatch=priorOptions.IncludeKeywordMatch;
+            Runner.Settings.PrioritizeExactShortcuts=priorOptions.PrioritizeExactShortcuts;
             _confirmedBeforeSave=null;
+            _confirmedOptionsBeforeSave=null;
             RefreshDirtyState();
             ShowMessage("Could not save settings", ex.Message);
             return;
@@ -357,6 +400,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         // Queries see only the last confirmed settings, even if a save fails while a query is running.
         Runner.PublishCommands(replacement);
         _confirmedBeforeSave=null;
+        _confirmedOptionsBeforeSave=null;
         // A reentrant host callback may have edited/reordered/replaced the
         // draft collection. Only the exact saved values become the baseline.
         for (int i=0;i<drafts.Length;i++)

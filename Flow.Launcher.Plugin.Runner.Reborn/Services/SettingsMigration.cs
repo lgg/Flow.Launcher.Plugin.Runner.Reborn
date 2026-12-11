@@ -122,7 +122,7 @@ internal static class SettingsMigration
         }
     }
 
-    private static List<Command?> DeserializeSaved(string json,Func<JsonElement,Settings?> deserialize)
+    private static Settings DeserializeSaved(string json,Func<JsonElement,Settings?> deserialize)
     {
         // Match Flow's JsonStorage<Settings> loader, not the permissive importer.
         // An array or a lower-case "commands" key is not a valid host payload.
@@ -144,8 +144,8 @@ internal static class SettingsMigration
         {
             throw new InvalidDataException("Invalid Unicode or value in saved settings.",ex);
         }
-        return loaded.Commands?.Cast<Command?>().ToList()
-            ?? throw new InvalidDataException("No saved commands found.");
+        if (loaded.Commands==null) throw new InvalidDataException("No saved commands found.");
+        return loaded;
     }
 
     internal static bool IsValidCommand(Command command) =>
@@ -245,19 +245,22 @@ internal static class SettingsMigration
 
     // Flow 2.1.4's synchronous storage API logs and swallows I/O exceptions.
     // Confirm the actual persisted payload before declaring the operation successful.
-    internal static bool VerifySaved(string path, IReadOnlyList<Command> expected) =>
-        VerifySavedCore(()=>ReadText(path),expected);
+    internal static bool VerifySaved(string path, IReadOnlyList<Command> expected,
+        bool? includeKeywordMatch=null,bool? prioritizeExactShortcuts=null) =>
+        VerifySavedCore(()=>ReadText(path),expected,null,includeKeywordMatch,prioritizeExactShortcuts);
 
     // Share persistence verification with deterministic failure fixtures.
     internal static bool VerifySavedCore(Func<string> read,IReadOnlyList<Command> expected,
-        Func<JsonElement,Settings?>? deserialize=null)
+        Func<JsonElement,Settings?>? deserialize=null,bool? includeKeywordMatch=null,bool? prioritizeExactShortcuts=null)
     {
         try
         {
             // Do not filter or normalize the persisted payload: otherwise an extra
             // invalid entry or incorrect enum could be mistaken for a successful save.
             var actual = DeserializeSaved(read(),deserialize ?? (root=>root.Deserialize<Settings>()));
-            return actual.Count == expected.Count && actual.Zip(expected, SameCommand).All(equal => equal);
+            return actual.Commands.Count == expected.Count && actual.Commands.Zip(expected, SameCommand).All(equal => equal) &&
+                (!includeKeywordMatch.HasValue || actual.IncludeKeywordMatch==includeKeywordMatch.Value) &&
+                (!prioritizeExactShortcuts.HasValue || actual.PrioritizeExactShortcuts==prioritizeExactShortcuts.Value);
         }
         catch (InvalidDataException) { return false; }
         catch (IOException) { return false; }

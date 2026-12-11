@@ -32,6 +32,17 @@ Open Flow Launcher Settings → Plugins → Plugin Runner Reborn. Add or select 
 
 The default action keyword is `r`. Use `r <shortcut>`, or configure a different or global action keyword in Flow Launcher. Aliases are case-insensitive; distinct commands may share an alias. Invalid records remain editable but are excluded from search, and unresolved or offline paths remain available for later use.
 
+## Shortcut behavior
+
+Open the plugin settings and use the **Shortcut behavior** section. Both options are enabled by default and take effect after Save:
+
+- **Include matching shortcut in keyword list:** when the typed Action Keyword belongs to Runner and is also a saved shortcut, show that command as an exact match while retaining the other commands.
+- **Prioritize exact shortcuts:** increase the score of exact matches, including global shortcuts, without changing argument-count ranking for duplicate aliases. Flow's final ranking can also depend on its own settings and history.
+
+Existing aliases, the global `*` keyword and explicit queries such as `r editor` are unchanged. Runner does not register, remove or replace host action keywords automatically.
+
+Flow Launcher 2.1.4 dispatches an assigned Action Keyword to one plugin only. If another plugin owns a keyword, Runner cannot add results to that query even with global search enabled. Use a distinct keyword or configure the relevant actions as Runner commands with the same shortcut if that suits your workflow. Supporting results from independent plugins on the same keyword requires a host change.
+
 ## Window placement
 
 The five modes are described in the [README](../README.md#window-placement).

@@ -41,7 +41,8 @@
             Text="Plugin Runner Reborn Commands" />
 
         <!-- Instructions with unsaved changes indicator -->
-        <StackPanel Grid.Row="1" Margin="0,0,0,12" Orientation="Horizontal">
+        <StackPanel Grid.Row="1" Margin="0,0,0,12">
+            <StackPanel Orientation="Horizontal">
             <TextBlock
                 Foreground="{DynamicResource Color04B}"
                 Text="Manage your command shortcuts. Click a command to edit it."
@@ -52,6 +53,21 @@
                 Foreground="{StaticResource WarningBrush}"
                 Text="● Unsaved changes"
                 Visibility="{Binding HasUnsavedChanges, Converter={StaticResource BoolToVisibilityConverter}}" />
+            </StackPanel>
+            <GroupBox Header="Shortcut behavior" Style="{StaticResource FluentGroupBox}" Margin="0,10,0,0">
+                <StackPanel>
+                    <CheckBox Content="Include matching shortcut in keyword list"
+                        IsChecked="{Binding IncludeKeywordMatch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        Style="{StaticResource FluentCheckBox}" />
+                    <TextBlock Margin="0,2,0,8" TextWrapping="Wrap" Foreground="{DynamicResource Color04B}"
+                        Text="When a Runner action keyword matches a command shortcut, include it as an exact match while keeping the other commands." />
+                    <CheckBox Content="Prioritize exact shortcuts"
+                        IsChecked="{Binding PrioritizeExactShortcuts, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        Style="{StaticResource FluentCheckBox}" />
+                    <TextBlock Margin="0,2,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Color04B}"
+                        Text="Give exact matches a higher result score. Keywords assigned to other plugins remain exclusive to those plugins in Flow Launcher." />
+                </StackPanel>
+            </GroupBox>
         </StackPanel>
 
         <!-- Main Content Area -->

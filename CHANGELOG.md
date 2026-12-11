@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.5
+
+- Recognize a shortcut matching Runner's own action keyword while retaining the complete command list.
+- Add saved shortcut behavior options for matching keyword lists and exact-match scoring. Preserve argument ranking, configured aliases and host keyword ownership.
+- Document exclusive keyword routing in Flow Launcher and add regression tests for query handling and confirmed settings saves.
+
 ## 3.0.4
 
 - Fix undersized MSIX application icons in Flow Launcher results and settings. Request a higher-resolution logo, remove fully transparent outer padding, preserve proportions and internal transparency, and normalize the visible artwork to a 64-pixel longest edge at 96 DPI, including small source images.

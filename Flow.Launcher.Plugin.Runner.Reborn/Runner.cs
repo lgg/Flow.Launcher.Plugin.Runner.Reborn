@@ -19,7 +19,8 @@ public class Runner : IPlugin, ISettingProvider
     internal static PluginInitContext Context = null!;
     internal static Settings Settings = null!;
     private RunnerSettingsViewModel? _viewModel;
-    private static Command[] _activeCommands=Array.Empty<Command>();
+    private sealed record ActiveConfiguration(Command[] Commands,bool IncludeKeywordMatch,bool PrioritizeExactShortcuts);
+    private static ActiveConfiguration _activeConfiguration = new(Array.Empty<Command>(),true,true);
 
     // Per-instance OS boundaries. Flow's public constructor retains the real
     // implementations; integration fixtures can inspect requests without
@@ -34,7 +35,9 @@ public class Runner : IPlugin, ISettingProvider
     internal Func<string,string?,string,string,string?,bool,bool,IReadOnlyDictionary<string,string>?,ProcessStartInfo>
         BuildHelperStart {get;set;} = LaunchOptions.BuildHelper;
 
-    internal static void PublishCommands(IEnumerable<Command> commands) => Volatile.Write(ref _activeCommands,commands.ToArray());
+    internal static void PublishCommands(IEnumerable<Command> commands) =>
+        Volatile.Write(ref _activeConfiguration,new ActiveConfiguration(commands.ToArray(),
+            Settings?.IncludeKeywordMatch ?? true,Settings?.PrioritizeExactShortcuts ?? true));
 
     public void Init(PluginInitContext context)
     {
@@ -53,8 +56,10 @@ public class Runner : IPlugin, ISettingProvider
 
     public List<Result> Query(Query query)
     {
-        var matches = CommandSearch.Find(Volatile.Read(ref _activeCommands),query.Search,
-            (shortcut, alias) => Context.API.FuzzySearch(shortcut, alias).Score);
+        var active = Volatile.Read(ref _activeConfiguration);
+        var matches = CommandSearch.Find(active.Commands,query.Search,
+            (shortcut, alias) => Context.API.FuzzySearch(shortcut, alias).Score,
+            query.ActionKeyword,active.IncludeKeywordMatch,active.PrioritizeExactShortcuts);
         // Capture once for this result batch while Flow is still visible. A retained
         // result can outlive the window being hidden during action invocation.
         var queryTarget = matches.Any(m=>m.Command.WindowPlacement==PlacementMode.FlowLauncher)
@@ -96,7 +101,7 @@ public class Runner : IPlugin, ISettingProvider
 
     private static bool EnsureCurrent(Command command)
     {
-        if (CommandSearch.IsCurrent(Volatile.Read(ref _activeCommands),command)) return true;
+        if (CommandSearch.IsCurrent(Volatile.Read(ref _activeConfiguration).Commands,command)) return true;
         ShowMessage(Context,"Command changed","This command was changed or removed. Search again to run its current configuration.");
         return false;
     }
