@@ -9,10 +9,10 @@
   </p>
   <p>
     <a href="https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/releases/latest"><img src="https://img.shields.io/github/v/release/lgg/Flow.Launcher.Plugin.Runner.Reborn?color=6254d9" alt="Latest release"></a>
-    <a href="https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/workflows/build.yml"><img src="https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/workflows/build.yml/badge.svg" alt="Build and tests"></a>
+    <a href="https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/lgg/Flow.Launcher.Plugin.Runner.Reborn/build.yml?branch=master&amp;label=CI&amp;logo=github&amp;logoColor=white" alt="CI status"></a>
     <a href="License.txt"><img src="https://img.shields.io/badge/license-MIT-6254d9" alt="MIT license"></a>
     <img src="https://img.shields.io/badge/Flow%20Launcher-2.1.4%2B-6254d9" alt="Flow Launcher 2.1.4 or later">
-    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078d4" alt="Windows 10 and 11 x64">
+    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4" alt="Windows 10 and 11">
   </p>
   <p>
     <a href="#features">Features</a> ·
