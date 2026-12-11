@@ -2,6 +2,10 @@ using System;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using Flow.Launcher.Plugin.Runner.Reborn.Services;
 
@@ -11,6 +15,8 @@ public partial class WebSettingsPanel : UserControl
 {
     private readonly WebSearchEngine _engine;
     private WebSettings _draft;
+    private Point _dragStart;
+    private SearchSource? _dragSource;
     internal WebSettingsPanel(WebSearchEngine engine)
     {
         _engine=engine;
@@ -42,6 +48,7 @@ public partial class WebSettingsPanel : UserControl
         if(Sources.SelectedItem is not SearchSource s) return;
         var index=_draft.SearchSources.IndexOf(s);
         if(index+delta<0 || index+delta>=_draft.SearchSources.Count) return;
+        CollectionViewSource.GetDefaultView(_draft.SearchSources).SortDescriptions.Clear();
         _draft.SearchSources.Move(index,index+delta);Sources.SelectedItem=s;
     }
 
@@ -67,9 +74,9 @@ public partial class WebSettingsPanel : UserControl
         if(Sources.SelectedItem is not SearchSource s)return;
         try
         {
-            var dialog=new OpenFileDialog{Filter="Icons and executables|*.png;*.ico;*.exe"};
+            var dialog=new OpenFileDialog{Filter="Images and executables|*.png;*.ico;*.exe;*.jpg;*.jpeg;*.gif;*.bmp"};
             if(dialog.ShowDialog()!=true || !ReferenceEquals(Sources.SelectedItem,s))return;
-            s.Icon=Path.GetFileName(CommandIconService.StoreIcon(dialog.FileName));s.CustomIcon=true;RefreshSelection(s);
+            s.Icon=WebSearchEngine.StoreIcon(dialog.FileName);s.CustomIcon=true;RefreshSelection(s);
         }
         catch(Exception ex){Status.Text="Icon import failed: "+ex.Message;}
     }
@@ -77,6 +84,64 @@ public partial class WebSettingsPanel : UserControl
     { if(Sources.SelectedItem is SearchSource s){s.Icon="web_search.png";s.CustomIcon=false;RefreshSelection(s);} }
     private void RefreshSelection(SearchSource s)
     { Sources.SelectedItem=null;Sources.SelectedItem=s; }
+
+    private void SourceChanged(object sender,SelectionChangedEventArgs e)
+    {
+        if(IconPreview==null)return;
+        IconPreview.Source=null;
+        if(Sources.SelectedItem is not SearchSource s)return;
+        try
+        {
+            var path=_engine.IconFor(s);
+            if(!Path.IsPathFullyQualified(path))
+                path=Path.Combine(Path.GetDirectoryName(typeof(WebSettingsPanel).Assembly.Location)!,path);
+            var image=new BitmapImage();
+            image.BeginInit();image.UriSource=new Uri(path,UriKind.Absolute);
+            image.DecodePixelWidth=64;image.CacheOption=BitmapCacheOption.OnLoad;image.EndInit();
+            IconPreview.Source=image;
+        }
+        catch(Exception ex) when(ex is IOException or ArgumentException or NotSupportedException or System.Runtime.InteropServices.COMException)
+        { Status.Text="Icon preview unavailable."; }
+    }
+
+    private static DataGridRow? RowAt(object source)
+    {
+        var current=source as DependencyObject;
+        while(current!=null)
+        {
+            if(current is DataGridRow row)return row;
+            if(current is Visual || current is System.Windows.Media.Media3D.Visual3D)current=VisualTreeHelper.GetParent(current);
+            else if(current is FrameworkContentElement content)current=content.Parent;
+            else break;
+        }
+        return null;
+    }
+    private void SourceDragStart(object sender,MouseButtonEventArgs e)
+    {
+        _dragStart=e.GetPosition(Sources);
+        _dragSource=RowAt(e.OriginalSource)?.Item as SearchSource;
+    }
+    private void SourceDragMove(object sender,MouseEventArgs e)
+    {
+        if(e.LeftButton!=MouseButtonState.Pressed || _dragSource==null || Sources.CurrentColumn==null)return;
+        if(Sources.CurrentCell.Item is SearchSource && Sources.CurrentColumn.IsReadOnly==false &&
+            Sources.CurrentColumn.GetCellContent(Sources.CurrentCell.Item) is TextBox)return;
+        var pos=e.GetPosition(Sources);
+        if(Math.Abs(pos.X-_dragStart.X)<SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(pos.Y-_dragStart.Y)<SystemParameters.MinimumVerticalDragDistance)return;
+        var source=_dragSource;_dragSource=null;
+        DragDrop.DoDragDrop(Sources,source,DragDropEffects.Move);
+    }
+    private void SourceDrop(object sender,DragEventArgs e)
+    {
+        e.Effects=DragDropEffects.None;e.Handled=true;
+        if(e.Data.GetData(typeof(SearchSource)) is not SearchSource from ||
+            RowAt(e.OriginalSource)?.Item is not SearchSource to)return;
+        int oldIndex=_draft.SearchSources.IndexOf(from),newIndex=_draft.SearchSources.IndexOf(to);
+        if(oldIndex<0 || newIndex<0 || oldIndex==newIndex)return;
+        CollectionViewSource.GetDefaultView(_draft.SearchSources).SortDescriptions.Clear();
+        _draft.SearchSources.Move(oldIndex,newIndex);Sources.SelectedItem=from;e.Effects=DragDropEffects.Move;
+    }
 
     private void Save_Click(object sender,RoutedEventArgs e)
     {

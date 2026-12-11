@@ -47,7 +47,7 @@ internal sealed class WebSearchEngine
     }
 
     internal static bool ValidUrl(string? value) =>
-        !string.IsNullOrWhiteSpace(value) && value.Contains("{q}",StringComparison.Ordinal) &&
+        !string.IsNullOrWhiteSpace(value) &&
         !value.Any(char.IsControl) &&
         Uri.TryCreate(value.Replace("{q}","query"),UriKind.Absolute,out var uri) &&
         (uri.Scheme==Uri.UriSchemeHttp || uri.Scheme==Uri.UriSchemeHttps) && !string.IsNullOrWhiteSpace(uri.Host);
@@ -63,7 +63,7 @@ internal sealed class WebSearchEngine
     internal static void Validate(WebSettings settings)
     {
         if (settings.SearchSources==null || settings.SearchSources.Any(s=>!ValidSource(s)))
-            throw new InvalidDataException("Every search source needs a title, a single-word keyword and an HTTP(S) URL containing {q}.");
+            throw new InvalidDataException("Every search source needs a title, a single-word keyword and an HTTP(S) URL. Use {q} for the encoded query.");
         if (settings.MaxSuggestions<1 || settings.MaxSuggestions>1000 || !Providers.Contains(settings.Suggestion,StringComparer.OrdinalIgnoreCase))
             throw new InvalidDataException("Choose a supported suggestion provider and a limit between 1 and 1000.");
         foreach(var source in settings.SearchSources)
@@ -95,11 +95,41 @@ internal sealed class WebSearchEngine
             var name=Path.GetFileName(source.Icon);
             var custom=Path.Combine(Path.GetDirectoryName(path)??"", "CustomIcons",name);
             var own=Path.Combine(Path.GetDirectoryName(path)??"", "Icons",name);
-            if (File.Exists(custom)) source.Icon=Path.GetFileName(CommandIconService.StoreIcon(custom));
-            else if (File.Exists(own)) source.Icon=Path.GetFileName(CommandIconService.StoreIcon(own));
-            else { source.Icon="web_search.png"; source.CustomIcon=false; }
+            try
+            {
+                if (File.Exists(custom)) source.Icon=StoreIcon(custom);
+                else if (File.Exists(own)) source.Icon=StoreIcon(own);
+                else throw new FileNotFoundException("Imported icon unavailable.");
+            }
+            catch(Exception ex) when(ex is IOException or ArgumentException or NotSupportedException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+            { source.Icon="web_search.png"; source.CustomIcon=false; Warn("Imported icon unavailable: "+name); }
         }
         return settings;
+    }
+
+    internal static string StoreIcon(string path)
+    {
+        var ext=Path.GetExtension(path).ToLowerInvariant();
+        if(ext is ".png" or ".ico" or ".exe") return Path.GetFileName(CommandIconService.StoreIcon(path));
+        if(ext is not (".jpg" or ".jpeg" or ".gif" or ".bmp"))
+            throw new InvalidDataException("Choose a supported image or executable.");
+        using var stream=File.OpenRead(path);
+        if(stream.Length>16*1024*1024) throw new InvalidDataException("Icon image exceeds 16 MB.");
+        var decoder=System.Windows.Media.Imaging.BitmapDecoder.Create(stream,
+            System.Windows.Media.Imaging.BitmapCreateOptions.DelayCreation, System.Windows.Media.Imaging.BitmapCacheOption.None);
+        if(decoder.Frames.Count==0) throw new InvalidDataException("No image frames.");
+        var frame=decoder.Frames[0];
+        if(!CommandIconService.ValidSize(frame.PixelWidth,frame.PixelHeight))
+            throw new InvalidDataException("Icon dimensions exceed the supported limit.");
+        var temp=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".png");
+        try
+        {
+            var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(frame);
+            using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)) encoder.Save(output);
+            return Path.GetFileName(CommandIconService.StoreIcon(temp));
+        }
+        finally { if(File.Exists(temp))File.Delete(temp); }
     }
 
     internal void Save(WebSettings settings)
@@ -129,6 +159,7 @@ internal sealed class WebSearchEngine
         var matches=new List<Match>();
         if(!settings.Enabled) return matches;
         search=(search??"").Trim();
+        if(search.Length>32767 || search.Any(c=>c=='\0'))return matches;
         actionKeyword=actionKeyword??"";
         var firstSpace=search.IndexOfAny(new[]{' ','\t'});
         var first=firstSpace<0?search:search[..firstSpace];
@@ -167,11 +198,11 @@ internal sealed class WebSearchEngine
             x.ActionKeyword==s.ActionKeyword && x.Url==s.Url && x.IsPrivateMode==s.IsPrivateMode);
     }
 
-    private Result Build(Match match,string text,bool suggestion)
+    private Result Build(Match match,string text,bool suggestion,bool preferExplicit)
     {
         var s=match.Source;
         var prefix=match.Prefix;
-        var score=match.Explicit?(suggestion?52:54):(suggestion?48:50);
+        var score=match.Explicit?(suggestion?52:preferExplicit?160:54):(suggestion?48:50);
         if(text.Length==0)
             return new Result
             {
@@ -203,8 +234,8 @@ internal sealed class WebSearchEngine
         var settings=Volatile.Read(ref _active);
         var matches=MatchSources(settings,query.Search,query.ActionKeyword);
         var results=new List<Result>(commandResults);
-        foreach(var m in matches) results.Add(Build(m,m.Text,false));
-        if(!settings.EnableSuggestion || matches.Count==0) return results;
+        foreach(var m in matches) results.Add(Build(m,m.Text,false,settings.PreferExplicitSearch));
+        if(!settings.EnableSuggestion || matches.Count==0 || matches.Any(m=>m.Explicit && m.Source.IsPrivateMode)) return results;
         var groups=matches.Where(m=>m.Text.Length>0 && !m.Source.IsPrivateMode)
             .GroupBy(m=>m.Text,StringComparer.Ordinal).ToArray();
         if(groups.Length==0) return results;
@@ -216,7 +247,7 @@ internal sealed class WebSearchEngine
             var suggestions=await SuggestionsAsync(settings.Suggestion,group.Key,token).ConfigureAwait(false);
             foreach(var m in group)
                 foreach(var suggestion in suggestions.Where(x=>x!=m.Text).Take(settings.MaxSuggestions))
-                    results.Add(Build(m,suggestion,true));
+                    results.Add(Build(m,suggestion,true,settings.PreferExplicitSearch));
         }
         token.ThrowIfCancellationRequested();
         return results;

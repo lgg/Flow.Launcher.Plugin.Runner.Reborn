@@ -19,6 +19,7 @@ public sealed class WebSettings
 {
     public bool Enabled { get; set; }
     public bool EnableSuggestion { get; set; }
+    public bool PreferExplicitSearch { get; set; } = true;
     public int MaxSuggestions { get; set; } = 1;
     public string Suggestion { get; set; } = "Google";
     public ObservableCollection<SearchSource> SearchSources { get; set; } = new()
@@ -195,7 +196,7 @@ public sealed class WebSettings
 
     internal WebSettings Copy() => new()
     {
-        Enabled=Enabled, EnableSuggestion=EnableSuggestion, MaxSuggestions=MaxSuggestions,
+        Enabled=Enabled, EnableSuggestion=EnableSuggestion, PreferExplicitSearch=PreferExplicitSearch, MaxSuggestions=MaxSuggestions,
         Suggestion=Suggestion, SearchSources=new ObservableCollection<SearchSource>(SearchSources.Select(s=>s.Copy()))
     };
 }
