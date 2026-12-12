@@ -117,7 +117,12 @@ public class WebSearchUiTests
                 Click(second.Web,"Save");
                 Assert.Equal(9,f.Runner.WebSearch.Draft().MaxSuggestions);
             }
+            var saved=new WebSearchEngine(f.Context).Draft();
+            Assert.Equal(9,saved.MaxSuggestions);
+            Assert.Equal(22,saved.SearchSources.Count);
             var third=Panel(f);
+            using var thirdHost=new SettingsVisualHost(third.Root);
+            third.Tabs.SelectedIndex=1;thirdHost.Synchronize();
             Assert.Equal("9",Named<TextBox>(third.Web,"Limit").Text);
             Assert.Equal(22,Named<DataGrid>(third.Web,"Sources").Items.Count);
         });

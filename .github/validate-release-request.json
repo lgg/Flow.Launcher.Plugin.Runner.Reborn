@@ -1,5 +1,5 @@
 {
   "version": "3.1.0",
-  "reason": "Preserve settings drafts on synchronous presentation source detachment",
-  "supersedes_failed_run": 48901552791
+  "reason": "Validate recreated WPF editor in an attached presentation source and verify persisted settings",
+  "supersedes_failed_run": 48902575818
 }
