@@ -24,7 +24,7 @@
             <infra:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
         </ResourceDictionary>
     </UserControl.Resources>
-    <Grid Margin="16" VerticalAlignment="Top" Background="{StaticResource BackgroundBrush}">
+    <Grid Margin="12" VerticalAlignment="Top" Background="{StaticResource BackgroundBrush}" ClipToBounds="True">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -42,7 +42,7 @@
 
         <!-- Instructions with unsaved changes indicator -->
         <StackPanel Grid.Row="1" Margin="0,0,0,12">
-            <StackPanel Orientation="Horizontal">
+            <WrapPanel>
             <TextBlock
                 Foreground="{DynamicResource Color04B}"
                 Text="Manage your command shortcuts. Click a command to edit it."
@@ -53,7 +53,7 @@
                 Foreground="{StaticResource WarningBrush}"
                 Text="● Unsaved changes"
                 Visibility="{Binding HasUnsavedChanges, Converter={StaticResource BoolToVisibilityConverter}}" />
-            </StackPanel>
+            </WrapPanel>
             <GroupBox Header="Shortcut behavior" Style="{StaticResource FluentGroupBox}" Margin="0,10,0,0">
                 <StackPanel>
                     <CheckBox Content="Include matching shortcut in keyword list"
@@ -73,9 +73,9 @@
         <!-- Main Content Area -->
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="2*" MinWidth="250" />
+                <ColumnDefinition Width="2*" MinWidth="160" />
                 <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="3*" MinWidth="300" />
+                <ColumnDefinition Width="3*" MinWidth="200" />
             </Grid.ColumnDefinitions>
 
             <!-- Left Panel: Command List -->

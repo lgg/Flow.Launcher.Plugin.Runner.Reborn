@@ -107,13 +107,16 @@ public class Runner : IPlugin, ISettingProvider, IContextMenu, IResultUpdated
 
     public Control CreateSettingPanel()
     {
-        var panel=new UserControl();
-        var grid=new Grid();
+        var panel=new UserControl{HorizontalContentAlignment=System.Windows.HorizontalAlignment.Stretch,VerticalContentAlignment=System.Windows.VerticalAlignment.Stretch,ClipToBounds=true};
+        panel.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary{Source=new Uri("pack://application:,,,/Flow.Launcher.Plugin.Runner.Reborn;component/Resources/FluentStyles.xaml")});
+        var grid=new Grid{ClipToBounds=true};
         grid.RowDefinitions.Add(new RowDefinition{Height=System.Windows.GridLength.Auto});
         grid.RowDefinitions.Add(new RowDefinition());
-        var tabs=new TabControl{Height=40};
-        tabs.Items.Add(new TabItem{Header="Commands"});
-        tabs.Items.Add(new TabItem{Header="Web Search"});
+        var tabs=new TabControl{Height=44,MinHeight=44,HorizontalAlignment=System.Windows.HorizontalAlignment.Stretch,
+            Style=(System.Windows.Style)panel.Resources["RebornSettingsNavigation"]};
+        var tabStyle=(System.Windows.Style)panel.Resources["RebornSettingsNavigationItem"];
+        tabs.Items.Add(new TabItem{Header="Commands",Style=tabStyle});
+        tabs.Items.Add(new TabItem{Header="Web Search",Style=tabStyle});
         var commands=new RunnerSettings(_viewModel!);
         var web=new WebSettingsPanel(_webSearch!);
         System.Windows.PresentationSource.AddSourceChangedHandler(panel,(_,args)=>
@@ -122,6 +125,8 @@ public class Runner : IPlugin, ISettingProvider, IContextMenu, IResultUpdated
             else if(args.NewSource!=null)web.ResumeDraft();
         });
         Grid.SetRow(commands,1);Grid.SetRow(web,1);
+        System.Windows.Controls.Panel.SetZIndex(tabs,10);
+        commands.ClipToBounds=true;web.ClipToBounds=true;
         grid.Children.Add(tabs);grid.Children.Add(commands);grid.Children.Add(web);
         void Select()
         {

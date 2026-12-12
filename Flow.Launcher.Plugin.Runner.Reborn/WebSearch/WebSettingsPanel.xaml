@@ -6,7 +6,7 @@
    <ResourceDictionary Source="pack://application:,,,/Flow.Launcher.Plugin.Runner.Reborn;component/Resources/FluentStyles.xaml"/>
   </ResourceDictionary.MergedDictionaries></ResourceDictionary>
  </UserControl.Resources>
- <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="740">
+ <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="740">
   <StackPanel Margin="16">
    <TextBlock Text="Web Search" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Color05B}"/>
    <TextBlock Margin="0,6,0,10" TextWrapping="Wrap" Foreground="{DynamicResource Color04B}"
@@ -49,7 +49,7 @@
      <CheckBox x:Name="Autocomplete" Content="Use search query autocomplete" IsChecked="{Binding EnableSuggestion}" Style="{StaticResource FluentCheckBox}"/>
      <TextBlock Text="Autocomplete provider" Margin="0,8,0,4" Foreground="{DynamicResource Color04B}"/>
      <ComboBox x:Name="Provider" IsEnabled="{Binding EnableSuggestion}" SelectedItem="{Binding Suggestion}" Style="{StaticResource FluentComboBox}"/>
-     <TextBlock Text="Maximum suggestions per source (1–1000; 200 web results total)" Margin="0,8,0,4" Foreground="{DynamicResource Color04B}"/>
+     <TextBlock TextWrapping="Wrap" Text="Maximum suggestions per source (1–1000; 200 web results total)" Margin="0,8,0,4" Foreground="{DynamicResource Color04B}"/>
      <TextBox x:Name="Limit"  Style="{StaticResource FluentTextBox}"/>
      <TextBlock Text="Autocomplete sends typed text to the selected provider. If any matching source is private, all suggestions for that query are suppressed." TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource Color04B}"/>
     </StackPanel>

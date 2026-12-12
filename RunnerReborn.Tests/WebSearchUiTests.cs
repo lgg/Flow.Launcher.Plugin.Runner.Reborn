@@ -37,6 +37,35 @@ public class WebSearchUiTests
     }
 
     [Fact]
+    public void NavigationHeadersRemainVisibleWithHostTabStyleAndRepeatedSwitching()
+    {
+        FlowHostFixture.Sta(()=>{
+            using var f=new FlowHostFixture();
+            var panel=Panel(f);
+            // Simulate a host theme with an unusable implicit TabControl template.
+            var broken=new Style(typeof(TabControl));
+            broken.Setters.Add(new Setter(Control.TemplateProperty,new ControlTemplate(typeof(TabControl))));
+            panel.Root.Resources[typeof(TabControl)]=broken;
+            using var host=new SettingsVisualHost(panel.Root,560,480);
+            for(int i=0;i<8;i++)
+            {
+                panel.Tabs.SelectedIndex=i%2;host.Synchronize();
+                Assert.True(panel.Tabs.ActualHeight>=44);
+                Assert.All(panel.Tabs.Items.OfType<TabItem>(),tab=>{
+                    Assert.True(tab.IsVisible);
+                    Assert.True(tab.ActualWidth>40);
+                    Assert.True(tab.ActualHeight>20);
+                    var bounds=tab.TransformToAncestor(panel.Root).TransformBounds(new Rect(tab.RenderSize));
+                    Assert.True(bounds.Top>=0 && bounds.Bottom<=panel.Root.ActualHeight);
+                    Assert.True(bounds.Left>=0 && bounds.Right<=panel.Root.ActualWidth);
+                });
+                Assert.Equal(i%2==0?Visibility.Visible:Visibility.Collapsed,panel.Commands.Visibility);
+                Assert.Equal(i%2==1?Visibility.Visible:Visibility.Collapsed,panel.Web.Visibility);
+            }
+        });
+    }
+
+    [Fact]
     public void TabsKeepRealEditorsAndPersistWebSettingsIndependently()
     {
         FlowHostFixture.Sta(()=>{
