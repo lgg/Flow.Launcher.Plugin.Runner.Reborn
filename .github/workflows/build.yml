@@ -47,6 +47,8 @@ jobs:
         run: |
           ./scripts/test-validation-contracts.ps1
           ./scripts/test-package-contracts.ps1
+          node --test scripts/test-publish-release.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Restore
         run: dotnet restore Flow.Launcher.Plugin.Runner.Reborn.sln
       - name: Build

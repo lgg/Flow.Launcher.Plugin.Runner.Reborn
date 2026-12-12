@@ -9,6 +9,7 @@ using Flow.Launcher.Plugin;
 using Flow.Launcher.Plugin.Runner.Reborn;
 using Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 using Flow.Launcher.Plugin.Runner.Reborn.Services;
+using Flow.Launcher.Plugin.Runner.Reborn.ViewModel;
 using Xunit;
 
 namespace RunnerReborn.Tests;
