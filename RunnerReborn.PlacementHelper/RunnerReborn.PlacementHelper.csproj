@@ -15,6 +15,7 @@
   <ItemGroup>
     <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Services/ElevatedLaunchService.cs" Link="ElevatedLaunchService.cs" />
     <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Services/PlacementCoordinator.cs" Link="PlacementCoordinator.cs" />
+    <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Services/RemotePlacementCoordinator.cs" Link="RemotePlacementCoordinator.cs" />
     <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Services/PlacementPolling.cs" Link="PlacementPolling.cs" />
     <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Services/WindowPlacementService.cs" Link="WindowPlacementService.cs" />
     <Compile Include="../Flow.Launcher.Plugin.Runner.Reborn/Infrastructure/TerminalArguments.cs" Link="TerminalArguments.cs" />

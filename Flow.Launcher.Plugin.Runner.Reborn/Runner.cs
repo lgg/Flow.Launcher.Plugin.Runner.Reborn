@@ -256,16 +256,26 @@ public class Runner : IPlugin, ISettingProvider, IContextMenu, IResultUpdated
             // A stale request still launches the program but must not place its window.
             bool elevatedHelperRequested=command.RunAsAdministrator && (target!=null || batch) &&
                 !ExecutablePathResolver.IsUrl(args.FileName);
+            bool latest;
             if (elevatedHelperRequested)
             {
-                if (!PlacementCoordinator.Supersede(placementKey,ticket)) target=null;
+                latest=PlacementCoordinator.Supersede(placementKey,ticket);
+                if(!latest)target=null;
             }
             else if (target!=null)
             {
                 placementLease=PlacementCoordinator.Begin(placementKey,ticket);
-                if (placementLease==null) target=null;
+                latest=placementLease!=null;
+                if(!latest)target=null;
             }
-            else PlacementCoordinator.Supersede(placementKey,ticket);
+            else latest=PlacementCoordinator.Supersede(placementKey,ticket);
+            string? remoteToken=null;
+            if(latest && !RemotePlacementCoordinator.Shared.Advance(placementKey,ticket.Sequence,
+                elevatedHelperRequested && target!=null,out remoteToken))
+            {
+                target=null;placementLease?.Dispose();placementLease=null;
+                Warn(Context,"Remote placement coordination unavailable; launching without relocation.");
+            }
             // The helper receives original arguments; each launch process may
             // add a native hint only after capturing its own valid baseline.
             // An explicit new Terminal window must never relocate an existing terminal window.
@@ -289,6 +299,18 @@ public class Runner : IPlugin, ISettingProvider, IContextMenu, IResultUpdated
                         helperStart=BuildHelperStart(helper,null,args.FileName,
                             args.Arguments,directory,false,command.HideConsoleWindow,args.BatchValues);
                         if (!EnsureCurrent(command)) return false;
+                    }
+                    if(target!=null && remoteToken!=null && helperStart.ArgumentList.Count>=6 && !string.IsNullOrEmpty(helperStart.ArgumentList[0]))
+                    {
+                        var tokenArgument="placement:"+remoteToken;
+                        long length=CommandArguments.Quote(helperStart.FileName).Length+2L+
+                            helperStart.ArgumentList.Sum(value=>(long)CommandArguments.Quote(value).Length+1)+CommandArguments.Quote(tokenArgument).Length+1L;
+                        if(length>CommandArguments.MaximumCommandLineLength)
+                        {
+                            helperStart=BuildHelperStart(helper,null,args.FileName,args.Arguments,directory,false,command.HideConsoleWindow,args.BatchValues);
+                            Warn(Context,"Placement request too long; launching without relocation.");
+                        }
+                        else helperStart.ArgumentList.Add(tokenArgument);
                     }
                     DisposeStartedProcess(StartProcess(helperStart),Context);
                     return true;

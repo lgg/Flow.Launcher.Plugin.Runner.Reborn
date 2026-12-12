@@ -8,17 +8,19 @@ namespace Flow.Launcher.Plugin.Runner.Reborn.Infrastructure;
 
 // One explicit launch request; there are no commands to move arbitrary HWNDs or PIDs.
 internal sealed record HelperLaunchRequest(string Monitor,string Executable,string Arguments,
-    string WorkingDirectory,bool MoveExisting,bool HideConsole,IReadOnlyDictionary<string,string>? BatchValues=null)
+    string WorkingDirectory,bool MoveExisting,bool HideConsole,IReadOnlyDictionary<string,string>? BatchValues=null,string? PlacementToken=null)
 {
     internal string[] ToArguments()
     {
         ValidateFields();
         var basic=new[]{Monitor,Executable,Arguments,WorkingDirectory,MoveExisting?"1":"0",HideConsole?"1":"0"};
-        if (BatchValues is not {Count:>0}) return basic;
+        if (PlacementToken!=null && !Guid.TryParseExact(PlacementToken,"N",out _))throw new ArgumentException("Invalid placement token.");
+        string[] AddToken(string[] values)=>PlacementToken==null?values:values.Append("placement:"+PlacementToken).ToArray();
+        if (BatchValues is not {Count:>0}) return AddToken(basic);
         string json=JsonSerializer.Serialize(BatchValues);
         if (json.Length>CommandArguments.MaximumCommandLineLength)
             throw new FormatException("Elevated batch environment request is too long.");
-        return basic.Append(json).ToArray();
+        return AddToken(basic.Append(json).ToArray());
     }
 
     private void ValidateFields()
@@ -39,6 +41,13 @@ internal sealed record HelperLaunchRequest(string Monitor,string Executable,stri
     internal static HelperLaunchRequest Parse(string[] args,Func<string,bool>? fileExists=null)
     {
         fileExists ??=File.Exists;
+        string? placementToken=null;
+        if(args!=null && args.Length>=7 && args[^1]?.StartsWith("placement:",StringComparison.Ordinal)==true)
+        {
+            placementToken=args[^1][10..];
+            if(!Guid.TryParseExact(placementToken,"N",out _))throw new ArgumentException("Invalid placement token.");
+            args=args[..^1];
+        }
         if (args==null || (args.Length!=6 && args.Length!=7) ||
             args.Any(value=>value==null) ||
             (args[4]!="0" && args[4]!="1") || (args[5]!="0" && args[5]!="1"))
@@ -68,7 +77,7 @@ internal sealed record HelperLaunchRequest(string Monitor,string Executable,stri
                 throw new ArgumentException("Invalid batch environment JSON.",ex);
             }
         }
-        var request=new HelperLaunchRequest(args[0],args[1],args[2],args[3],args[4]=="1",args[5]=="1",values);
+        var request=new HelperLaunchRequest(args[0],args[1],args[2],args[3],args[4]=="1",args[5]=="1",values,placementToken);
         request.ValidateFields();
         if (!fileExists(request.Executable)) throw new ArgumentException("Elevated launch target does not exist.");
         return request;

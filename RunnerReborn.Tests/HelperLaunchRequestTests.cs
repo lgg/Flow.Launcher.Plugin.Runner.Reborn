@@ -309,4 +309,14 @@ public class HelperLaunchRequestTests
         }
         finally {folder.Delete(true);}
     }
+
+    [Fact]
+    public void PlacementTokenRoundTripsAndMalformedTokenIsRejected()
+    {
+        var token=Guid.NewGuid().ToString("N");
+        var request=new HelperLaunchRequest("display",@"C:\app.exe","","",false,false,PlacementToken:token);
+        Assert.Equal(token,HelperLaunchRequest.Parse(request.ToArguments(),_=>true).PlacementToken);
+        var invalid=request.ToArguments();invalid[^1]="placement:invalid";
+        Assert.Throws<ArgumentException>(()=>HelperLaunchRequest.Parse(invalid,_=>true));
+    }
 }

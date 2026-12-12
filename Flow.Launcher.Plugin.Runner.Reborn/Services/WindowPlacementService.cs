@@ -193,10 +193,14 @@ internal static class WindowPlacementService
         bool moveExisting, Action<string> diagnostic, PlacementCoordinator.Lease? lease = null) =>
         PlaceCoreAsync(snapshot,launched,executable,moveExisting,diagnostic,new PlacementOperations(),lease);
 
+    internal static Task PlaceGuardedAsync(LaunchSnapshot snapshot,Process? launched,string executable,
+        bool moveExisting,Action<string> diagnostic,RemotePlacementGuard guard) =>
+        PlaceCoreAsync(snapshot,launched,executable,moveExisting,diagnostic,new PlacementOperations(),null,guard);
+
     // Tests substitute only observations and native side effects; they use
     // the same correlation, polling, lease and failure-handling code.
     internal static async Task PlaceCoreAsync(LaunchSnapshot snapshot, Process? launched, string executable,
-        bool moveExisting, Action<string> diagnostic, PlacementOperations ops, PlacementCoordinator.Lease? lease = null)
+        bool moveExisting, Action<string> diagnostic, PlacementOperations ops, PlacementCoordinator.Lease? lease = null, RemotePlacementGuard? remoteGuard=null)
     {
         var cancellation = lease?.Token ?? CancellationToken.None;
         void Report(string message)
@@ -207,6 +211,7 @@ internal static class WindowPlacementService
         try
         {
             cancellation.ThrowIfCancellationRequested();
+            if(remoteGuard!=null && !remoteGuard.IsCurrent)return;
             var (root,rootStart)=ops.Root(launched);
             string? expected = ExpectedWindowExecutable(executable);
             // Documents, shortcuts and protocols do not identify their eventual
@@ -218,6 +223,7 @@ internal static class WindowPlacementService
             var timer = Stopwatch.StartNew();
             Window? Observe()
             {
+                if(remoteGuard!=null && !remoteGuard.IsCurrent)return null;
                 if (!shellAssociation && root != 0 && rootStart != 0 && ops.Parents() is { } parents)
                 {
                     var liveStarts=new Dictionary<int,long>();
@@ -251,7 +257,7 @@ internal static class WindowPlacementService
 
             }
             var candidate = await PlacementPolling.WaitForStableWindowAsync(Observe,
-                () => ops.Delay(cancellation), ops.TimedOut ?? (() => timer.Elapsed >= TimeSpan.FromSeconds(8)), 40,cancellation).ConfigureAwait(false);
+                () => ops.Delay(cancellation), ()=>(remoteGuard!=null && !remoteGuard.IsCurrent) || (ops.TimedOut?.Invoke() ?? timer.Elapsed >= TimeSpan.FromSeconds(8)), 40,cancellation).ConfigureAwait(false);
             if (candidate != null)
             {
                 cancellation.ThrowIfCancellationRequested();
@@ -260,6 +266,10 @@ internal static class WindowPlacementService
                 {
                     if (!lease.TryRun(()=>ops.Move(candidate,snapshot.Target.Device),out moved)) return;
                 }
+                else if(remoteGuard!=null)
+                {
+                    if(!remoteGuard.TryRun(()=>ops.Move(candidate,snapshot.Target.Device),out moved))return;
+                }
                 else moved=ops.Move(candidate,snapshot.Target.Device);
                 if (!moved)
                     Report("Could not move the target window (access denied, disconnected display or unsupported window).");
@@ -267,7 +277,7 @@ internal static class WindowPlacementService
                     Report("Windows accepted the relocation request, but the application did not remain on the target display.");
                 return;
             }
-            Report("No safely identifiable target window appeared within eight seconds.");
+            if(remoteGuard==null || remoteGuard.IsCurrent)Report("No safely identifiable target window appeared within eight seconds.");
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception ex) { Report("Window placement failed: " + ex.Message); }
