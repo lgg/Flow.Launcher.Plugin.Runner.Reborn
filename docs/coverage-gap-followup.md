@@ -1,5 +1,9 @@
 # Coverage gap follow-up — 2026-12-01
 
+## Latest verified 3.1.0 release
+
+Source `63df019e75d6dd0ffa0db1883212359896d6ce36`, [validation 48903952746](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/48903952746), [publication 48904313135](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/48904313135). Plugin: 3278 tests, 3302/3430 lines, 3141/3363 branches, 586/603 methods. Helper: 1762 tests, 1241/1241 lines, 1568/1568 branches, 217/217 methods. No failures or skips. Published ZIP SHA-256 `891E3B8A926B80D2FC96D7B7BE66285F95125D35FA85A50AE60F0FD7CC1DBAFB`. These are historical 3.1.0 measurements, not a claim about 3.1.1.
+
 ## Measured baseline (historical)
 
 Source: `36d25b6f61a5ac8b8664af515eec634c1e557c60`, [hosted diagnostic run 46680516898](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46680516898), [raw TRX and Cobertura ZIP](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/46680516898/artifacts/15504883684).

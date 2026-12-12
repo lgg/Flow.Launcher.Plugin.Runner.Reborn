@@ -16,6 +16,7 @@ internal sealed class WebSearchEngine
 {
     internal static readonly string[] Providers={"Google","Baidu","Bing","DuckDuckGo"};
     private const int MaxSettingsBytes=8*1024*1024;
+    internal const int MaxWebResults=200;
     private readonly PluginInitContext _context;
     private readonly string _file;
     private static readonly object SaveGate=new();
@@ -133,11 +134,15 @@ internal sealed class WebSearchEngine
         }
     }
 
+    private static string CanonicalProvider(string provider) => Providers.Single(p=>string.Equals(p,provider,StringComparison.OrdinalIgnoreCase));
+
     private static string? Fingerprint(string path)
     {
         if(!File.Exists(path))return null;
         using var stream=File.OpenRead(path);
-        if(stream.Length>MaxSettingsBytes)throw new InvalidDataException("Web search settings exceed 8 MB.");
+        // Hash even an oversized damaged file without loading it into memory.
+        // Read() independently enforces the JSON limit; recovery must still
+        // compare the original content before replacing and backing it up.
         return Convert.ToHexString(SHA256.HashData(stream));
     }
 
@@ -168,6 +173,7 @@ internal sealed class WebSearchEngine
             sources.ValueKind!=JsonValueKind.Array) throw new InvalidDataException("This is not a Web Searches settings file.");
         var loaded=doc.RootElement.Deserialize<WebSettings>() ?? throw new InvalidDataException("Empty settings.");
         Validate(loaded);
+        loaded.Suggestion=CanonicalProvider(loaded.Suggestion);
         if (import) loaded.Enabled=true;
         return loaded;
     }
@@ -227,6 +233,7 @@ internal sealed class WebSearchEngine
         if(settings.Revision.HasValue && settings.Revision!=_active.Revision)
             throw new InvalidOperationException("Settings changed in another editor. Reload before saving.");
         var confirmed=settings.Copy();
+        confirmed.Suggestion=CanonicalProvider(confirmed.Suggestion);
         var data=JsonSerializer.SerializeToUtf8Bytes(confirmed,new JsonSerializerOptions{WriteIndented=true});
         if(data.Length>MaxSettingsBytes) throw new InvalidDataException("Web search settings exceed 8 MB.");
         Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
@@ -247,6 +254,7 @@ internal sealed class WebSearchEngine
             _generation=new CancellationTokenSource();
             Volatile.Write(ref _active,confirmed);
             settings.Revision=confirmed.Revision;
+            settings.Suggestion=confirmed.Suggestion;
             _loadFailed=false;
             _pendingDrafts.RemoveAll(x=>x.EditorId==settings.EditorId);
         }
@@ -294,7 +302,7 @@ internal sealed class WebSearchEngine
         return !string.IsNullOrWhiteSpace(directory) && File.Exists(Path.Combine(directory,relative))?relative:"Images/globe.png";
     }
 
-    private sealed record LinkData(string Url);
+    private sealed record LinkData(string Url,SearchSource Source);
     private bool Current(SearchSource s)
     {
         var active=Volatile.Read(ref _active);
@@ -318,7 +326,7 @@ internal sealed class WebSearchEngine
         {
             Title=text,SubTitle="Search "+s.Title,IcoPath=IconFor(s),Score=score,
             AutoCompleteText=string.IsNullOrEmpty(prefix)?text:prefix+" "+text,
-            ContextData=new LinkData(url),
+            ContextData=new LinkData(url,s),
             Action=_=>{
                 if(!Current(s))return false;
                 _context.API.OpenWebUrl(url,s.IsPrivateMode);return true;}
@@ -327,9 +335,9 @@ internal sealed class WebSearchEngine
 
     internal List<Result> ContextMenus(Result selected)
     {
-        if(selected?.ContextData is not LinkData data) return new();
+        if(selected?.ContextData is not LinkData data || !Current(data.Source)) return new();
         return new(){new Result{Title="Copy URL",IcoPath="Images/WebSearch/copylink.png",
-            Action=_=>{_context.API.CopyToClipboard(data.Url);return true;}}};
+            Action=_=>{if(!Current(data.Source))return false;_context.API.CopyToClipboard(data.Url);return true;}}};
     }
 
     internal async Task<List<Result>> SearchAsync(WebSettings settings,Query query,List<Result> commandResults,Action<List<Result>>? update,CancellationToken token)
@@ -348,10 +356,20 @@ internal sealed class WebSearchEngine
         {
         var matches=MatchSources(settings,query.Search,query.ActionKeyword);
         var results=new List<Result>(commandResults);
-        foreach(var m in matches) if(Build(m,m.Text,false,settings.PreferExplicitSearch) is Result result)results.Add(result);
+        var visible=new List<Match>();
+        int remaining=MaxWebResults;
+        foreach(var m in matches)
+        {
+            token.ThrowIfCancellationRequested();
+            if(remaining==0)break;
+            if(Build(m,m.Text,false,settings.PreferExplicitSearch) is not Result result)continue;
+            results.Add(result);visible.Add(m);remaining--;
+        }
         token.ThrowIfCancellationRequested();
-        if(!settings.EnableSuggestion || matches.Count==0 || matches.Any(m=>m.Explicit && m.Source.IsPrivateMode)) return results;
-        var groups=matches.Where(m=>m.Text.Length>0 && !m.Source.IsPrivateMode)
+        // Inspect every match for private explicit sources, even those beyond
+        // the display budget. Commands never consume the web result budget.
+        if(remaining==0 || !settings.EnableSuggestion || visible.Count==0 || matches.Any(m=>m.Explicit && m.Source.IsPrivateMode)) return results;
+        var groups=visible.Where(m=>m.Text.Length>0 && !m.Source.IsPrivateMode)
             .GroupBy(m=>m.Text,StringComparer.Ordinal).ToArray();
         if(groups.Length==0) return results;
         token.ThrowIfCancellationRequested();
@@ -362,8 +380,19 @@ internal sealed class WebSearchEngine
             token.ThrowIfCancellationRequested();
             var suggestions=await SuggestionsAsync(settings.Suggestion,group.Key,token).ConfigureAwait(false);
             foreach(var m in group)
+            {
                 foreach(var suggestion in suggestions.Where(x=>x!=m.Text).Take(settings.MaxSuggestions))
-                    if(Build(m,suggestion,true,settings.PreferExplicitSearch) is Result suggestionResult)results.Add(suggestionResult);
+                {
+                    token.ThrowIfCancellationRequested();
+                    if(Build(m,suggestion,true,settings.PreferExplicitSearch) is not Result suggestionResult)continue;
+                    results.Add(suggestionResult);
+                    if(--remaining==0)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        return results;
+                    }
+                }
+            }
         }
         token.ThrowIfCancellationRequested();
         return results;

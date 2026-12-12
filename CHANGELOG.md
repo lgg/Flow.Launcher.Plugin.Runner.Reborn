@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.1.1
+
+- Recover oversized damaged Web Search settings while preserving the original and rejecting stale writes.
+- Limit combined web results to 200 per query, preserving primary searches and command results.
+- Reject stale copy-URL actions after a source changes or is disabled.
+- Normalize imported autocomplete provider names and clarify backup, recovery and manual verification guidance.
+- Add regression tests for all five audit findings.
+
 ## 3.1.0
 
 - Add an optional integrated Web Search module with its own settings tab, standard sources, configurable search URLs, icons, private mode, global search, copy URL and four autocomplete providers.

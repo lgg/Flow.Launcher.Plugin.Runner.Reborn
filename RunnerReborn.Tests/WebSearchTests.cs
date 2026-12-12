@@ -280,6 +280,122 @@ public class WebSearchTests
     }
 
     [Fact]
+    public void OversizedSettingsCanBeRecoveredWithoutLosingOriginalBytes()
+    {
+        using var f=new FlowHostFixture();
+        var path=Path.Combine(f.Folder.FullName,"WebSearch.json");
+        var original=new byte[8*1024*1024+1];
+        original[0]=42;original[^1]=77;
+        File.WriteAllBytes(path,original);
+        var engine=new WebSearchEngine(f.Context);
+        Assert.True(engine.LoadFailed);
+        Assert.False(engine.Enabled);
+        var draft=engine.Draft();draft.Enabled=true;
+        engine.Save(draft);
+        Assert.False(engine.LoadFailed);
+        var backup=Assert.Single(Directory.GetFiles(f.Folder.FullName,"WebSearch.json.recovery-*"));
+        Assert.Equal(original,File.ReadAllBytes(backup));
+        Assert.True(new WebSearchEngine(f.Context).Enabled);
+    }
+
+    [Fact]
+    public void OversizedFileChangedAfterLoadCannotBeOverwritten()
+    {
+        using var f=new FlowHostFixture();
+        var path=Path.Combine(f.Folder.FullName,"WebSearch.json");
+        var original=new byte[8*1024*1024+1];File.WriteAllBytes(path,original);
+        var engine=new WebSearchEngine(f.Context);
+        Assert.True(engine.LoadFailed);
+        original[^1]=123;File.WriteAllBytes(path,original);
+        Assert.Throws<InvalidOperationException>(()=>engine.Save(engine.Draft()));
+        Assert.Equal(original,File.ReadAllBytes(path));
+        Assert.Empty(Directory.GetFiles(f.Folder.FullName,"WebSearch.json.recovery-*"));
+    }
+
+    [Theory]
+    [InlineData("gOoGLe","Google")]
+    [InlineData("bing","Bing")]
+    [InlineData("BAIDU","Baidu")]
+    [InlineData("duckduckgo","DuckDuckGo")]
+    public void ProviderNamesAreCanonicalOnImportAndSave(string input,string expected)
+    {
+        using var f=new FlowHostFixture();
+        var path=Path.Combine(f.Folder.FullName,"legacy.json");
+        var legacy=Config(Source());legacy.Suggestion=input;
+        File.WriteAllText(path,JsonSerializer.Serialize(legacy));
+        var engine=f.Runner.WebSearch;
+        var imported=engine.Import(path);
+        Assert.Equal(expected,imported.Suggestion);
+        imported.Suggestion=input;
+        engine.Save(imported);
+        Assert.Equal(expected,imported.Suggestion);
+        Assert.Equal(expected,new WebSearchEngine(f.Context).Draft().Suggestion);
+        Assert.Equal(expected,engine.Draft().Suggestion);
+    }
+
+    [Fact]
+    public async Task PrimaryWebResultsAreBoundedWithoutDroppingCommandsOrFetchingSuggestions()
+    {
+        using var f=new FlowHostFixture(Cmd());
+        var sources=Enumerable.Range(0,WebSearchEngine.MaxWebResults+10)
+            .Select(i=>{var s=Source();s.Title="Source "+i;return s;}).ToArray();
+        var settings=Config(sources);settings.EnableSuggestion=true;
+        f.Runner.WebSearch.Save(settings);
+        var results=await f.Runner.QueryAsync(FlowHostFixture.QueryFor("a text",""),CancellationToken.None);
+        Assert.Equal(WebSearchEngine.MaxWebResults+1,results.Count);
+        Assert.Contains(results,r=>r.Title=="Open page → text");
+        Assert.Contains(results,r=>r.SubTitle=="Search Source 0");
+        Assert.DoesNotContain(results,r=>r.SubTitle=="Search Source "+WebSearchEngine.MaxWebResults);
+        Assert.Empty(f.Host.SuggestionRequests);
+    }
+
+    [Fact]
+    public async Task SuggestionsShareOneBudgetAndPrimaryResultsTakePrecedence()
+    {
+        using var f=new FlowHostFixture(Cmd());
+        var settings=Config(Source(),Source("*"));settings.EnableSuggestion=true;settings.MaxSuggestions=1000;
+        f.Runner.WebSearch.Save(settings);
+        f.Host.WebResponse=(_,_)=>Task.FromResult(JsonSerializer.Serialize(new object[]{"text",Enumerable.Range(0,1000).Select(i=>"suggestion "+i).ToArray()}));
+        var results=await f.Runner.QueryAsync(FlowHostFixture.QueryFor("a text",""),CancellationToken.None);
+        Assert.Equal(WebSearchEngine.MaxWebResults+1,results.Count);
+        Assert.Contains(results,r=>r.Title=="Open page → text");
+        Assert.Contains(results,r=>r.Title=="text");
+        Assert.Contains(results,r=>r.Title=="a text");
+        Assert.Equal(WebSearchEngine.MaxWebResults-2,results.Count(r=>r.Title.StartsWith("suggestion ")));
+        Assert.Single(f.Host.SuggestionRequests);
+    }
+
+    [Theory]
+    [InlineData("delete")]
+    [InlineData("disable")]
+    [InlineData("url")]
+    [InlineData("privacy")]
+    [InlineData("module")]
+    public async Task StaleCopyMenuCannotCopyAfterSourceChanges(string change)
+    {
+        using var f=new FlowHostFixture();
+        var engine=f.Runner.WebSearch;engine.Save(Config(Source()));
+        var result=Assert.Single(await f.Runner.QueryAsync(FlowHostFixture.QueryFor("a text",""),CancellationToken.None));
+        var menu=Assert.Single(f.Runner.LoadContextMenus(result));
+        Assert.True(menu.Action(null!));
+        Assert.Single(f.Host.CopiedUrls);
+        f.Host.CopiedUrls.Clear();
+        var draft=engine.Draft();
+        switch(change)
+        {
+            case "delete": draft.SearchSources.Clear();break;
+            case "disable": draft.SearchSources[0].Enabled=false;break;
+            case "url": draft.SearchSources[0].Url="https://example.net/?q={q}";break;
+            case "privacy": draft.SearchSources[0].IsPrivateMode=true;break;
+            case "module": draft.Enabled=false;break;
+        }
+        engine.Save(draft);
+        Assert.Empty(f.Runner.LoadContextMenus(result));
+        Assert.False(menu.Action(null!));
+        Assert.Empty(f.Host.CopiedUrls);
+    }
+
+    [Fact]
     public void InvalidSaveCannotReplaceActiveSettings()
     {
         using var f=new FlowHostFixture();
