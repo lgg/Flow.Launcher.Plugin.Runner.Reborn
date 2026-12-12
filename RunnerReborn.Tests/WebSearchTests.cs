@@ -447,6 +447,41 @@ public class WebSearchTests
     }
 
     [Fact]
+    public void SettingsSnapshotHashesAndParsesOneLockedFile()
+    {
+        using var f=new FlowHostFixture();
+        var path=Path.Combine(f.Folder.FullName,"snapshot.json");
+        var bytes=JsonSerializer.SerializeToUtf8Bytes(Config(Source()));
+        File.WriteAllBytes(path,bytes);
+        var loaded=WebSearchEngine.ReadSnapshot(path,out var fingerprint,()=>{
+            Assert.Throws<IOException>(()=>File.WriteAllText(path,"{}"));
+        });
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),fingerprint);
+        Assert.True(loaded.Enabled);
+        Assert.Single(loaded.SearchSources);
+    }
+
+    [Fact]
+    public async Task RunningIconImportCanBeCancelledWithoutReleasingWorkerCapacityEarly()
+    {
+        using var entered=new ManualResetEventSlim();
+        using var release=new ManualResetEventSlim();
+        using var cancel=new CancellationTokenSource();
+        var running=WebSearchEngine.RunIconWorkAsync(()=>{entered.Set();release.Wait(TimeSpan.FromSeconds(5));return 1;},cancel.Token);
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+            cancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>running.WaitAsync(TimeSpan.FromSeconds(2)));
+            var next=WebSearchEngine.RunIconWorkAsync(()=>2,CancellationToken.None);
+            Assert.False(next.IsCompleted);
+            release.Set();
+            Assert.Equal(2,await next.WaitAsync(TimeSpan.FromSeconds(5)));
+        }
+        finally {release.Set();}
+    }
+
+    [Fact]
     public void InvalidSaveCannotReplaceActiveSettings()
     {
         using var f=new FlowHostFixture();

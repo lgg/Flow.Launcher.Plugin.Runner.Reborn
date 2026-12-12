@@ -72,6 +72,7 @@ public class WebSearchUiTests
             using var f=new FlowHostFixture(new Command{Shortcut="fixture",Path="https://example.org/",IconMode=CommandIconMode.Default});
             var panel=Panel(f);
             using var visual=new SettingsVisualHost(panel.Root);
+            Assert.False(Named<Button>(panel.Web,"CancelImportButton").IsEnabled);
             Assert.Equal("Commands",Assert.IsType<TabItem>(panel.Tabs.Items[0]).Header);
             Assert.Equal("Web Search",Assert.IsType<TabItem>(panel.Tabs.Items[1]).Header);
             Assert.Equal(Visibility.Visible,panel.Commands.Visibility);

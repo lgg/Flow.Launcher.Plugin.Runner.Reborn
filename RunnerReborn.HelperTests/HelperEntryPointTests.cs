@@ -63,4 +63,21 @@ public class HelperEntryPointTests
             Assert.Equal(mode=="fallback"?@"C:\fixture":@"C:\work",child.WorkingDirectory);
         }
     }
+
+    [Fact]
+    public async System.Threading.Tasks.Task MissingRemotePlacementSignalLaunchesWithoutMoving()
+    {
+        int launches=0;
+        var ops=new ElevatedLaunchService.Operations{
+            FileExists=_=>true,DirectoryExists=_=>true,
+            Start=_=>{launches++;return null;},
+            Snapshot=_=>throw new InvalidOperationException("Stale placement must not capture"),
+            PositionHint=(_,_)=>throw new InvalidOperationException("Stale placement must not inject hint"),
+            Place=(_,_,_,_,_)=>throw new InvalidOperationException("Stale placement must not move"),
+            PlaceGuarded=(_,_,_,_,_,_)=>throw new InvalidOperationException("Missing guard must not move")
+        };
+        var request=new HelperLaunchRequest("display",@"C:\fixture\app.exe","","",false,false,PlacementToken:Guid.NewGuid().ToString("N"));
+        Assert.Equal(0,await global::Program.RunAsync(request.ToArguments(),(_,_,_,_)=>0,ops));
+        Assert.Equal(1,launches);
+    }
 }

@@ -30,7 +30,7 @@
     <Button Content="Delete" Click="Delete_Click" Style="{StaticResource FluentSecondaryButton}" Margin="0,0,6,4"/>
     <Button Content="Move up" Click="Up_Click" Style="{StaticResource FluentSecondaryButton}" Margin="0,0,6,4"/>
     <Button Content="Move down" Click="Down_Click" Style="{StaticResource FluentSecondaryButton}" Margin="0,0,6,4"/>
-    <Button Content="Cancel import" Click="CancelImport_Click" Margin="0,0,6,4"/>
+    <Button x:Name="CancelImportButton" Content="Cancel import" Click="CancelImport_Click" IsEnabled="False" Style="{StaticResource FluentSecondaryButton}" Margin="0,0,6,4"/>
     <Button Content="Import settings" Click="Import_Click" Style="{StaticResource FluentSecondaryButton}" Margin="0,0,6,4"/>
     <Button Content="Restore defaults" Click="Defaults_Click" Style="{StaticResource FluentSecondaryButton}" Margin="0,0,6,4"/>
    </WrapPanel>
@@ -39,7 +39,7 @@
      <TextBlock Text="Search URL (use {q} for the query)" Foreground="{DynamicResource Color04B}"/>
      <TextBox x:Name="SourceUrl" Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FluentTextBox}" Margin="0,4,0,8"/>
      <TextBlock Text="Icon" Foreground="{DynamicResource Color04B}"/>
-     <StackPanel Orientation="Horizontal" Margin="0,4,0,6"><Image x:Name="IconPreview" Width="28" Height="28" Margin="0,0,8,0"/><TextBlock Text="{Binding Icon}" TextWrapping="Wrap" Foreground="{DynamicResource Color05B}" VerticalAlignment="Center"/></StackPanel>
+     <Grid Margin="0,4,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Image x:Name="IconPreview" Width="28" Height="28" HorizontalAlignment="Left"/><TextBlock Grid.Column="1" Text="{Binding Icon}" ToolTip="{Binding Icon}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Color05B}" VerticalAlignment="Center"/></Grid>
      <WrapPanel><Button Content="Choose icon" Click="Icon_Click" Style="{StaticResource FluentSecondaryButton}" Margin="0,0,6,4"/>
       <Button Content="Default icon" Click="ResetIcon_Click" Style="{StaticResource FluentSecondaryButton}" Margin="0,0,6,4"/></WrapPanel>
     </StackPanel>

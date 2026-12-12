@@ -1,4 +1,4 @@
 {
-  "version": "3.1.1",
-  "reason": "Audit A11-A15 remediation and regression verification"
+  "version": "3.1.2",
+  "reason": "Audit A16-A19 A21-A27 and persistent settings navigation regression"
 }

@@ -105,3 +105,10 @@ Use the owner-authorized, successfully built test package for local acceptance. 
 Latest verified test package: [v3.0.2](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197/artifacts/15710953699), [CI run 47091388197](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/actions/runs/47091388197). Automated selector geometry and all other 5,270 checks passed. The owner subsequently accepted the final desktop build. Individual checklist combinations not explicitly reported remain available for release validation; do not infer them from coverage.
 
 Public release now available: [v3.0.2](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/releases/tag/v3.0.2). It contains exactly the previously accepted ZIP; no new application code or binary was introduced. Store installation remains pending external approval.
+
+### 3.1.2 focused desktop regression checks
+
+- [ ] Expand/collapse Reborn settings repeatedly in Flow Launcher, switch Commands/Web Search, resize the settings window, scroll and edit sources in light and dark themes. Both tab headers must remain visible within the panel.
+- [ ] Cancel icon import with a slow or unavailable source; the editor remains usable and a cancelled import cannot replace the draft.
+- [ ] Test overlapping elevated launches of the same target, including cancellation or delayed UAC approval; the superseded helper must not relocate an existing window. Alternate-user UAC may prevent placement coordination; launch should still work.
+- [ ] Test Explorer recovery after a temporarily unresponsive Shell and mixed private/global web searches without external suggestion traffic.

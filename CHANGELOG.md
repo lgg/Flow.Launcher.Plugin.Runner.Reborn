@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.1.2
+
+- Fix settings navigation with an explicit, host-independent tab header template; constrain narrow layouts and long icon labels.
+- Bound URL expansion, keep file hashing and parsing on one handle, explain result limits, and suppress autocomplete whenever a matching search source is private.
+- Limit WinRT icon work, allow one bounded Explorer discovery recovery and move Web Search imports off the UI thread with cancellation.
+- Coordinate elevated window relocation through cancellable session-local guards; preserve previous command settings on failed host writes.
+- Pin workflow action revisions and safely resume partial release publication using the verified ZIP.
+- Add regression coverage for tab visibility, privacy, limits, recovery, cancellation and release contracts.
+
 ## 3.1.1
 
 - Recover oversized damaged Web Search settings while preserving the original and rejecting stale writes.

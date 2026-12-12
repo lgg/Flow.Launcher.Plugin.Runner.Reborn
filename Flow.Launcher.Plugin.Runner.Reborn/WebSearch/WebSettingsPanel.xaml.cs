@@ -80,11 +80,11 @@ public partial class WebSettingsPanel : UserControl
             var baseline=JsonSerializer.Serialize(original);
             var originalLimit=Limit.Text;
             using var operation=new CancellationTokenSource();
-            _import=operation;
+            _import=operation;CancelImportButton.IsEnabled=true;
             Status.Text="Importing search sources and icons…";
             WebSettings imported;
             try { imported=await _engine.ImportAsync(dialog.FileName,operation.Token); }
-            finally {_import=null;}
+            finally {_import=null;CancelImportButton.IsEnabled=false;}
             if(_detached || !ReferenceEquals(_draft,original) || JsonSerializer.Serialize(_draft)!=baseline || Limit.Text!=originalLimit)
             { Status.Text="Import not applied: the editor changed during import.";return; }
             imported.Revision=original.Revision;
@@ -110,10 +110,10 @@ public partial class WebSettingsPanel : UserControl
             if(_import!=null)return;
             var oldIcon=s.Icon;var oldCustom=s.CustomIcon;
             using var operation=new CancellationTokenSource();
-            _import=operation;
+            _import=operation;CancelImportButton.IsEnabled=true;
             string icon;
             try {icon=await WebSearchEngine.StoreIconAsync(dialog.FileName,operation.Token);}
-            finally {_import=null;}
+            finally {_import=null;CancelImportButton.IsEnabled=false;}
             if(_detached || !_draft.SearchSources.Contains(s) || s.Icon!=oldIcon || s.CustomIcon!=oldCustom)return;
             s.Icon=icon;s.CustomIcon=true;RefreshSelection(s);
         }

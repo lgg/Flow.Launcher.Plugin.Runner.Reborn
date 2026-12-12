@@ -95,7 +95,8 @@ internal sealed class RemotePlacementCoordinator
                 var oldest=_slots.OrderBy(x=>x.Value.Sequence).First();
                 if(oldest.Value.Guard!=null)
                 {
-                    if(!oldest.Value.Guard.Supersede())return false;
+                    try {if(!oldest.Value.Guard.Supersede())return false;}
+                    catch(Exception ex) when(ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException){return false;}
                     oldest.Value.Guard.Dispose();
                 }
                 _slots.Remove(oldest.Key);

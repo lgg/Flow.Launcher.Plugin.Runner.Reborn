@@ -61,10 +61,7 @@ internal sealed class WebSearchEngine
         if (!File.Exists(_file)) return;
         try
         {
-            using var stream=File.OpenRead(_file);
-            _fileFingerprint=Convert.ToHexString(SHA256.HashData(stream));
-            stream.Position=0;
-            _active=Read(stream,false); _active.Revision=0;
+            _active=ReadSnapshot(_file,out _fileFingerprint); _active.Revision=0;
         }
         catch (Exception ex) { _loadFailed=true; Warn("Web search settings could not be loaded: "+ex.Message); }
     }
@@ -188,6 +185,16 @@ internal sealed class WebSearchEngine
             throw new InvalidDataException("Invalid Unicode in web search settings.");
     }
 
+    internal static WebSettings ReadSnapshot(string path,out string? fingerprint,Action? afterHash=null)
+    {
+        fingerprint=null;
+        using var stream=File.OpenRead(path);
+        fingerprint=Convert.ToHexString(SHA256.HashData(stream));
+        afterHash?.Invoke();
+        stream.Position=0;
+        return Read(stream,false);
+    }
+
     internal static WebSettings Read(string path,bool import)
     {
         using var stream=File.OpenRead(path);
@@ -238,13 +245,21 @@ internal sealed class WebSearchEngine
     internal static async Task<T> RunIconWorkAsync<T>(Func<T> work,CancellationToken token)
     {
         await ImportGate.WaitAsync(token).ConfigureAwait(false);
+        Task<T> worker;
+        try {worker=Task.Run(work,token);}
+        catch {ImportGate.Release();throw;}
         try
         {
-            var result=await Task.Run(work,token).ConfigureAwait(false);
+            var result=await worker.WaitAsync(token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             return result;
         }
-        finally {ImportGate.Release();}
+        finally
+        {
+            if(worker.IsCompleted){_ = worker.Exception;ImportGate.Release();}
+            else _=worker.ContinueWith(completed=>{_ = completed.Exception;ImportGate.Release();},
+                CancellationToken.None,TaskContinuationOptions.ExecuteSynchronously,TaskScheduler.Default);
+        }
     }
 
     internal static string StoreIcon(string path)
