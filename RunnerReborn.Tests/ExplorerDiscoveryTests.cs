@@ -142,6 +142,44 @@ public class ExplorerDiscoveryTests
         Assert.Equal(@"C:\retry",await coordinator.GetAsync(()=>new(){@"C:\retry"},TimeSpan.FromSeconds(5)));
     }
 
+    [Fact] public async Task StalledDiscoveryGetsOneBoundedReplacement()
+    {
+        long now=0;
+        var coordinator=new ExplorerPathsService.DiscoveryCoordinator(()=>now);
+        using var release=new ManualResetEventSlim();
+        using var entered=new CountdownEvent(2);
+        List<string> Block()
+        {
+            entered.Signal();
+            if(!release.Wait(TimeSpan.FromSeconds(5)))throw new TimeoutException();
+            return new(){@"C:\old"};
+        }
+        try
+        {
+            Assert.Null(await coordinator.GetAsync(Block,TimeSpan.FromMilliseconds(20)));
+            now+=ExplorerPathsService.DiscoveryCoordinator.RecoveryDelayMs;
+            Assert.Null(await coordinator.GetAsync(Block,TimeSpan.FromMilliseconds(20)));
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+            now+=ExplorerPathsService.DiscoveryCoordinator.RecoveryDelayMs;
+            Assert.Null(await coordinator.GetAsync(()=>throw new InvalidOperationException("third worker must not start"),TimeSpan.FromMilliseconds(20)));
+        }
+        finally {release.Set();}
+    }
+
+    [Fact] public async Task StalledDiscoveryCanRecoverWithFreshResult()
+    {
+        long now=0;
+        var coordinator=new ExplorerPathsService.DiscoveryCoordinator(()=>now);
+        using var release=new ManualResetEventSlim();
+        try
+        {
+            Assert.Null(await coordinator.GetAsync(()=>{release.Wait(TimeSpan.FromSeconds(5));return new(){@"C:\old"};},TimeSpan.FromMilliseconds(20)));
+            now+=ExplorerPathsService.DiscoveryCoordinator.RecoveryDelayMs;
+            Assert.Equal(@"C:\fresh",await coordinator.GetAsync(()=>new(){@"C:\fresh"},TimeSpan.FromSeconds(2)));
+        }
+        finally {release.Set();}
+    }
+
     [Fact] public async Task TimedOutCallerDoesNotStartConcurrentComDiscovery()
     {
         using var entered=new ManualResetEventSlim();

@@ -1,6 +1,9 @@
 using System;
 using System.Buffers.Binary;
 using System.IO;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
@@ -76,6 +79,34 @@ internal static class AppExecutionAliasIcon
 
     internal static string Resolve(string path) => Resolve(path, ReadAliasIdentity, GetLogo);
 
+    private static readonly LogoWorkCoordinator LogoWork=new();
+    internal sealed class LogoWorkCoordinator
+    {
+        private readonly object _gate=new();
+        private readonly Dictionary<string,Task<string?>> _running=new(StringComparer.OrdinalIgnoreCase);
+        private const int Capacity=4;
+        internal async Task<string?> GetAsync(string key,Func<Task<string?>> load,TimeSpan timeout)
+        {
+            Task<string?> task;
+            lock(_gate)
+            {
+                foreach(var finished in _running.Where(x=>x.Value.IsCompleted).Select(x=>x.Key).ToArray())
+                    _running.Remove(finished);
+                if(!_running.TryGetValue(key,out task!))
+                {
+                    if(_running.Count>=Capacity)return null;
+                    task=Task.Run(async ()=>{
+                        try { return await load().ConfigureAwait(false); }
+                        catch(Exception ex) when(ex is COMException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException or TimeoutException or System.Security.SecurityException or OperationCanceledException) { return null; }
+                    });
+                    _running.Add(key,task);
+                }
+            }
+            try { return await task.WaitAsync(timeout).ConfigureAwait(false); }
+            catch(TimeoutException) {return null;}
+        }
+    }
+
     private static string? GetLogo(string aumid)
     {
         // WinRT can complete asynchronously. Run the entire operation on a
@@ -84,7 +115,7 @@ internal static class AppExecutionAliasIcon
         // also bounds retries on temporarily unavailable registrations.
         try
         {
-            return Task.Run(async () =>
+            return LogoWork.GetAsync(aumid,async () =>
             {
                 var app = AppInfo.GetFromAppUserModelId(aumid);
                 if (app == null || !string.Equals(app.AppUserModelId, aumid, StringComparison.OrdinalIgnoreCase))
@@ -93,7 +124,7 @@ internal static class AppExecutionAliasIcon
                 if (random.Size == 0 || random.Size > MaxLogoBytes) return null;
                 using var stream = random.AsStreamForRead();
                 return EncodeLogo(stream);
-            }).WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
+            },TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
         }
         catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or
             ArgumentException or NotSupportedException or InvalidOperationException or TimeoutException or

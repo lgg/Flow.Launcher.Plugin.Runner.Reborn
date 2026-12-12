@@ -13,7 +13,7 @@ internal static class ExplorerPathsService
     private static readonly DiscoveryCoordinator Discovery = new();
 
     // Shell.Application is COM-based and may stall when Explorer is unresponsive.
-    // Use one background STA discovery at a time; a timeout never blocks the launcher UI.
+    // Share one healthy STA worker; allow one replacement for a stuck worker.
     public static Task<string?> GetForemostPathAsync() =>
         Discovery.GetAsync(GetOpenExplorerPaths,TimeSpan.FromSeconds(2));
 
@@ -21,14 +21,21 @@ internal static class ExplorerPathsService
     {
         private readonly object _gate = new();
         private Task<string?>? _discovery;
+        private readonly List<Task<string?>> _workers=new();
+        private readonly Func<long> _clock;
+        private long _started;
+        internal DiscoveryCoordinator(Func<long>? clock=null) => _clock=clock??(()=>Environment.TickCount64);
+        internal const long RecoveryDelayMs=10000;
 
         internal async Task<string?> GetAsync(Func<List<string>> discover,TimeSpan timeout,Action<Thread>? startThread=null)
         {
             Task<string?> discovery;
             lock (_gate)
             {
-                if (_discovery == null || _discovery.IsCompleted)
+                _workers.RemoveAll(task=>task.IsCompleted);
+                if (_discovery == null || _discovery.IsCompleted || _clock()-_started>=RecoveryDelayMs)
                 {
+                    if(_workers.Count>=2)return null;
                     var completion = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
                     var thread = new Thread(() =>
                     {
@@ -37,6 +44,8 @@ internal static class ExplorerPathsService
                     }) { IsBackground = true, Name = "Runner Reborn Explorer discovery" };
                     thread.SetApartmentState(ApartmentState.STA);
                     _discovery = completion.Task;
+                    _workers.Add(_discovery);
+                    _started=_clock();
                     try
                     {
                         if (startThread==null) thread.Start();

@@ -8,6 +8,9 @@ using Flow.Launcher.Plugin.Runner.Reborn;
 using Flow.Launcher.Plugin.Runner.Reborn.Services;
 using Xunit;
 
+using System.Threading;
+using System.Threading.Tasks;
+
 namespace RunnerReborn.Tests;
 
 public class AppExecutionAliasIconTests
@@ -214,5 +217,28 @@ public class AppExecutionAliasIconTests
             Assert.Null(AppExecutionAliasIcon.DecodeLogo(AppExecutionAliasIcon.DataPrefix + "!"));
             Assert.Null(AppExecutionAliasIcon.EncodeLogo(new MemoryStream(new byte[] { 1, 2, 3 })));
         });
+    }
+
+    [Fact]
+    public async Task LogoWorkersShareIdentityAndHaveHardConcurrencyLimit()
+    {
+        var coordinator=new AppExecutionAliasIcon.LogoWorkCoordinator();
+        var completion=new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int calls=0;
+        Task<string?> Load(){Interlocked.Increment(ref calls);return completion.Task;}
+        var first=coordinator.GetAsync("same",Load,TimeSpan.FromSeconds(5));
+        var duplicate=coordinator.GetAsync("SAME",Load,TimeSpan.FromSeconds(5));
+        var other=new[]{coordinator.GetAsync("2",Load,TimeSpan.FromSeconds(5)),coordinator.GetAsync("3",Load,TimeSpan.FromSeconds(5)),coordinator.GetAsync("4",Load,TimeSpan.FromSeconds(5))};
+        try
+        {
+            Assert.Null(await coordinator.GetAsync("overflow",Load,TimeSpan.FromSeconds(5)));
+            Assert.Null(await coordinator.GetAsync("same",Load,TimeSpan.FromMilliseconds(10)));
+            completion.SetResult("icon");
+            Assert.Equal("icon",await first);Assert.Equal("icon",await duplicate);
+            foreach(var task in other)Assert.Equal("icon",await task);
+            Assert.Equal(4,calls);
+            Assert.Equal("fresh",await coordinator.GetAsync("overflow",()=>Task.FromResult<string?>("fresh"),TimeSpan.FromSeconds(5)));
+        }
+        finally {completion.TrySetResult(null);}
     }
 }
