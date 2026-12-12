@@ -2,6 +2,8 @@ using System;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.ComponentModel;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 
 namespace Flow.Launcher.Plugin.Runner.Reborn.WebSearch;
@@ -16,27 +18,44 @@ public sealed class SearchSource : INotifyPropertyChanged
         set { if(_previewPath==value)return;_previewPath=value;PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(PreviewPath))); }
     }
     public event PropertyChangedEventHandler? PropertyChanged;
-    public string Title { get; set; } = "";
-    public string ActionKeyword { get; set; } = "";
-    public string Url { get; set; } = "";
-    public string Icon { get; set; } = "web_search.png";
-    public bool CustomIcon { get; set; }
-    public bool IsPrivateMode { get; set; }
-    public bool Enabled { get; set; } = true;
+    private string _title="",_actionKeyword="",_url="",_icon="web_search.png";
+    private bool _customIcon,_isPrivateMode,_enabled=true;
+    private void Set<T>(ref T field,T value,[CallerMemberName] string? name=null)
+    {
+        if(EqualityComparer<T>.Default.Equals(field,value))return;
+        field=value;PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(name));
+    }
+    public string Title {get=>_title;set=>Set(ref _title,value);}
+    public string ActionKeyword {get=>_actionKeyword;set=>Set(ref _actionKeyword,value);}
+    public string Url {get=>_url;set=>Set(ref _url,value);}
+    public string Icon {get=>_icon;set=>Set(ref _icon,value);}
+    public bool CustomIcon {get=>_customIcon;set=>Set(ref _customIcon,value);}
+    public bool IsPrivateMode {get=>_isPrivateMode;set=>Set(ref _isPrivateMode,value);}
+    public bool Enabled {get=>_enabled;set=>Set(ref _enabled,value);}
     internal SearchSource Copy() => new(){Title=Title,ActionKeyword=ActionKeyword,Url=Url,Icon=Icon,CustomIcon=CustomIcon,IsPrivateMode=IsPrivateMode,Enabled=Enabled};
 }
 
-public sealed class WebSettings
+public sealed class WebSettings : INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void Set<T>(ref T field,T value,[CallerMemberName] string? name=null)
+    {
+        if(EqualityComparer<T>.Default.Equals(field,value))return;
+        field=value;PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(name));
+    }
     [JsonIgnore] internal long? Revision { get; set; }
     [JsonIgnore] internal string? PendingLimit { get; set; }
     [JsonIgnore] internal Guid EditorId { get; set; }
-    public bool Enabled { get; set; }
-    public bool EnableSuggestion { get; set; }
-    public bool PreferExplicitSearch { get; set; } = true;
-    public int MaxSuggestions { get; set; } = 1;
-    public string Suggestion { get; set; } = "Google";
-    public ObservableCollection<SearchSource> SearchSources { get; set; } = new()
+    private bool _enabled,_enableSuggestion,_preferExplicitSearch=true;
+    private int _maxSuggestions=1;
+    private string _suggestion="Google";
+    public bool Enabled {get=>_enabled;set=>Set(ref _enabled,value);}
+    public bool EnableSuggestion {get=>_enableSuggestion;set=>Set(ref _enableSuggestion,value);}
+    public bool PreferExplicitSearch {get=>_preferExplicitSearch;set=>Set(ref _preferExplicitSearch,value);}
+    public int MaxSuggestions {get=>_maxSuggestions;set=>Set(ref _maxSuggestions,value);}
+    public string Suggestion {get=>_suggestion;set=>Set(ref _suggestion,value);}
+    public ObservableCollection<SearchSource> SearchSources {get=>_searchSources;set=>Set(ref _searchSources,value);}
+    private ObservableCollection<SearchSource> _searchSources = new()
     {
             new SearchSource
             {

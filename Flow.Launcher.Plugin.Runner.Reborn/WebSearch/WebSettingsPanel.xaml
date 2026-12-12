@@ -50,13 +50,14 @@
      <TextBlock Text="Autocomplete provider" Margin="0,8,0,4" Foreground="{DynamicResource Color04B}"/>
      <ComboBox x:Name="Provider" IsEnabled="{Binding EnableSuggestion}" SelectedItem="{Binding Suggestion}" Style="{StaticResource FluentComboBox}"/>
      <TextBlock TextWrapping="Wrap" Text="Maximum suggestions per source (1–1000; 200 web results total)" Margin="0,8,0,4" Foreground="{DynamicResource Color04B}"/>
-     <TextBox x:Name="Limit"  Style="{StaticResource FluentTextBox}"/>
+     <TextBox x:Name="Limit" TextChanged="LimitChanged" Style="{StaticResource FluentTextBox}"/>
      <TextBlock Text="Autocomplete sends typed text to the selected provider. If any matching source is private, all suggestions for that query are suppressed." TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource Color04B}"/>
     </StackPanel>
    </GroupBox>
    <WrapPanel Margin="0,10,0,0">
-    <Button Content="Save" Click="Save_Click" Style="{StaticResource FluentButton}" Margin="0,0,8,0"/>
-    <Button Content="Discard changes" Click="Discard_Click" Style="{StaticResource FluentSecondaryButton}"/>
+    <Button x:Name="SaveButton" Content="Save" IsEnabled="False" Click="Save_Click" Style="{StaticResource FluentButton}" Margin="0,0,8,0"/>
+    <Button x:Name="DiscardButton" Content="Discard changes" IsEnabled="False" Click="Discard_Click" Style="{StaticResource FluentSecondaryButton}"/>
+    <TextBlock x:Name="SaveState" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Color04B}" AutomationProperties.LiveSetting="Polite"/>
    </WrapPanel>
   </StackPanel>
  </ScrollViewer>

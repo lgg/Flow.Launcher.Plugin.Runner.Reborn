@@ -1,5 +1,11 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Globalization;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Text.Json;
@@ -21,6 +27,11 @@ public partial class WebSettingsPanel : UserControl
     private Point _dragStart;
     private SearchSource? _dragSource;
     private string _baseline="";
+    private int _baselineLimit;
+    private bool _ready,_saving;
+    private WebSettings? _observedDraft;
+    private ObservableCollection<SearchSource>? _observedSources;
+    private readonly HashSet<SearchSource> _observedItems=new();
     private bool _detached;
     private CancellationTokenSource? _import;
     private void CancelImport_Click(object sender,RoutedEventArgs e)=>_import?.Cancel();
@@ -31,21 +42,86 @@ public partial class WebSettingsPanel : UserControl
         _draft=engine.EditDraft();
         InitializeComponent();
         Provider.ItemsSource=WebSearchEngine.Providers;
+        SetBaseline(engine.Draft());
         SetDraft(_draft);
-        _baseline=JsonSerializer.Serialize(engine.Draft());
+        _ready=true;
+        UpdateSaveState();
         if(_draft.Revision!=engine.Draft().Revision)Status.Text="Recovered edits from an older revision. Review and discard or copy them before saving a fresh draft.";
         if(engine.LoadFailed) Status.Text="Saved settings could not be read. Saving creates a recovery copy of the previous file.";
         Unloaded+=OnPanelUnloaded;
         Loaded+=(_,_)=>ResumeDraft();
     }
 
+    private void SetBaseline(WebSettings saved)
+    {
+        _baseline=JsonSerializer.Serialize(saved);
+        _baselineLimit=saved.MaxSuggestions;
+    }
+
+    private void DetachDraft()
+    {
+        if(_observedDraft!=null)_observedDraft.PropertyChanged-=DraftChanged;
+        _observedDraft=null;
+        DetachSources();
+    }
+
+    private void DetachSources()
+    {
+        if(_observedSources!=null)_observedSources.CollectionChanged-=SourcesChanged;
+        _observedSources=null;
+        foreach(var source in _observedItems)source.PropertyChanged-=SourcePropertyChanged;
+        _observedItems.Clear();
+    }
+
+    private void ObserveSources()
+    {
+        DetachSources();
+        _observedSources=_draft.SearchSources;
+        _observedSources.CollectionChanged+=SourcesChanged;
+        foreach(var source in _observedSources)
+            if(_observedItems.Add(source))source.PropertyChanged+=SourcePropertyChanged;
+    }
+
+    private void SourcesChanged(object? sender,NotifyCollectionChangedEventArgs e)
+    {
+        // Reset, move, replace and duplicate references all use the same
+        // subscription reconciliation; removed items cannot dirty this editor.
+        ObserveSources();
+        UpdateSaveState();
+    }
+
+    private void DraftChanged(object? sender,PropertyChangedEventArgs e)
+    {
+        if(e.PropertyName==nameof(WebSettings.SearchSources))ObserveSources();
+        UpdateSaveState();
+    }
+
+    private void SourcePropertyChanged(object? sender,PropertyChangedEventArgs e)
+    {
+        if(e.PropertyName!=nameof(SearchSource.PreviewPath))UpdateSaveState();
+    }
+
+    private void LimitChanged(object sender,TextChangedEventArgs e)=>UpdateSaveState();
+
+    private void UpdateSaveState()
+    {
+        if(!_ready)return;
+        var dirty=IsDirty();
+        SaveButton.IsEnabled=!_saving && _import==null && (dirty || _engine.LoadFailed);
+        DiscardButton.IsEnabled=!_saving && _import==null && dirty;
+        SaveState.Text=_saving?"Saving…":_import!=null?"Importing…":_engine.LoadFailed?"Settings need recovery":dirty?"Unsaved changes":"All changes saved";
+    }
+
     private void SetDraft(WebSettings settings)
     {
+        DetachDraft();
         _draft=settings;
         foreach(var source in settings.SearchSources)UpdateIconPath(source);
         DataContext=settings;
         Limit.Text=settings.PendingLimit ?? settings.MaxSuggestions.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if(settings.SearchSources.Count>0) Sources.SelectedIndex=0;
+        _observedDraft=settings;settings.PropertyChanged+=DraftChanged;ObserveSources();
+        UpdateSaveState();
     }
 
     private void Add_Click(object sender,RoutedEventArgs e)
@@ -80,11 +156,11 @@ public partial class WebSettingsPanel : UserControl
             var baseline=JsonSerializer.Serialize(original);
             var originalLimit=Limit.Text;
             using var operation=new CancellationTokenSource();
-            _import=operation;CancelImportButton.IsEnabled=true;
+            _import=operation;CancelImportButton.IsEnabled=true;UpdateSaveState();
             Status.Text="Importing search sources and icons…";
             WebSettings imported;
             try { imported=await _engine.ImportAsync(dialog.FileName,operation.Token); }
-            finally {_import=null;CancelImportButton.IsEnabled=false;}
+            finally {_import=null;CancelImportButton.IsEnabled=false;UpdateSaveState();}
             if(_detached || !ReferenceEquals(_draft,original) || JsonSerializer.Serialize(_draft)!=baseline || Limit.Text!=originalLimit)
             { Status.Text="Import not applied: the editor changed during import.";return; }
             imported.Revision=original.Revision;
@@ -99,7 +175,7 @@ public partial class WebSettingsPanel : UserControl
     private void Defaults_Click(object sender,RoutedEventArgs e)
     { if(!ConfirmReplace())return;SetDraft(new WebSettings{Enabled=_draft.Enabled,Revision=_draft.Revision,EditorId=_draft.EditorId});Status.Text="Defaults loaded into the draft. Save to apply."; }
     private void Discard_Click(object sender,RoutedEventArgs e)
-    { if(!ConfirmReplace())return;var id=_draft.EditorId;_engine.ForgetDraft(id);var current=_engine.Draft();current.EditorId=id;SetDraft(current);_baseline=JsonSerializer.Serialize(_draft);Status.Text="Unsaved changes discarded."; }
+    { if(!ConfirmReplace())return;var id=_draft.EditorId;_engine.ForgetDraft(id);var current=_engine.Draft();current.EditorId=id;SetBaseline(current);SetDraft(current);Status.Text="Unsaved changes discarded."; }
     private async void Icon_Click(object sender,RoutedEventArgs e)
     {
         if(Sources.SelectedItem is not SearchSource s)return;
@@ -110,10 +186,10 @@ public partial class WebSettingsPanel : UserControl
             if(_import!=null)return;
             var oldIcon=s.Icon;var oldCustom=s.CustomIcon;
             using var operation=new CancellationTokenSource();
-            _import=operation;CancelImportButton.IsEnabled=true;
+            _import=operation;CancelImportButton.IsEnabled=true;UpdateSaveState();
             string icon;
             try {icon=await WebSearchEngine.StoreIconAsync(dialog.FileName,operation.Token);}
-            finally {_import=null;CancelImportButton.IsEnabled=false;}
+            finally {_import=null;CancelImportButton.IsEnabled=false;UpdateSaveState();}
             if(_detached || !_draft.SearchSources.Contains(s) || s.Icon!=oldIcon || s.CustomIcon!=oldCustom)return;
             s.Icon=icon;s.CustomIcon=true;RefreshSelection(s);
         }
@@ -134,7 +210,14 @@ public partial class WebSettingsPanel : UserControl
     }
 
     private bool CommitEditors() => Sources.CommitEdit(DataGridEditingUnit.Cell,true) && Sources.CommitEdit(DataGridEditingUnit.Row,true);
-    private bool IsDirty()=>JsonSerializer.Serialize(_draft)!=_baseline || Limit.Text!=_draft.MaxSuggestions.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private bool IsDirty()
+    {
+        // Compare numeric value, not formatting; keep invalid raw edits dirty.
+        if(!int.TryParse(Limit.Text,NumberStyles.Integer,CultureInfo.InvariantCulture,out int limit) || limit!=_baselineLimit)return true;
+        var snapshot=_draft.Copy();
+        snapshot.MaxSuggestions=limit;
+        return JsonSerializer.Serialize(snapshot)!=_baseline;
+    }
     private bool ConfirmReplace()
     {
         CommitEditors();
@@ -147,6 +230,7 @@ public partial class WebSettingsPanel : UserControl
     {
         _detached=false;
         _engine.ForgetDraft(_draft.EditorId);
+        UpdateSaveState();
     }
 
     // Unloaded is deferred by WPF; the root's presentation-source change
@@ -256,6 +340,9 @@ public partial class WebSettingsPanel : UserControl
 
     private bool TrySave()
     {
+        if(_saving || _import!=null)return false;
+        if(!IsDirty() && !_engine.LoadFailed)return true;
+        _saving=true;UpdateSaveState();
         try
         {
             if(!CommitEditors() || !int.TryParse(Limit.Text,System.Globalization.NumberStyles.Integer,System.Globalization.CultureInfo.InvariantCulture,out var maximum) || maximum<1 || maximum>1000)
@@ -263,11 +350,12 @@ public partial class WebSettingsPanel : UserControl
             _draft.MaxSuggestions=maximum;
             _engine.Save(_draft);
             _draft.PendingLimit=null;
-            _baseline=JsonSerializer.Serialize(_draft);
+            SetBaseline(_engine.Draft());
             Limit.Text=maximum.ToString(System.Globalization.CultureInfo.InvariantCulture);
             Status.Text="Web search settings saved.";
             return true;
         }
         catch(Exception ex){Status.Text="Could not save: "+ex.Message;return false;}
+        finally {_saving=false;UpdateSaveState();}
     }
 }

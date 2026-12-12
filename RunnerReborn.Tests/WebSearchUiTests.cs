@@ -37,6 +37,83 @@ public class WebSearchUiTests
     }
 
     [Fact]
+    public void SaveTracksEveryDraftFieldAndDisablesOnlyAfterConfirmedWrite()
+    {
+        FlowHostFixture.Sta(()=>{
+            using var f=new FlowHostFixture();
+            var panel=Panel(f);
+            using var host=new SettingsVisualHost(panel.Root);
+            panel.Tabs.SelectedIndex=1;host.Synchronize();
+            var save=Named<Button>(panel.Web,"SaveButton");
+            var discard=Named<Button>(panel.Web,"DiscardButton");
+            var state=Named<TextBlock>(panel.Web,"SaveState");
+            var draft=Assert.IsType<WebSettings>(panel.Web.DataContext);
+            var source=draft.SearchSources[0];
+            var limit=Named<TextBox>(panel.Web,"Limit");
+            Assert.False(save.IsEnabled);Assert.False(discard.IsEnabled);
+            Assert.Equal("All changes saved",state.Text);
+            void RoundTrip(Action change,Action revert)
+            {
+                change();Assert.True(save.IsEnabled);Assert.True(discard.IsEnabled);
+                Assert.Equal("Unsaved changes",state.Text);
+                revert();Assert.False(save.IsEnabled);Assert.False(discard.IsEnabled);
+            }
+            RoundTrip(()=>draft.Enabled=true,()=>draft.Enabled=false);
+            RoundTrip(()=>draft.PreferExplicitSearch=false,()=>draft.PreferExplicitSearch=true);
+            RoundTrip(()=>draft.EnableSuggestion=true,()=>draft.EnableSuggestion=false);
+            RoundTrip(()=>draft.Suggestion="Bing",()=>draft.Suggestion="Google");
+            RoundTrip(()=>source.Title="Changed",()=>source.Title="Google");
+            RoundTrip(()=>source.ActionKeyword="changed",()=>source.ActionKeyword="*");
+            var originalUrl=source.Url;
+            RoundTrip(()=>source.Url="https://example.org/{q}",()=>source.Url=originalUrl);
+            RoundTrip(()=>source.Enabled=false,()=>source.Enabled=true);
+            RoundTrip(()=>source.IsPrivateMode=true,()=>source.IsPrivateMode=false);
+            RoundTrip(()=>source.Icon="globe.png",()=>source.Icon="google.png");
+            RoundTrip(()=>source.CustomIcon=true,()=>source.CustomIcon=false);
+            RoundTrip(()=>draft.SearchSources.Move(0,1),()=>draft.SearchSources.Move(1,0));
+            RoundTrip(()=>limit.Text="2",()=>limit.Text="1");
+            limit.Text="01";Assert.False(save.IsEnabled);
+            limit.Text="invalid";Assert.True(save.IsEnabled);
+            Click(panel.Web,"Save");Assert.True(save.IsEnabled);
+            Assert.Contains("Could not save",Named<TextBlock>(panel.Web,"Status").Text);
+            limit.Text="3";Click(panel.Web,"Save");host.Synchronize();
+            Assert.False(save.IsEnabled);Assert.False(discard.IsEnabled);
+            Assert.Equal("All changes saved",state.Text);
+            Assert.Equal(3,new WebSearchEngine(f.Context).Draft().MaxSuggestions);
+            draft.Enabled=true;Assert.True(save.IsEnabled);
+            panel.Web.ConfirmReplaceDraft=()=>true;
+            Click(panel.Web,"Discard changes");host.Synchronize();
+            Assert.False(save.IsEnabled);
+            source.Title="Detached edit";Assert.False(save.IsEnabled);
+            var replacement=Assert.IsType<WebSettings>(panel.Web.DataContext);
+            replacement.Enabled=true;Assert.True(save.IsEnabled);
+            Click(panel.Web,"Save");host.Synchronize();
+            Assert.False(save.IsEnabled);
+            Assert.True(new WebSearchEngine(f.Context).Enabled);
+        });
+    }
+
+    [Fact]
+    public void RecoveryRemainsAvailableEvenWhenDefaultDraftIsUnchanged()
+    {
+        FlowHostFixture.Sta(()=>{
+            using var f=new FlowHostFixture();
+            var file=System.IO.Path.Combine(f.Folder.FullName,"WebSearch.json");
+            System.IO.File.WriteAllText(file,"broken");
+            var engine=new WebSearchEngine(f.Context);
+            var panel=new WebSettingsPanel(engine);
+            using var host=new SettingsVisualHost(panel);
+            var save=Named<Button>(panel,"SaveButton");
+            Assert.True(save.IsEnabled);
+            Assert.Equal("Settings need recovery",Named<TextBlock>(panel,"SaveState").Text);
+            Click(panel,"Save");host.Synchronize();
+            Assert.False(save.IsEnabled);
+            Assert.False(engine.LoadFailed);
+            Assert.Single(System.IO.Directory.GetFiles(f.Folder.FullName,"WebSearch.json.recovery-*"));
+        });
+    }
+
+    [Fact]
     public void NavigationHeadersRemainVisibleWithHostTabStyleAndRepeatedSwitching()
     {
         FlowHostFixture.Sta(()=>{
@@ -108,7 +185,9 @@ public class WebSearchUiTests
             Assert.False(panel.Web.TryDropCore(()=>false,()=>throw new InvalidOperationException(),()=>added));
             Assert.Same(added,settings.SearchSources[0]);
             var limit=Named<TextBox>(panel.Web,"Limit");limit.Text="3";
+            Assert.True(Named<Button>(panel.Web,"SaveButton").IsEnabled);
             Click(panel.Web,"Save");visual.Synchronize();
+            Assert.False(Named<Button>(panel.Web,"SaveButton").IsEnabled);
             Assert.True(f.Runner.WebSearch.Enabled);
             Assert.Equal(3,f.Runner.WebSearch.Draft().MaxSuggestions);
             Assert.Equal("Bing",f.Runner.WebSearch.Draft().Suggestion);

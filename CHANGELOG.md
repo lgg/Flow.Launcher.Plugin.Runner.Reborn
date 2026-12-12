@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.3
+
+- Make Web Search Save and Discard react to actual unsaved changes in every field and search source, including order and icon edits. Show explicit save state, disable redundant saves and preserve retry/recovery after failures.
+
 ## 3.1.2
 
 - Fix settings navigation with an explicit, host-independent tab header template; constrain narrow layouts and long icon labels.
