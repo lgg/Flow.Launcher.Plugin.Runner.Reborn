@@ -116,8 +116,9 @@ public partial class WebSettingsPanel : UserControl
         bool stale=IsStale;
         SaveButton.IsEnabled=!_saving && _import==null && !stale && (dirty || _engine.LoadFailed);
         DiscardButton.IsEnabled=!_saving && _import==null && (dirty || stale);
+        DiscardButton.ToolTip=stale?"Discard this draft and reload the latest saved settings":"Discard unsaved changes";
         SaveState.Text=_saving?"Saving…":_import!=null?"Importing…":stale?"Settings changed elsewhere — reload":_engine.LoadFailed?"Settings need recovery":dirty?"Unsaved changes":"All changes saved";
-        if((dirty || stale) && Status.Text=="Web search settings saved.")Status.Text="";
+        CommandManager.InvalidateRequerySuggested();
     }
 
     private void SetDraft(WebSettings settings)
@@ -354,11 +355,16 @@ public partial class WebSettingsPanel : UserControl
 
     private void Save_Click(object sender,RoutedEventArgs e)=>TrySave();
 
-    private void SaveKeyDown(object sender,KeyEventArgs e)
+    private void CanSaveCommand(object sender,CanExecuteRoutedEventArgs e)
     {
-        if(e.Key!=Key.S || Keyboard.Modifiers!=ModifierKeys.Control)return;
+        e.CanExecute=_ready && !_saving && _import==null && !IsStale;
         e.Handled=true;
-        SaveFromShortcut();
+    }
+
+    private void ExecuteSaveCommand(object sender,ExecutedRoutedEventArgs e)
+    {
+        e.Handled=true;
+        TrySave();
     }
 
     internal bool SaveFromShortcut()=>TrySave();
@@ -366,15 +372,12 @@ public partial class WebSettingsPanel : UserControl
     private bool TrySave()
     {
         if(_saving || _import!=null || IsStale)return false;
-        if(!IsDirty() && !_engine.LoadFailed)
-        {
-            if(!CommitEditors())return false;
-            if(!IsDirty())return true;
-        }
         _saving=true;UpdateSaveState();
         try
         {
-            if(!CommitEditors() || !int.TryParse(Limit.Text,System.Globalization.NumberStyles.Integer,System.Globalization.CultureInfo.InvariantCulture,out var maximum) || maximum<1 || maximum>1000)
+            if(!CommitEditors())throw new InvalidDataException("Correct the invalid settings before saving.");
+            if(!IsDirty() && !_engine.LoadFailed)return true;
+            if(!int.TryParse(Limit.Text,System.Globalization.NumberStyles.Integer,System.Globalization.CultureInfo.InvariantCulture,out var maximum) || maximum<1 || maximum>1000)
                 throw new InvalidDataException("Correct the invalid settings before saving.");
             _draft.MaxSuggestions=maximum;
             _engine.Save(_draft);

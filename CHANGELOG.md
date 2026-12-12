@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.1.4
+
+- Synchronize Web Search editor revisions, keep recovered drafts independently owned, support Ctrl+S and show a single authoritative save state.
+- Preserve the exact competing settings file on a late external write conflict; never confirm that draft as saved.
+- Bound asynchronous command icon retrieval to four concurrent workers and a shared 200 ms query budget, with prompt cancellation and fallback icons.
+- Propagate remote placement cancellation through confirmation and suppress superseded helper diagnostics.
+- Add regression tests for concurrent editors, file transactions, cancellation and keyboard saving.
+
 ## 3.1.3
 
 - Make Web Search Save and Discard react to actual unsaved changes in every field and search source, including order and icon edits. Show explicit save state, disable redundant saves and preserve retry/recovery after failures.

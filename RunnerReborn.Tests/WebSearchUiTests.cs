@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
+using System.Windows.Input;
 using Flow.Launcher.Plugin.Runner.Reborn;
 using Flow.Launcher.Plugin.Runner.Reborn.ViewModel;
 using Flow.Launcher.Plugin.Runner.Reborn.WebSearch;
@@ -60,7 +61,11 @@ public class WebSearchUiTests
                 Assert.Equal("All changes saved",Named<TextBlock>(panel,"SaveState").Text);
             }
             Named<TextBox>(second.Web,"Limit").Text="3";
-            Assert.True(second.Web.SaveFromShortcut());
+            var shortcut=Assert.Single(second.Web.InputBindings.OfType<KeyBinding>());
+            Assert.Equal(Key.S,shortcut.Key);Assert.Equal(ModifierKeys.Control,shortcut.Modifiers);
+            Assert.Same(ApplicationCommands.Save,shortcut.Command);
+            Assert.True(ApplicationCommands.Save.CanExecute(null,second.Web));
+            ApplicationCommands.Save.Execute(null,second.Web);
             Assert.Equal(3,engine.Draft().MaxSuggestions);
             Assert.False(Named<Button>(second.Web,"SaveButton").IsEnabled);
             Named<TextBox>(second.Web,"Limit").Text="4";

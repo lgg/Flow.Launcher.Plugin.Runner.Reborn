@@ -68,7 +68,7 @@ public class Runner : IPlugin, ISettingProvider, IContextMenu, IResultUpdated
         var active = Volatile.Read(ref _activeConfiguration);
         var matches = CommandSearch.Find(active.Commands,query.Search,
             (shortcut, alias) => Context.API.FuzzySearch(shortcut, alias).Score,
-            query.ActionKeyword,active.IncludeKeywordMatch,active.PrioritizeExactShortcuts);
+            query.ActionKeyword,active.IncludeKeywordMatch,active.PrioritizeExactShortcuts,token);
         // Capture once for this result batch while Flow is still visible. A retained
         // result can outlive the window being hidden during action invocation.
         token.ThrowIfCancellationRequested();
@@ -126,6 +126,7 @@ public class Runner : IPlugin, ISettingProvider, IContextMenu, IResultUpdated
                 item.Result.IcoPath=icon;
             }
             catch(OperationCanceledException) when(budget.IsCancellationRequested) { }
+            catch(Exception ex) {Warn(Context,"Query icon unavailable: "+ex.GetType().Name);}
         }
         await Task.WhenAll(pending.Select(Fill)).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();

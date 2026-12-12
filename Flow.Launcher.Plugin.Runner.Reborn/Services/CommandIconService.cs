@@ -142,8 +142,11 @@ internal static class CommandIconService
                     var snapshot=command.Snapshot();
                     task=Task.Run(()=>{
                         try{return resolve(snapshot);}
-                        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException or System.Runtime.InteropServices.COMException or System.Security.SecurityException)
-                        {return DefaultIcon;}
+                        catch(Exception ex)
+                        {
+                            System.Diagnostics.Trace.TraceWarning("Runner Reborn query icon unavailable: "+ex.GetType().Name);
+                            return DefaultIcon;
+                        }
                     });
                     _work[key]=(task,now,_generation);
                 }

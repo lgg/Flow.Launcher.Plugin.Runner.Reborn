@@ -79,7 +79,7 @@ internal static class ElevatedLaunchService
             if (snapshot==null)
             {
                 DisposeAfterLaunch(process);
-                Warn("Window discovery was unavailable. The application was launched without relocation.");
+                if(guard==null || guard.IsCurrent)Warn("Window discovery was unavailable. The application was launched without relocation.");
                 return 0;
             }
             string? warning=hintFailure;
@@ -98,7 +98,7 @@ internal static class ElevatedLaunchService
             {
                 // A worker that throws synchronously has not accepted ownership.
                 DisposeAfterLaunch(process);
-                Warn("Window placement could not start: "+ex.Message+"\nThe application may already be running.");
+                if(guard==null || guard.IsCurrent)Warn("Window placement could not start: "+ex.Message+"\nThe application may already be running.");
                 return 0;
             }
             try { await placement.ConfigureAwait(false); }

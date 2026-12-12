@@ -112,3 +112,10 @@ Public release now available: [v3.0.2](https://github.com/lgg/Flow.Launcher.Plug
 - [ ] Cancel icon import with a slow or unavailable source; the editor remains usable and a cancelled import cannot replace the draft.
 - [ ] Test overlapping elevated launches of the same target, including cancellation or delayed UAC approval; the superseded helper must not relocate an existing window. Alternate-user UAC may prevent placement coordination; launch should still work.
 - [ ] Test Explorer recovery after a temporarily unresponsive Shell and mixed private/global web searches without external suggestion traffic.
+
+### 3.1.4 focused checks
+
+- [ ] Change Web Search settings, use Ctrl+S with focus in an edited field, confirm Save disables after success, and check that later changes do not leave a contradictory success message.
+- [ ] Open two settings panels, save in one, confirm the other reports a conflict and reloads without overwriting the first; detach/recreate panels with unsaved edits.
+- [ ] In a disposable profile, edit WebSearch.json externally during a save and verify that the competing content is preserved and the attempted draft is not confirmed.
+- [ ] Type rapidly through many uncached app aliases; slow native icon resolution must not hold subsequent queries. Exercise delayed UAC approval and superseded placement confirmation on Windows.
