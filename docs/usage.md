@@ -177,3 +177,5 @@ For imports from another Reborn profile, keep the original `Icons` directory bes
 | Elevated placement fails | Check the UAC prompt and helper availability; do not bypass UAC. |
 
 For a reproducible problem, include the Flow Launcher version, Reborn version, Windows version, relevant command settings and logs when [opening an issue](https://github.com/lgg/Flow.Launcher.Plugin.Runner.Reborn/issues/new). Do not include passwords or private paths.
+
+Web Search limits expanded URLs to 32,767 characters before allocating repeated substitutions. If any matching source is private, all network autocomplete for that query is suppressed. Image imports run on a bounded worker; Cancel import discards an unfinished result (a currently blocked native file read may finish later).

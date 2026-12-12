@@ -30,6 +30,7 @@
     <Button Content="Delete" Click="Delete_Click" Style="{StaticResource FluentSecondaryButton}" Margin="0,0,6,4"/>
     <Button Content="Move up" Click="Up_Click" Style="{StaticResource FluentSecondaryButton}" Margin="0,0,6,4"/>
     <Button Content="Move down" Click="Down_Click" Style="{StaticResource FluentSecondaryButton}" Margin="0,0,6,4"/>
+    <Button Content="Cancel import" Click="CancelImport_Click" Margin="0,0,6,4"/>
     <Button Content="Import settings" Click="Import_Click" Style="{StaticResource FluentSecondaryButton}" Margin="0,0,6,4"/>
     <Button Content="Restore defaults" Click="Defaults_Click" Style="{StaticResource FluentSecondaryButton}" Margin="0,0,6,4"/>
    </WrapPanel>
@@ -48,9 +49,9 @@
      <CheckBox x:Name="Autocomplete" Content="Use search query autocomplete" IsChecked="{Binding EnableSuggestion}" Style="{StaticResource FluentCheckBox}"/>
      <TextBlock Text="Autocomplete provider" Margin="0,8,0,4" Foreground="{DynamicResource Color04B}"/>
      <ComboBox x:Name="Provider" IsEnabled="{Binding EnableSuggestion}" SelectedItem="{Binding Suggestion}" Style="{StaticResource FluentComboBox}"/>
-     <TextBlock Text="Maximum suggestions per source (1–1000)" Margin="0,8,0,4" Foreground="{DynamicResource Color04B}"/>
+     <TextBlock Text="Maximum suggestions per source (1–1000; 200 web results total)" Margin="0,8,0,4" Foreground="{DynamicResource Color04B}"/>
      <TextBox x:Name="Limit"  Style="{StaticResource FluentTextBox}"/>
-     <TextBlock Text="Autocomplete sends the typed text to the selected provider. Private sources do not request suggestions." TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource Color04B}"/>
+     <TextBlock Text="Autocomplete sends typed text to the selected provider. If any matching source is private, all suggestions for that query are suppressed." TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource Color04B}"/>
     </StackPanel>
    </GroupBox>
    <WrapPanel Margin="0,10,0,0">

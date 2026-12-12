@@ -409,6 +409,44 @@ public class WebSearchTests
     }
 
     [Fact]
+    public void UrlExpansionIsBoundedBeforeRepeatedSubstitution()
+    {
+        Assert.False(WebSearchEngine.TryExpand("https://example.org/"+string.Concat(Enumerable.Repeat("{q}",200)),new string('x',1000),out var result));
+        Assert.Empty(result);
+        Assert.False(WebSearchEngine.TryExpand("https://example.org/{q}",new string('é',10000),out _));
+        Assert.True(WebSearchEngine.TryExpand("https://example.org/{q}","a & b",out var valid));
+        Assert.Equal("https://example.org/a%20%26%20b",valid);
+    }
+
+    [Fact]
+    public async Task PrivateGlobalSourceSuppressesAllNetworkSuggestions()
+    {
+        using var f=new FlowHostFixture();
+        var settings=Config(Source("*"),Source("*",privacy:true));
+        settings.EnableSuggestion=true;f.Runner.WebSearch.Save(settings);
+        var results=await f.Runner.QueryAsync(FlowHostFixture.QueryFor("private text",""),CancellationToken.None);
+        Assert.Equal(2,results.Count);
+        Assert.Empty(f.Host.SuggestionRequests);
+    }
+
+    [Fact]
+    public async Task CancelledIconWorkDoesNotStartQueuedImport()
+    {
+        using var entered=new System.Threading.ManualResetEventSlim();
+        using var release=new System.Threading.ManualResetEventSlim();
+        var first=WebSearchEngine.RunIconWorkAsync(()=>{entered.Set();if(!release.Wait(TimeSpan.FromSeconds(5)))throw new TimeoutException();return 1;},CancellationToken.None);
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+            using var cancel=new CancellationTokenSource();
+            var queued=WebSearchEngine.RunIconWorkAsync<int>(()=>throw new InvalidOperationException(),cancel.Token);
+            cancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>queued);
+        }
+        finally {release.Set();await first;}
+    }
+
+    [Fact]
     public void InvalidSaveCannotReplaceActiveSettings()
     {
         using var f=new FlowHostFixture();

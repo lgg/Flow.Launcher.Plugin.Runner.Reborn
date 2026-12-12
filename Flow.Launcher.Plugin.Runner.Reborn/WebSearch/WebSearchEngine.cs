@@ -17,6 +17,8 @@ internal sealed class WebSearchEngine
     internal static readonly string[] Providers={"Google","Baidu","Bing","DuckDuckGo"};
     private const int MaxSettingsBytes=8*1024*1024;
     internal const int MaxWebResults=200;
+    internal const int MaxUrlLength=32767;
+    private static readonly SemaphoreSlim ImportGate=new(1,1);
     private readonly PluginInitContext _context;
     private readonly string _file;
     private static readonly object SaveGate=new();
@@ -57,7 +59,13 @@ internal sealed class WebSearchEngine
         _context=context;
         _file=Path.Combine(context.CurrentPluginMetadata.PluginSettingsDirectoryPath,"WebSearch.json");
         if (!File.Exists(_file)) return;
-        try { _fileFingerprint=Fingerprint(_file); _active=Read(_file,false); _active.Revision=0; }
+        try
+        {
+            using var stream=File.OpenRead(_file);
+            _fileFingerprint=Convert.ToHexString(SHA256.HashData(stream));
+            stream.Position=0;
+            _active=Read(stream,false); _active.Revision=0;
+        }
         catch (Exception ex) { _loadFailed=true; Warn("Web search settings could not be loaded: "+ex.Message); }
     }
 
@@ -96,17 +104,34 @@ internal sealed class WebSearchEngine
 
     internal static bool ValidUrl(string? value)
     {
-        if(string.IsNullOrWhiteSpace(value) || !ValidText(value))return false;
-        if(!TryHttpUrl(value.Replace("{q}","reborn-query-marker"),out var first) ||
-            !TryHttpUrl(value.Replace("{q}","another-query-marker"),out var second))return false;
+        if(string.IsNullOrWhiteSpace(value) || value.Length>MaxUrlLength || !ValidText(value))return false;
+        if(!TryReplaceBounded(value,"reborn-query-marker",out var a) ||
+            !TryReplaceBounded(value,"another-query-marker",out var b) ||
+            !TryHttpUrl(a,out var first) || !TryHttpUrl(b,out var second))return false;
         return first!.Scheme==second!.Scheme && first.IdnHost==second.IdnHost && first.Port==second.Port;
+    }
+
+    internal static bool TryReplaceBounded(string template,string replacement,out string result)
+    {
+        result="";
+        if(template.Length>MaxUrlLength || replacement.Length>MaxUrlLength)return false;
+        long length=template.Length;
+        int offset=0;
+        while((offset=template.IndexOf("{q}",offset,StringComparison.Ordinal))>=0)
+        {
+            length+=replacement.Length-3L;
+            if(length>MaxUrlLength)return false;
+            offset+=3;
+        }
+        result=template.Replace("{q}",replacement,StringComparison.Ordinal);
+        return true;
     }
 
     internal static bool TryExpand(string template,string text,out string url)
     {
         url="";
-        if(!ValidUrl(template) || !ValidText(text))return false;
-        var candidate=template.Replace("{q}",Uri.EscapeDataString(text),StringComparison.Ordinal);
+        if(text.Length>MaxUrlLength || !ValidUrl(template) || !ValidText(text))return false;
+        if(!TryReplaceBounded(template,Uri.EscapeDataString(text),out var candidate))return false;
         if(!TryHttpUrl(candidate,out var target) || !TryHttpUrl(template.Replace("{q}","reborn-query-marker"),out var baseline))return false;
         if(target!.Scheme!=baseline!.Scheme || target.IdnHost!=baseline.IdnHost || target.Port!=baseline.Port)return false;
         url=candidate;return true;
@@ -166,6 +191,11 @@ internal sealed class WebSearchEngine
     internal static WebSettings Read(string path,bool import)
     {
         using var stream=File.OpenRead(path);
+        return Read(stream,import);
+    }
+
+    internal static WebSettings Read(Stream stream,bool import)
+    {
         if (stream.Length>MaxSettingsBytes) throw new InvalidDataException("Web search settings exceed 8 MB.");
         using var doc=JsonDocument.Parse(stream);
         ValidateJson(doc.RootElement);
@@ -178,12 +208,14 @@ internal sealed class WebSearchEngine
         return loaded;
     }
 
-    internal WebSettings Import(string path)
+    internal WebSettings Import(string path,CancellationToken token=default)
     {
+        token.ThrowIfCancellationRequested();
         var settings=Read(path,true);
         settings.Revision=Volatile.Read(ref _active).Revision;
         foreach(var source in settings.SearchSources.Where(s=>s.CustomIcon))
         {
+            token.ThrowIfCancellationRequested();
             var name=Path.GetFileName(source.Icon);
             var custom=Path.Combine(Path.GetDirectoryName(path)??"", "CustomIcons",name);
             var own=Path.Combine(Path.GetDirectoryName(path)??"", "Icons",name);
@@ -196,7 +228,23 @@ internal sealed class WebSearchEngine
             catch(Exception ex) when(ex is IOException or ArgumentException or NotSupportedException or UnauthorizedAccessException or FormatException or InvalidOperationException or System.Runtime.InteropServices.COMException)
             { source.Icon="web_search.png"; source.CustomIcon=false; Warn("Imported icon unavailable: "+name); }
         }
+        token.ThrowIfCancellationRequested();
         return settings;
+    }
+
+    internal Task<WebSettings> ImportAsync(string path,CancellationToken token) => RunIconWorkAsync(()=>Import(path,token),token);
+    internal static Task<string> StoreIconAsync(string path,CancellationToken token) => RunIconWorkAsync(()=>StoreIcon(path),token);
+
+    internal static async Task<T> RunIconWorkAsync<T>(Func<T> work,CancellationToken token)
+    {
+        await ImportGate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            var result=await Task.Run(work,token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            return result;
+        }
+        finally {ImportGate.Release();}
     }
 
     internal static string StoreIcon(string path)
@@ -366,9 +414,9 @@ internal sealed class WebSearchEngine
             results.Add(result);visible.Add(m);remaining--;
         }
         token.ThrowIfCancellationRequested();
-        // Inspect every match for private explicit sources, even those beyond
+        // Inspect every match for private sources, even those beyond
         // the display budget. Commands never consume the web result budget.
-        if(remaining==0 || !settings.EnableSuggestion || visible.Count==0 || matches.Any(m=>m.Explicit && m.Source.IsPrivateMode)) return results;
+        if(remaining==0 || !settings.EnableSuggestion || visible.Count==0 || matches.Any(m=>m.Source.IsPrivateMode)) return results;
         var groups=visible.Where(m=>m.Text.Length>0 && !m.Source.IsPrivateMode)
             .GroupBy(m=>m.Text,StringComparer.Ordinal).ToArray();
         if(groups.Length==0) return results;
@@ -410,7 +458,10 @@ internal sealed class WebSearchEngine
             "duckduckgo"=>"https://duckduckgo.com/ac/?type=list&q=",
             _=>throw new ArgumentException("Unsupported suggestion provider.")
         };
-        return url+Uri.EscapeDataString(text);
+        if(text.Length>MaxUrlLength || !ValidText(text))throw new ArgumentException("Suggestion query is too long or invalid.");
+        var escaped=Uri.EscapeDataString(text);
+        if(url.Length+escaped.Length>MaxUrlLength)throw new ArgumentException("Suggestion URL is too long.");
+        return url+escaped;
     }
 
     internal static string[] ParseSuggestions(string provider,string payload)

@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -20,6 +22,8 @@ public partial class WebSettingsPanel : UserControl
     private SearchSource? _dragSource;
     private string _baseline="";
     private bool _detached;
+    private CancellationTokenSource? _import;
+    private void CancelImport_Click(object sender,RoutedEventArgs e)=>_import?.Cancel();
     internal Func<bool> ConfirmReplaceDraft {get;set;}=()=>MessageBox.Show("Replace the current unsaved web search settings?","Web Search",MessageBoxButton.YesNo,MessageBoxImage.Question)==MessageBoxResult.Yes;
     internal WebSettingsPanel(WebSearchEngine engine)
     {
@@ -63,7 +67,7 @@ public partial class WebSettingsPanel : UserControl
         _draft.SearchSources.Move(index,index+delta);Sources.SelectedItem=s;
     }
 
-    private void Import_Click(object sender,RoutedEventArgs e)
+    private async void Import_Click(object sender,RoutedEventArgs e)
     {
         try
         {
@@ -71,12 +75,24 @@ public partial class WebSettingsPanel : UserControl
             if(_engine.BuiltInSettings is string path) {dialog.InitialDirectory=Path.GetDirectoryName(path);dialog.FileName=Path.GetFileName(path);}
             if(dialog.ShowDialog()!=true)return;
             if(!ConfirmReplace())return;
-            var imported=_engine.Import(dialog.FileName);
-            imported.Revision=_draft.Revision;
-            imported.EditorId=_draft.EditorId;
+            if(_import!=null)return;
+            var original=_draft;
+            var baseline=JsonSerializer.Serialize(original);
+            var originalLimit=Limit.Text;
+            using var operation=new CancellationTokenSource();
+            _import=operation;
+            Status.Text="Importing search sources and icons…";
+            WebSettings imported;
+            try { imported=await _engine.ImportAsync(dialog.FileName,operation.Token); }
+            finally {_import=null;}
+            if(_detached || !ReferenceEquals(_draft,original) || JsonSerializer.Serialize(_draft)!=baseline || Limit.Text!=originalLimit)
+            { Status.Text="Import not applied: the editor changed during import.";return; }
+            imported.Revision=original.Revision;
+            imported.EditorId=original.EditorId;
             SetDraft(imported);
             Status.Text="Imported settings into the draft. Save to enable them; the original file was not modified.";
         }
+        catch(OperationCanceledException){Status.Text="Import cancelled.";}
         catch(Exception ex){Status.Text="Import failed: "+ex.Message;}
     }
 
@@ -84,15 +100,24 @@ public partial class WebSettingsPanel : UserControl
     { if(!ConfirmReplace())return;SetDraft(new WebSettings{Enabled=_draft.Enabled,Revision=_draft.Revision,EditorId=_draft.EditorId});Status.Text="Defaults loaded into the draft. Save to apply."; }
     private void Discard_Click(object sender,RoutedEventArgs e)
     { if(!ConfirmReplace())return;var id=_draft.EditorId;_engine.ForgetDraft(id);var current=_engine.Draft();current.EditorId=id;SetDraft(current);_baseline=JsonSerializer.Serialize(_draft);Status.Text="Unsaved changes discarded."; }
-    private void Icon_Click(object sender,RoutedEventArgs e)
+    private async void Icon_Click(object sender,RoutedEventArgs e)
     {
         if(Sources.SelectedItem is not SearchSource s)return;
         try
         {
             var dialog=new OpenFileDialog{Filter="Images and executables|*.png;*.ico;*.exe;*.jpg;*.jpeg;*.gif;*.bmp"};
             if(dialog.ShowDialog()!=true || !ReferenceEquals(Sources.SelectedItem,s) || !_draft.SearchSources.Contains(s))return;
-            s.Icon=WebSearchEngine.StoreIcon(dialog.FileName);s.CustomIcon=true;RefreshSelection(s);
+            if(_import!=null)return;
+            var oldIcon=s.Icon;var oldCustom=s.CustomIcon;
+            using var operation=new CancellationTokenSource();
+            _import=operation;
+            string icon;
+            try {icon=await WebSearchEngine.StoreIconAsync(dialog.FileName,operation.Token);}
+            finally {_import=null;}
+            if(_detached || !_draft.SearchSources.Contains(s) || s.Icon!=oldIcon || s.CustomIcon!=oldCustom)return;
+            s.Icon=icon;s.CustomIcon=true;RefreshSelection(s);
         }
+        catch(OperationCanceledException){Status.Text="Icon import cancelled.";}
         catch(Exception ex){Status.Text="Icon import failed: "+ex.Message;}
     }
     private void ResetIcon_Click(object sender,RoutedEventArgs e)
@@ -130,6 +155,7 @@ public partial class WebSettingsPanel : UserControl
     {
         if(_detached)return;
         _detached=true;
+        _import?.Cancel();
         try { CommitEditors(); }
         catch(Exception ex) when(IsDragFailure(ex)) { Status.Text="Editor could not commit: "+ex.Message; }
         if(!IsDirty())return;
