@@ -5,7 +5,6 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Text.Json;
@@ -26,8 +25,7 @@ public partial class WebSettingsPanel : UserControl
     private WebSettings _draft;
     private Point _dragStart;
     private SearchSource? _dragSource;
-    private string _baseline="";
-    private int _baselineLimit;
+    private WebSettings _baseline=null!;
     private bool _ready,_saving;
     private WebSettings? _observedDraft;
     private ObservableCollection<SearchSource>? _observedSources;
@@ -54,8 +52,7 @@ public partial class WebSettingsPanel : UserControl
 
     private void SetBaseline(WebSettings saved)
     {
-        _baseline=JsonSerializer.Serialize(saved);
-        _baselineLimit=saved.MaxSuggestions;
+        _baseline=saved.Copy();
     }
 
     private void DetachDraft()
@@ -213,10 +210,18 @@ public partial class WebSettingsPanel : UserControl
     private bool IsDirty()
     {
         // Compare numeric value, not formatting; keep invalid raw edits dirty.
-        if(!int.TryParse(Limit.Text,NumberStyles.Integer,CultureInfo.InvariantCulture,out int limit) || limit!=_baselineLimit)return true;
-        var snapshot=_draft.Copy();
-        snapshot.MaxSuggestions=limit;
-        return JsonSerializer.Serialize(snapshot)!=_baseline;
+        if(!int.TryParse(Limit.Text,NumberStyles.Integer,CultureInfo.InvariantCulture,out int limit) || limit!=_baseline.MaxSuggestions)return true;
+        if(_draft.Enabled!=_baseline.Enabled || _draft.EnableSuggestion!=_baseline.EnableSuggestion ||
+            _draft.PreferExplicitSearch!=_baseline.PreferExplicitSearch || _draft.Suggestion!=_baseline.Suggestion ||
+            _draft.SearchSources.Count!=_baseline.SearchSources.Count)return true;
+        for(int i=0;i<_draft.SearchSources.Count;i++)
+        {
+            var a=_draft.SearchSources[i];var b=_baseline.SearchSources[i];
+            if(a.Title!=b.Title || a.ActionKeyword!=b.ActionKeyword || a.Url!=b.Url ||
+                a.Icon!=b.Icon || a.CustomIcon!=b.CustomIcon || a.IsPrivateMode!=b.IsPrivateMode || a.Enabled!=b.Enabled)
+                return true;
+        }
+        return false;
     }
     private bool ConfirmReplace()
     {

@@ -71,12 +71,24 @@ public class WebSearchUiTests
             RoundTrip(()=>source.Icon="globe.png",()=>source.Icon="google.png");
             RoundTrip(()=>source.CustomIcon=true,()=>source.CustomIcon=false);
             RoundTrip(()=>draft.SearchSources.Move(0,1),()=>draft.SearchSources.Move(1,0));
+            var added=new SearchSource{Title="New",ActionKeyword="new",Url="https://example.org/{q}"};
+            RoundTrip(()=>draft.SearchSources.Add(added),()=>draft.SearchSources.Remove(added));
+            added.Title="Removed item";Assert.False(save.IsEnabled);
+            RoundTrip(()=>draft.SearchSources.RemoveAt(0),()=>draft.SearchSources.Insert(0,source));
             RoundTrip(()=>limit.Text="2",()=>limit.Text="1");
             limit.Text="01";Assert.False(save.IsEnabled);
             limit.Text="invalid";Assert.True(save.IsEnabled);
             Click(panel.Web,"Save");Assert.True(save.IsEnabled);
             Assert.Contains("Could not save",Named<TextBlock>(panel.Web,"Status").Text);
-            limit.Text="3";Click(panel.Web,"Save");host.Synchronize();
+            limit.Text="3";
+            var lockPath=System.IO.Path.Combine(f.Folder.FullName,"WebSearch.json.lock");
+            using(var lease=new System.IO.FileStream(lockPath,System.IO.FileMode.OpenOrCreate,System.IO.FileAccess.ReadWrite,System.IO.FileShare.None))
+            {
+                Click(panel.Web,"Save");Assert.True(save.IsEnabled);
+                Assert.Contains("Could not save",Named<TextBlock>(panel.Web,"Status").Text);
+                Assert.Equal(1,f.Runner.WebSearch.Draft().MaxSuggestions);
+            }
+            Click(panel.Web,"Save");host.Synchronize();
             Assert.False(save.IsEnabled);Assert.False(discard.IsEnabled);
             Assert.Equal("All changes saved",state.Text);
             Assert.Equal(3,new WebSearchEngine(f.Context).Draft().MaxSuggestions);

@@ -1,4 +1,4 @@
 {
-  "version": "3.1.2",
-  "reason": "Audit A16-A19 A21-A27 and persistent settings navigation regression"
+  "version": "3.1.3",
+  "reason": "Web Search Save and Discard state regression and persistence checks"
 }
