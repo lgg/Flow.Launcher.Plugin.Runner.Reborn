@@ -1275,4 +1275,25 @@ public class RunnerIntegrationTests
             Assert.Equal("Command changed",Assert.Single(f.Host.Messages).Title);
         }
     }
+
+    [Fact]
+    public void FailedHostWritePreservesExactPreviousSettingsWithoutOverwritingExternalFile()
+    {
+        FlowHostFixture.Sta(()=>{
+            using var f=new FlowHostFixture(new Command{Shortcut="a",Path="https://example.org/"});
+            var panel=f.CreateCommandsPanel();
+            var vm=Assert.IsType<RunnerSettingsViewModel>(panel.DataContext);
+            var path=System.IO.Path.Combine(f.Folder.FullName,"Settings.json");
+            var original=System.Text.Json.JsonSerializer.Serialize(f.Host.Settings);
+            System.IO.File.WriteAllText(path,original);
+            vm.IncludeKeywordMatch=false;
+            f.Host.TransformSavedPayload=_=>"{ broken";
+            vm.SaveChanges();
+            Assert.True(vm.HasUnsavedChanges);
+            Assert.True(f.Host.Settings.IncludeKeywordMatch);
+            Assert.Equal("{ broken",System.IO.File.ReadAllText(path));
+            var backup=Assert.Single(System.IO.Directory.GetFiles(f.Folder.FullName,"Settings.json.reborn-recovery-*"));
+            Assert.Equal(original,System.IO.File.ReadAllText(backup));
+        });
+    }
 }

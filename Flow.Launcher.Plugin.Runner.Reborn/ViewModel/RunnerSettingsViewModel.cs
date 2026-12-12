@@ -358,6 +358,7 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
         var requestedOptions=(IncludeKeywordMatch,PrioritizeExactShortcuts);
         var drafts=commands.ToArray();
         var replacement = new ObservableCollection<Command>(drafts.Select(c => c.GetCommand()));
+        string? recovery=null;
         try
         {
             SettingsMigration.ValidateSavePayload(new Settings{Commands=replacement,IncludeKeywordMatch=requestedOptions.IncludeKeywordMatch,PrioritizeExactShortcuts=requestedOptions.PrioritizeExactShortcuts});
@@ -369,6 +370,9 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
                 !Path.IsPathFullyQualified(directory))
                 throw new IOException("Flow Launcher did not provide an absolute settings directory.");
             var savedPath=Path.Combine(directory,"Settings.json");
+            // Flow 2.1.4 writes atomically with a .bak, but its storage API suppresses errors.
+            // Preserve a separate exact pre-write copy until independent verification succeeds.
+            recovery=SettingsRecovery.Capture(savedPath);
             var expected=replacement.Select(c=>c.Snapshot()).ToArray();
             _confirmedBeforeSave=prior.Select(c=>c.Snapshot()).ToArray();
             _confirmedOptionsBeforeSave=priorOptions;
@@ -393,12 +397,16 @@ public sealed class RunnerSettingsViewModel : INotifyPropertyChanged
             _confirmedBeforeSave=null;
             _confirmedOptionsBeforeSave=null;
             RefreshDirtyState();
-            ShowMessage("Could not save settings", ex.Message);
+            ShowMessage("Could not save settings", ex.Message+(recovery==null?"":"\nPrevious settings are preserved at: "+recovery+"\nClose Flow Launcher before restoring. Recovery does not overwrite the current disk file."));
             return;
         }
 
         // Queries see only the last confirmed settings, even if a save fails while a query is running.
         Runner.PublishCommands(replacement);
+        if(recovery!=null)
+        {
+            try {File.Delete(recovery);} catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {Warn("Could not remove temporary recovery copy: "+ex.Message);}
+        }
         _confirmedBeforeSave=null;
         _confirmedOptionsBeforeSave=null;
         // A reentrant host callback may have edited/reordered/replaced the
