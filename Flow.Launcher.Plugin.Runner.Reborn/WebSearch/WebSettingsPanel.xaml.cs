@@ -48,6 +48,7 @@ public partial class WebSettingsPanel : UserControl
         if(engine.LoadFailed) Status.Text="Saved settings could not be read. Saving creates a recovery copy of the previous file.";
         Unloaded+=OnPanelUnloaded;
         Loaded+=(_,_)=>ResumeDraft();
+        WeakEventManager<WebSearchEngine,EventArgs>.AddHandler(_engine,nameof(WebSearchEngine.SettingsChanged),OnEngineChanged);
     }
 
     private void SetBaseline(WebSettings saved)
@@ -100,13 +101,23 @@ public partial class WebSettingsPanel : UserControl
 
     private void LimitChanged(object sender,TextChangedEventArgs e)=>UpdateSaveState();
 
+    private bool IsStale=>_draft.Revision!=_engine.Revision;
+
+    private void OnEngineChanged(object? sender,EventArgs e)
+    {
+        if(!Dispatcher.CheckAccess()) { _=Dispatcher.BeginInvoke(new Action(UpdateSaveState));return; }
+        UpdateSaveState();
+    }
+
     private void UpdateSaveState()
     {
         if(!_ready)return;
         var dirty=IsDirty();
-        SaveButton.IsEnabled=!_saving && _import==null && (dirty || _engine.LoadFailed);
-        DiscardButton.IsEnabled=!_saving && _import==null && dirty;
-        SaveState.Text=_saving?"Saving…":_import!=null?"Importing…":_engine.LoadFailed?"Settings need recovery":dirty?"Unsaved changes":"All changes saved";
+        bool stale=IsStale;
+        SaveButton.IsEnabled=!_saving && _import==null && !stale && (dirty || _engine.LoadFailed);
+        DiscardButton.IsEnabled=!_saving && _import==null && (dirty || stale);
+        SaveState.Text=_saving?"Saving…":_import!=null?"Importing…":stale?"Settings changed elsewhere — reload":_engine.LoadFailed?"Settings need recovery":dirty?"Unsaved changes":"All changes saved";
+        if((dirty || stale) && Status.Text=="Web search settings saved.")Status.Text="";
     }
 
     private void SetDraft(WebSettings settings)
@@ -343,10 +354,23 @@ public partial class WebSettingsPanel : UserControl
 
     private void Save_Click(object sender,RoutedEventArgs e)=>TrySave();
 
+    private void SaveKeyDown(object sender,KeyEventArgs e)
+    {
+        if(e.Key!=Key.S || Keyboard.Modifiers!=ModifierKeys.Control)return;
+        e.Handled=true;
+        SaveFromShortcut();
+    }
+
+    internal bool SaveFromShortcut()=>TrySave();
+
     private bool TrySave()
     {
-        if(_saving || _import!=null)return false;
-        if(!IsDirty() && !_engine.LoadFailed)return true;
+        if(_saving || _import!=null || IsStale)return false;
+        if(!IsDirty() && !_engine.LoadFailed)
+        {
+            if(!CommitEditors())return false;
+            if(!IsDirty())return true;
+        }
         _saving=true;UpdateSaveState();
         try
         {
@@ -357,7 +381,7 @@ public partial class WebSettingsPanel : UserControl
             _draft.PendingLimit=null;
             SetBaseline(_engine.Draft());
             Limit.Text=maximum.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            Status.Text="Web search settings saved.";
+            Status.Text="";
             return true;
         }
         catch(Exception ex){Status.Text="Could not save: "+ex.Message;return false;}

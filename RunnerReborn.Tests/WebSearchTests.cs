@@ -482,6 +482,47 @@ public class WebSearchTests
     }
 
     [Fact]
+    public void RecoveredDraftGetsNewOwnerAndOldOwnerCannotEraseIt()
+    {
+        using var f=new FlowHostFixture();
+        var engine=f.Runner.WebSearch;
+        var old=engine.EditDraft();old.PendingLimit="7";engine.RememberDraft(old);
+        var recovered=engine.EditDraft();
+        Assert.NotEqual(old.EditorId,recovered.EditorId);
+        recovered.PendingLimit="9";engine.RememberDraft(recovered);
+        engine.ForgetDraft(old.EditorId);
+        var next=engine.EditDraft();
+        Assert.Equal("9",next.PendingLimit);
+        Assert.NotEqual(recovered.EditorId,next.EditorId);
+    }
+
+    [Fact]
+    public void LateExternalWriteIsPreservedAndDoesNotConfirmDraft()
+    {
+        using var f=new FlowHostFixture();
+        var engine=f.Runner.WebSearch;engine.Save(Config(Source()));
+        var path=Path.Combine(f.Folder.FullName,"WebSearch.json");
+        var draft=engine.Draft();draft.MaxSuggestions=2;
+        var external=engine.Draft();external.MaxSuggestions=3;
+        var bytes=JsonSerializer.SerializeToUtf8Bytes(external);
+        Assert.Throws<InvalidOperationException>(()=>engine.Save(draft,()=>File.WriteAllBytes(path,bytes)));
+        Assert.Equal(1,engine.Draft().MaxSuggestions);
+        Assert.Equal(bytes,File.ReadAllBytes(Assert.Single(Directory.GetFiles(f.Folder.FullName,"WebSearch.json.transaction-*"))));
+        Assert.Throws<InvalidOperationException>(()=>engine.Save(draft));
+    }
+
+    [Fact]
+    public void ConcurrentFirstWriterCannotBeOverwritten()
+    {
+        using var f=new FlowHostFixture();
+        var engine=f.Runner.WebSearch;
+        var path=Path.Combine(f.Folder.FullName,"WebSearch.json");
+        Assert.Throws<IOException>(()=>engine.Save(Config(Source()),()=>File.WriteAllText(path,"external")));
+        Assert.Equal("external",File.ReadAllText(path));
+        Assert.False(engine.Enabled);
+    }
+
+    [Fact]
     public void InvalidSaveCannotReplaceActiveSettings()
     {
         using var f=new FlowHostFixture();

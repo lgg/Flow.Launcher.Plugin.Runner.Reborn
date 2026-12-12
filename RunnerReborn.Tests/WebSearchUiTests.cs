@@ -37,6 +37,39 @@ public class WebSearchUiTests
     }
 
     [Fact]
+    public void OtherEditorSaveInvalidatesCleanAndDirtyPanelsAndReloadRestoresSave()
+    {
+        FlowHostFixture.Sta(()=>{
+            using var f=new FlowHostFixture();
+            var first=Panel(f);var second=Panel(f);
+            using var a=new SettingsVisualHost(first.Root);using var b=new SettingsVisualHost(second.Root);
+            first.Tabs.SelectedIndex=1;second.Tabs.SelectedIndex=1;a.Synchronize();b.Synchronize();
+            var engine=f.Runner.WebSearch;
+            var old=Assert.IsType<WebSettings>(second.Web.DataContext);
+            old.Enabled=true;
+            var external=engine.Draft();external.MaxSuggestions=2;engine.Save(external);
+            foreach(var panel in new[]{first.Web,second.Web})
+            {
+                Assert.False(Named<Button>(panel,"SaveButton").IsEnabled);
+                Assert.True(Named<Button>(panel,"DiscardButton").IsEnabled);
+                Assert.Equal("Settings changed elsewhere — reload",Named<TextBlock>(panel,"SaveState").Text);
+                Assert.False(panel.SaveFromShortcut());
+                panel.ConfirmReplaceDraft=()=>true;
+                Click(panel,"Discard changes");
+                Assert.Equal("2",Named<TextBox>(panel,"Limit").Text);
+                Assert.Equal("All changes saved",Named<TextBlock>(panel,"SaveState").Text);
+            }
+            Named<TextBox>(second.Web,"Limit").Text="3";
+            Assert.True(second.Web.SaveFromShortcut());
+            Assert.Equal(3,engine.Draft().MaxSuggestions);
+            Assert.False(Named<Button>(second.Web,"SaveButton").IsEnabled);
+            Named<TextBox>(second.Web,"Limit").Text="4";
+            Assert.Equal("Unsaved changes",Named<TextBlock>(second.Web,"SaveState").Text);
+            Assert.DoesNotContain("settings saved",Named<TextBlock>(second.Web,"Status").Text);
+        });
+    }
+
+    [Fact]
     public void SaveTracksEveryDraftFieldAndDisablesOnlyAfterConfirmedWrite()
     {
         FlowHostFixture.Sta(()=>{

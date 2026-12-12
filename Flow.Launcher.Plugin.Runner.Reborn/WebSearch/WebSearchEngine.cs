@@ -25,7 +25,9 @@ internal sealed class WebSearchEngine
     private WebSettings _active=new(){Revision=0};
     private CancellationTokenSource _generation=new();
     private string? _fileFingerprint;
-    private bool _loadFailed;
+    private volatile bool _loadFailed;
+    internal event EventHandler<EventArgs>? SettingsChanged;
+    internal long? Revision=>Volatile.Read(ref _active).Revision;
     private readonly List<WebSettings> _pendingDrafts=new();
     internal WebSettings EditDraft()
     {
@@ -35,7 +37,7 @@ internal sealed class WebSearchEngine
             {
                 var draft=_pendingDrafts[^1];
                 _pendingDrafts.RemoveAt(_pendingDrafts.Count-1);
-                return draft.Copy();
+                var recovered=draft.Copy();recovered.EditorId=Guid.NewGuid();return recovered;
             }
             var fresh=_active.Copy();fresh.EditorId=Guid.NewGuid();return fresh;
         }
@@ -287,7 +289,7 @@ internal sealed class WebSearchEngine
         finally { if(File.Exists(temp))File.Delete(temp); }
     }
 
-    internal void Save(WebSettings settings)
+    internal void Save(WebSettings settings,Action? beforeReplace=null)
     {
         CancellationTokenSource previous;
         lock(SaveGate)
@@ -305,13 +307,34 @@ internal sealed class WebSearchEngine
         confirmed.Revision=checked((_active.Revision??0)+1);
         confirmed.PendingLimit=null;
         confirmed.EditorId=Guid.Empty;
-        if(_loadFailed && File.Exists(_file)) File.Copy(_file,_file+".recovery-"+Guid.NewGuid().ToString("N"));
+        var wasRecovery=_loadFailed;
+        var expectedFingerprint=_fileFingerprint;
         var temp=_file+"."+Guid.NewGuid().ToString("N")+".tmp";
         try
         {
             using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
             { output.Write(data); output.Flush(true); }
-            File.Move(temp,_file,true);
+            beforeReplace?.Invoke();
+            if(expectedFingerprint==null)
+            {
+                // A concurrent first writer must not be overwritten.
+                File.Move(temp,_file,false);
+            }
+            else
+            {
+                // Replace preserves the exact displaced file, not a separately
+                // read copy that may already have become stale.
+                var backup=_file+(wasRecovery?".recovery-":".transaction-")+Guid.NewGuid().ToString("N");
+                File.Replace(temp,_file,backup);
+                if(Fingerprint(backup)!=expectedFingerprint)
+                {
+                    // Do not automatically overwrite a third writer. Preserve
+                    // the competing version and leave the in-memory draft unconfirmed.
+                    throw new InvalidOperationException("Settings changed during save. The displaced version is preserved at: "+backup+". Review both files with Flow Launcher closed.");
+                }
+                if(!wasRecovery)
+                    try {File.Delete(backup);} catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){Warn("Could not remove settings transaction backup: "+ex.Message);}
+            }
             _fileFingerprint=Convert.ToHexString(SHA256.HashData(data));
             previous=_generation;
             _generation=new CancellationTokenSource();
@@ -324,6 +347,9 @@ internal sealed class WebSearchEngine
         finally { if(File.Exists(temp)) File.Delete(temp); }
         }
         try { previous.Cancel(); } catch(AggregateException ex) { Warn("Cancellation callback failed: "+ex.GetType().Name); } finally { previous.Dispose(); }
+        if(SettingsChanged is { } changed)
+            foreach(EventHandler<EventArgs> subscriber in changed.GetInvocationList())
+                try {subscriber(this,EventArgs.Empty);} catch(Exception ex){Warn("Settings observer failed: "+ex.GetType().Name);}
         try { _context.API.ReQuery(); } catch(Exception ex) { Warn("Saved web search settings but could not refresh: "+ex.Message); }
     }
 
