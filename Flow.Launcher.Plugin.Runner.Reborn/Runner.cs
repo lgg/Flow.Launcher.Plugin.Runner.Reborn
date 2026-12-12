@@ -128,7 +128,17 @@ public class Runner : IPlugin, ISettingProvider, IContextMenu, IResultUpdated
             catch(OperationCanceledException) when(budget.IsCancellationRequested) { }
             catch(Exception ex) {Warn(Context,"Query icon unavailable: "+ex.GetType().Name);}
         }
-        await Task.WhenAll(pending.Select(Fill)).ConfigureAwait(false);
+        int cursor=-1;
+        async Task Worker()
+        {
+            while(!budget.IsCancellationRequested)
+            {
+                int next=Interlocked.Increment(ref cursor);
+                if(next>=pending.Count)return;
+                await Fill(pending[next]).ConfigureAwait(false);
+            }
+        }
+        await Task.WhenAll(Enumerable.Range(0,Math.Min(4,pending.Count)).Select(_=>Worker())).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
     }
 

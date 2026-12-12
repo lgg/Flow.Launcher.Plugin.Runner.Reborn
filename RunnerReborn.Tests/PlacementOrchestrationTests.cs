@@ -63,6 +63,38 @@ public class PlacementOrchestrationTests
         }
     }
 
+    [Fact] public async Task RemoteSupersessionDuringRealConfirmationSuppressesStaleDiagnostic()
+    {
+        using var parent=RemotePlacementGuard.Create();
+        using var helper=RemotePlacementGuard.Open(parent.Token);
+        Assert.NotNull(helper);
+        var entered=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reports=new List<string>();
+        int moves=0;
+        var ops=new PlacementOperations
+        {
+            Root=_=>(RootPid,150),
+            Parents=()=>new(){[RootPid]=0},
+            CreationTime=_=>150,
+            Foreground=()=>new IntPtr(1),
+            HasExited=_=>false,
+            Windows=()=>new[]{W(1,RootPid,150)},
+            Move=(_,_)=>{moves++;return true;},
+            Delay=_=>Task.CompletedTask,
+            Confirm=async (_,_,token)=>{
+                entered.TrySetResult(true);
+                await Task.Delay(Timeout.Infinite,token);
+                return false;
+            }
+        };
+        var running=PlaceCoreAsync(Snapshot(),null,Exe,false,reports.Add,ops,remoteGuard:helper);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(parent.Supersede());
+        await running.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(1,moves);
+        Assert.Empty(reports);
+    }
+
     [Fact] public async Task VerifiedNewRootWinsOverUnrelatedForeground()
     {
         var h=new Harness();
