@@ -116,6 +116,11 @@ public class Runner : IPlugin, ISettingProvider, IContextMenu, IResultUpdated
         tabs.Items.Add(new TabItem{Header="Web Search"});
         var commands=new RunnerSettings(_viewModel!);
         var web=new WebSettingsPanel(_webSearch!);
+        System.Windows.PresentationSource.AddSourceChangedHandler(panel,(_,args)=>
+        {
+            if(args.OldSource!=null && args.NewSource==null)web.PreserveDetachedDraft();
+            else if(args.NewSource!=null)web.ResumeDraft();
+        });
         Grid.SetRow(commands,1);Grid.SetRow(web,1);
         grid.Children.Add(tabs);grid.Children.Add(commands);grid.Children.Add(web);
         void Select()

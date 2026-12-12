@@ -19,6 +19,7 @@ public partial class WebSettingsPanel : UserControl
     private Point _dragStart;
     private SearchSource? _dragSource;
     private string _baseline="";
+    private bool _detached;
     internal Func<bool> ConfirmReplaceDraft {get;set;}=()=>MessageBox.Show("Replace the current unsaved web search settings?","Web Search",MessageBoxButton.YesNo,MessageBoxImage.Question)==MessageBoxResult.Yes;
     internal WebSettingsPanel(WebSearchEngine engine)
     {
@@ -31,7 +32,7 @@ public partial class WebSettingsPanel : UserControl
         if(_draft.Revision!=engine.Draft().Revision)Status.Text="Recovered edits from an older revision. Review and discard or copy them before saving a fresh draft.";
         if(engine.LoadFailed) Status.Text="Saved settings could not be read. Saving creates a recovery copy of the previous file.";
         Unloaded+=OnPanelUnloaded;
-        Loaded+=(_,_)=>_engine.ForgetDraft(_draft.EditorId);
+        Loaded+=(_,_)=>ResumeDraft();
     }
 
     private void SetDraft(WebSettings settings)
@@ -115,8 +116,20 @@ public partial class WebSettingsPanel : UserControl
         return !IsDirty() || ConfirmReplaceDraft();
     }
 
-    private void OnPanelUnloaded(object sender,RoutedEventArgs e)
+    private void OnPanelUnloaded(object sender,RoutedEventArgs e)=>PreserveDetachedDraft();
+
+    internal void ResumeDraft()
     {
+        _detached=false;
+        _engine.ForgetDraft(_draft.EditorId);
+    }
+
+    // Unloaded is deferred by WPF; the root's presentation-source change
+    // also captures the draft before a replacement panel can be constructed.
+    internal void PreserveDetachedDraft()
+    {
+        if(_detached)return;
+        _detached=true;
         try { CommitEditors(); }
         catch(Exception ex) when(IsDragFailure(ex)) { Status.Text="Editor could not commit: "+ex.Message; }
         if(!IsDirty())return;

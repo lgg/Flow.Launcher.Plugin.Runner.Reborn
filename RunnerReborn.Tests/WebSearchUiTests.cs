@@ -95,6 +95,35 @@ public class WebSearchUiTests
     }
 
     [Fact]
+    public void DetachedPanelCannotReplaceNewerRecoveredDraftOnDelayedUnload()
+    {
+        FlowHostFixture.Sta(()=>{
+            using var f=new FlowHostFixture();
+            var first=Panel(f);
+            using(var visual=new SettingsVisualHost(first.Root))
+            {
+                first.Tabs.SelectedIndex=1;visual.Synchronize();
+                Named<TextBox>(first.Web,"Limit").Text="7";
+                Click(first.Web,"Add");
+            }
+            var second=Panel(f);
+            using(var host=new SettingsVisualHost(second.Root))
+            {
+                second.Tabs.SelectedIndex=1;host.Synchronize();
+                Assert.Equal("7",Named<TextBox>(second.Web,"Limit").Text);
+                Assert.Equal(22,Named<DataGrid>(second.Web,"Sources").Items.Count);
+                Named<TextBox>(second.Web,"Limit").Text="9";
+                first.Web.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+                Click(second.Web,"Save");
+                Assert.Equal(9,f.Runner.WebSearch.Draft().MaxSuggestions);
+            }
+            var third=Panel(f);
+            Assert.Equal("9",Named<TextBox>(third.Web,"Limit").Text);
+            Assert.Equal(22,Named<DataGrid>(third.Web,"Sources").Items.Count);
+        });
+    }
+
+    [Fact]
     public void InvalidLimitAndUnsavedSourcesSurviveRecreationWithoutActivating()
     {
         FlowHostFixture.Sta(()=>{

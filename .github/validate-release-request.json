@@ -1,5 +1,5 @@
 {
   "version": "3.1.0",
-  "reason": "A01-A10 audit fixes and final regression validation",
-  "supersedes_failed_run": 48890928744
+  "reason": "Preserve settings drafts on synchronous presentation source detachment",
+  "supersedes_failed_run": 48901552791
 }
