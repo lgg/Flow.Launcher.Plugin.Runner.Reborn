@@ -365,6 +365,19 @@ public class WebSearchTests
         Assert.Single(f.Host.SuggestionRequests);
     }
 
+    [Fact]
+    public async Task CurrentCopyMenuSurvivesUnrelatedSettingsChanges()
+    {
+        using var f=new FlowHostFixture();
+        var engine=f.Runner.WebSearch;engine.Save(Config(Source()));
+        var result=Assert.Single(await f.Runner.QueryAsync(FlowHostFixture.QueryFor("a text",""),CancellationToken.None));
+        var menu=Assert.Single(f.Runner.LoadContextMenus(result));
+        var draft=engine.Draft();draft.MaxSuggestions=2;engine.Save(draft);
+        Assert.Single(f.Runner.LoadContextMenus(result));
+        Assert.True(menu.Action(null!));
+        Assert.Equal("https://example.com/?q=text",Assert.Single(f.Host.CopiedUrls));
+    }
+
     [Theory]
     [InlineData("delete")]
     [InlineData("disable")]

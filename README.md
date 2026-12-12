@@ -87,6 +87,10 @@ ghpm install lgg/Flow.Launcher.Plugin.Runner.Reborn
       <td>Optionally hide the intermediate console when running CMD or BAT scripts.</td>
     </tr>
     <tr>
+      <td><strong>Integrated web search</strong></td>
+      <td>Optional search sources and autocomplete alongside command shortcuts, with separate settings.</td>
+    </tr>
+    <tr>
       <td><strong>Settings import</strong></td>
       <td>Bring existing commands from Plugin Runner without overwriting its settings.</td>
     </tr>
@@ -103,7 +107,7 @@ ghpm install lgg/Flow.Launcher.Plugin.Runner.Reborn
 2. Keep the ZIP intact and open Flow Launcher.
 3. Enter `pm install` followed by the ZIP's local path, then select the install result.
 
-For an existing Reborn installation, use `pm update` followed by the new ZIP's path instead. You do not need to uninstall the plugin.
+For an existing Reborn installation, use `pm update` followed by the new ZIP's path instead. You do not need to uninstall the plugin. Before updating, back up Reborn's Settings.json, WebSearch.json (if present), and Icons directory.
 
 You can also install from the public download URL. See [installation and updates](docs/usage.md#installation-and-updates) for details.
 

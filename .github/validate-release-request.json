@@ -1,5 +1,4 @@
 {
-  "version": "3.1.0",
-  "reason": "Validate recreated WPF editor in an attached presentation source and verify persisted settings",
-  "supersedes_failed_run": 48902575818
+  "version": "3.1.1",
+  "reason": "Audit A11-A15 remediation and regression verification"
 }

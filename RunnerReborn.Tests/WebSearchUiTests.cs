@@ -129,6 +129,29 @@ public class WebSearchUiTests
     }
 
     [Fact]
+    public void ImportedProviderIsSelectedInRealSettingsPanel()
+    {
+        FlowHostFixture.Sta(()=>{
+            using var f=new FlowHostFixture();
+            var legacy=new WebSettings{Suggestion="bInG",EnableSuggestion=true};
+            var path=System.IO.Path.Combine(f.Folder.FullName,"legacy.json");
+            System.IO.File.WriteAllText(path,System.Text.Json.JsonSerializer.Serialize(legacy));
+            var engine=f.Runner.WebSearch;
+            var draft=engine.Import(path);
+            draft.EditorId=Guid.NewGuid();
+            engine.RememberDraft(draft);
+            var panel=Panel(f);
+            using var host=new SettingsVisualHost(panel.Root);
+            panel.Tabs.SelectedIndex=1;host.Synchronize();
+            var provider=Named<ComboBox>(panel.Web,"Provider");
+            Assert.Equal("Bing",provider.SelectedItem);
+            Assert.True(provider.IsEnabled);
+            Click(panel.Web,"Save");host.Synchronize();
+            Assert.Equal("Bing",engine.Draft().Suggestion);
+        });
+    }
+
+    [Fact]
     public void InvalidLimitAndUnsavedSourcesSurviveRecreationWithoutActivating()
     {
         FlowHostFixture.Sta(()=>{
