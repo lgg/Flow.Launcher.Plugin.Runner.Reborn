@@ -42,6 +42,24 @@ internal sealed class RemotePlacementGuard : IDisposable
         {signal?.Dispose();return null;}
     }
     internal bool IsCurrent=>!_cancelled.WaitOne(0);
+    internal CancellationRegistration WatchCancellation()=>new(_cancelled);
+
+    internal sealed class CancellationRegistration : IDisposable
+    {
+        private readonly CancellationTokenSource _source=new();
+        private readonly RegisteredWaitHandle _registration;
+        internal CancellationToken Token=>_source.Token;
+        internal CancellationRegistration(EventWaitHandle signal)
+        {
+            _registration=ThreadPool.RegisterWaitForSingleObject(signal,(_,_)=>Cancel(),null,Timeout.Infinite,true);
+            if(signal.WaitOne(0))Cancel();
+        }
+        private void Cancel()
+        {
+            try{_source.Cancel();}catch(ObjectDisposedException){}catch(AggregateException){}
+        }
+        public void Dispose(){_registration.Unregister(null);_source.Dispose();}
+    }
     private bool Enter()
     {
         try{return _move.WaitOne(TimeSpan.FromMilliseconds(250));}

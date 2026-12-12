@@ -103,7 +103,7 @@ internal static class ElevatedLaunchService
             }
             try { await placement.ConfigureAwait(false); }
             catch (Exception ex) { warning="Window placement worker failed: "+ex.Message; }
-            if (warning!=null)
+            if (warning!=null && (guard==null || guard.IsCurrent))
                 Warn(warning+"\nThe application may already be running.");
             return 0;
         }

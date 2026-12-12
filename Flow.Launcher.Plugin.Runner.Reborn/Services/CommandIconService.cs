@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Interop;
@@ -16,6 +19,7 @@ internal static class CommandIconService
     private const int MaximumIconPixels=4096*4096;
     private const int StoredIconSize=512;
     private static readonly AutomaticIconCache AutomaticCache = new();
+    private static readonly QueryIconWork QueryIcons=new();
     private static string? _storageDirectory;
     private static readonly IconValidationCache Validation = new();
 
@@ -78,6 +82,7 @@ internal static class CommandIconService
         _storageDirectory = directory;
         Validation.Clear();
         AutomaticCache.Clear();
+        QueryIcons.Invalidate();
     }
 
     public const string DefaultIcon = "Images/reborn.png";
@@ -93,6 +98,58 @@ internal static class CommandIconService
         return AutomaticCache.Resolve(command,Environment.TickCount64,
             (path,directory)=>ExecutablePathResolver.Resolve(path,directory,allowRemote:false),
             AppExecutionAliasIcon.Resolve);
+    }
+
+    internal static Task<string> ResolveForQueryAsync(Command command,CancellationToken token)
+    {
+        if(command.IconMode==CommandIconMode.Default)return Task.FromResult(DefaultIcon);
+        return QueryIcons.ResolveAsync(command,Resolve,token);
+    }
+
+    // Only four outstanding filesystem/WinRT resolutions across all queries.
+    // Cancellation stops the waiter, not an already executing native call.
+    internal sealed class QueryIconWork
+    {
+        private readonly object _gate=new();
+        private readonly Dictionary<(CommandIconMode Mode,string? Path,string? Directory,string? Custom),
+            (Task<string> Work,long Started,long Generation)> _work=new();
+        private long _generation;
+        internal void Invalidate(){lock(_gate)_generation++;}
+        internal async Task<string> ResolveAsync(Command command,Func<Command,string> resolve,CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            var key=(command.IconMode,command.Path,command.WorkingDirectory,command.CustomIconPath);
+            Task<string> task;
+            lock(_gate)
+            {
+                var now=Environment.TickCount64;
+                foreach(var old in _work.Where(x=>x.Value.Work.IsCompleted &&
+                    (x.Value.Generation!=_generation || now-x.Value.Started>=2000)).Select(x=>x.Key).ToArray())
+                    _work.Remove(old);
+                if(_work.TryGetValue(key,out var existing))
+                {
+                    if(existing.Generation!=_generation)return DefaultIcon;
+                    task=existing.Work;
+                }
+                else
+                {
+                    if(_work.Count(x=>!x.Value.Work.IsCompleted)>=4)return DefaultIcon;
+                    if(_work.Count>=256)
+                    {
+                        var oldest=_work.Where(x=>x.Value.Work.IsCompleted).OrderBy(x=>x.Value.Started).First();
+                        _work.Remove(oldest.Key);
+                    }
+                    var snapshot=command.Snapshot();
+                    task=Task.Run(()=>{
+                        try{return resolve(snapshot);}
+                        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException or System.Runtime.InteropServices.COMException or System.Security.SecurityException)
+                        {return DefaultIcon;}
+                    });
+                    _work[key]=(task,now,_generation);
+                }
+            }
+            return await task.WaitAsync(token).ConfigureAwait(false);
+        }
     }
 
     internal sealed class AutomaticIconCache
@@ -238,7 +295,7 @@ internal static class CommandIconService
                 // A failed decode (e.g. a transient sharing violation or an
                 // externally repaired file with unchanged metadata) may have
                 // cached a negative result. We have just verified these bytes.
-                Validation.Invalidate(destination);
+                Validation.Invalidate(destination);QueryIcons.Invalidate();
                 return Path.Combine("Icons",name);
             }
         }
@@ -248,7 +305,7 @@ internal static class CommandIconService
         {
             File.WriteAllBytes(temp,data);
             File.Move(temp,destination,true);
-            Validation.Invalidate(destination);
+            Validation.Invalidate(destination);QueryIcons.Invalidate();
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
         return Path.Combine("Icons",name);

@@ -61,7 +61,9 @@ public class Runner : IPlugin, ISettingProvider, IContextMenu, IResultUpdated
 
     public List<Result> Query(Query query) => QueryCommands(query,false);
 
-    private List<Result> QueryCommands(Query query,bool exactOnly)
+    internal Func<Command,CancellationToken,Task<string>> ResolveQueryIcon {get;set;}=CommandIconService.ResolveForQueryAsync;
+
+    private List<Result> QueryCommands(Query query,bool exactOnly,List<(Result Result,Command Command)>? pendingIcons=null,CancellationToken token=default)
     {
         var active = Volatile.Read(ref _activeConfiguration);
         var matches = CommandSearch.Find(active.Commands,query.Search,
@@ -69,14 +71,16 @@ public class Runner : IPlugin, ISettingProvider, IContextMenu, IResultUpdated
             query.ActionKeyword,active.IncludeKeywordMatch,active.PrioritizeExactShortcuts);
         // Capture once for this result batch while Flow is still visible. A retained
         // result can outlive the window being hidden during action invocation.
-        var queryTarget = matches.Any(m=>m.Command.WindowPlacement==PlacementMode.FlowLauncher)
+        token.ThrowIfCancellationRequested();
+        var queryTarget = matches.Any(m=>(!exactOnly || m.Exact) && m.Command.WindowPlacement==PlacementMode.FlowLauncher)
             ? TryCaptureVisibleFlowTarget() : null;
         return matches.Where(m=>!exactOnly || m.Exact).Select(m =>
         {
+            token.ThrowIfCancellationRequested();
             var command = m.Command.Snapshot();
             var description = string.IsNullOrWhiteSpace(command.Description) ? command.Shortcut : command.Description;
             var withArguments = m.Terms.Length > 0;
-            return new Result
+            var result=new Result
             {
                 Score = m.Score,
                 Title = withArguments ? $"{description} → {string.Join(" ", m.Terms)}" : description,
@@ -85,8 +89,10 @@ public class Runner : IPlugin, ISettingProvider, IContextMenu, IResultUpdated
                     : $"[{command.Shortcut}] {GetPathPreview(command.Path)}",
                 AutoCompleteText = CommandSearch.AutoComplete(query.ActionKeyword,command,m.Terms),
                 AsyncAction = _ => RunCommandAsync(command, m.Terms, queryTarget),
-                IcoPath = CommandIconService.Resolve(command)
+                IcoPath = pendingIcons==null?CommandIconService.Resolve(command):CommandIconService.DefaultIcon
             };
+            pendingIcons?.Add((result,command));
+            return result;
         }).ToList();
     }
 
@@ -97,10 +103,32 @@ public class Runner : IPlugin, ISettingProvider, IContextMenu, IResultUpdated
         token.ThrowIfCancellationRequested();
         var web=_webSearch;
         var snapshot=web?.Snapshot();
-        var commands=QueryCommands(query,snapshot!=null && WebSearchEngine.IsExplicitSearchWithTerms(snapshot,query));
+        var pendingIcons=new List<(Result Result,Command Command)>();
+        var commands=QueryCommands(query,snapshot!=null && WebSearchEngine.IsExplicitSearchWithTerms(snapshot,query),pendingIcons,token);
+        await FillQueryIconsAsync(pendingIcons,token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
         if(web==null || snapshot==null || !snapshot.Enabled) return commands;
         return await web.SearchAsync(snapshot,query,commands,results=>ResultsUpdated?.Invoke(this,
             new ResultUpdatedEventArgs{Results=results,Query=query,Token=token}),token).ConfigureAwait(false);
+    }
+
+    internal async Task FillQueryIconsAsync(List<(Result Result,Command Command)> pending,CancellationToken token)
+    {
+        using var budget=CancellationTokenSource.CreateLinkedTokenSource(token);
+        budget.CancelAfter(TimeSpan.FromMilliseconds(200));
+        async Task Fill((Result Result,Command Command) item)
+        {
+            try
+            {
+                budget.Token.ThrowIfCancellationRequested();
+                var icon=await ResolveQueryIcon(item.Command,budget.Token).WaitAsync(budget.Token).ConfigureAwait(false);
+                budget.Token.ThrowIfCancellationRequested();
+                item.Result.IcoPath=icon;
+            }
+            catch(OperationCanceledException) when(budget.IsCancellationRequested) { }
+        }
+        await Task.WhenAll(pending.Select(Fill)).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
     }
 
     public List<Result> LoadContextMenus(Result selected) => _webSearch?.ContextMenus(selected) ?? new();

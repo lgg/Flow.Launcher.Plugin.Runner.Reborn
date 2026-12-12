@@ -26,7 +26,7 @@ internal sealed class WebSearchEngine
     private CancellationTokenSource _generation=new();
     private string? _fileFingerprint;
     private volatile bool _loadFailed;
-    internal event EventHandler<EventArgs>? SettingsChanged;
+    public event EventHandler<EventArgs>? SettingsChanged;
     internal long? Revision=>Volatile.Read(ref _active).Revision;
     private readonly List<WebSettings> _pendingDrafts=new();
     internal WebSettings EditDraft()

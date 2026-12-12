@@ -202,10 +202,11 @@ internal static class WindowPlacementService
     internal static async Task PlaceCoreAsync(LaunchSnapshot snapshot, Process? launched, string executable,
         bool moveExisting, Action<string> diagnostic, PlacementOperations ops, PlacementCoordinator.Lease? lease = null, RemotePlacementGuard? remoteGuard=null)
     {
-        var cancellation = lease?.Token ?? CancellationToken.None;
+        using var remoteCancellation=remoteGuard?.WatchCancellation();
+        var cancellation = lease?.Token ?? remoteCancellation?.Token ?? CancellationToken.None;
         void Report(string message)
         {
-            if (cancellation.IsCancellationRequested) return;
+            if (cancellation.IsCancellationRequested || (remoteGuard!=null && !remoteGuard.IsCurrent)) return;
             try { diagnostic(message); } catch (Exception) { /* Notification must not fault the background task. */ }
         }
         try

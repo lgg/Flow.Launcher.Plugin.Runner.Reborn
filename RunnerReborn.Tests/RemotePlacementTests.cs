@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using Flow.Launcher.Plugin.Runner.Reborn.Services;
 using Xunit;
 
@@ -6,6 +8,22 @@ namespace RunnerReborn.Tests;
 
 public class RemotePlacementTests
 {
+    [Fact]
+    public async Task SupersedingRemoteGuardCancelsConfirmationWait()
+    {
+        using var parent=RemotePlacementGuard.Create();
+        using var helper=RemotePlacementGuard.Open(parent.Token);
+        Assert.NotNull(helper);
+        using var watch=helper!.WatchCancellation();
+        Assert.False(watch.Token.IsCancellationRequested);
+        var wait=Task.Delay(Timeout.Infinite,watch.Token);
+        Assert.True(parent.Supersede());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>wait.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.True(watch.Token.IsCancellationRequested);
+        using var alreadyCancelled=helper.WatchCancellation();
+        Assert.True(alreadyCancelled.Token.IsCancellationRequested);
+    }
+
     [Fact]
     public void LaterRequestCancelsOpenedHelperWithoutAffectingOtherTargets()
     {
